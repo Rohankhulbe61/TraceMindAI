@@ -1,16 +1,22 @@
 """Synthetic demonstration dataset generator and loader for TraceMind AI."""
 
+import threading
 from email.message import EmailMessage
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import pymupdf as fitz
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.config import IS_VERCEL
 from app.models.entities import Investigation
 from app.services.analysis_orchestrator import run_investigation_analysis
 from app.services.ingestion_service import ingest_evidence_bytes
-from app.utils.security import generate_id
+from app.utils.security import deterministic_id_scope, generate_id
+
+_DEMO_HYDRATE_LOCK = threading.Lock()
+DEFAULT_VERCEL_DEMO_ID = "DEMO-SYNTHETIC01"
 
 
 DEMO_INVESTIGATION_TITLE = "Multi-Channel Cyber-Enabled Financial Fraud Investigation [SYNTHETIC DEMO]"
@@ -154,39 +160,111 @@ def write_sample_files_to_disk(target_dir: Path) -> None:
         (target_dir / fname).write_bytes(payload)
 
 
-def load_demo_investigation(db: Session, run_analysis: bool = True, owner_uid: str = "local-default") -> Dict:
+def load_demo_investigation(
+    db: Session,
+    run_analysis: bool = True,
+    owner_uid: str = "local-default",
+    fixed_id: Optional[str] = None,
+) -> Dict:
     """Create a synthetic demo investigation scoped to owner_uid, ingest all 8 files, and run pipeline."""
-    inv_id = generate_id("DEMO")
-    inv = Investigation(
-        id=inv_id,
-        owner_uid=owner_uid,
-        title=DEMO_INVESTIGATION_TITLE,
-        description=DEMO_INVESTIGATION_DESC,
-        notes=(
-            "SYNTHETIC DEMONSTRATION DATA: Inspect TXN-2048 across email_001.eml (₹25,000 @ 10:30 IST), "
-            "transaction_report.csv (₹35,000 @ 09:02 IST), server_logs.csv (09:00 IST), chat_001.txt (10:45 IST + missing timestamp), "
-            "and chat_002.txt (false-positive semantic match REF-8802)."
-        ),
-        status="ACTIVE",
-        is_demo=True,
+    target_id = fixed_id or (DEFAULT_VERCEL_DEMO_ID if IS_VERCEL else generate_id("DEMO"))
+
+    # If deterministic demo already exists in this DB, return it idempotently
+    existing = (
+        db.query(Investigation)
+        .filter(Investigation.id == target_id, Investigation.owner_uid == owner_uid)
+        .first()
     )
-    db.add(inv)
-    db.commit()
-    db.refresh(inv)
+    if existing and IS_VERCEL and fixed_id is None and target_id == DEFAULT_VERCEL_DEMO_ID:
+        return {
+            "investigation_id": existing.id,
+            "title": existing.title,
+            "is_demo": True,
+            "ingested_evidence_ids": [e.id for e in existing.evidence_files],
+            "analysis": None,
+        }
+    if existing and fixed_id:
+        return {
+            "investigation_id": existing.id,
+            "title": existing.title,
+            "is_demo": True,
+            "ingested_evidence_ids": [e.id for e in existing.evidence_files],
+            "analysis": None,
+        }
 
-    ingested_ids = []
-    for fname, mime, payload in generate_synthetic_demo_files():
-        ev = ingest_evidence_bytes(db, inv, fname, mime, payload, owner_uid=owner_uid, storage_mode="LOCAL")
-        ingested_ids.append(ev.id)
+    with deterministic_id_scope(target_id):
+        inv = Investigation(
+            id=target_id,
+            owner_uid=owner_uid,
+            title=DEMO_INVESTIGATION_TITLE,
+            description=DEMO_INVESTIGATION_DESC,
+            notes=(
+                "SYNTHETIC DEMONSTRATION DATA: Inspect TXN-2048 across email_001.eml (₹25,000 @ 10:30 IST), "
+                "transaction_report.csv (₹35,000 @ 09:02 IST), server_logs.csv (09:00 IST), chat_001.txt (10:45 IST + missing timestamp), "
+                "and chat_002.txt (false-positive semantic match REF-8802)."
+            ),
+            status="ACTIVE",
+            is_demo=True,
+        )
+        db.add(inv)
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            existing = db.query(Investigation).filter(Investigation.id == target_id).first()
+            if existing:
+                return {
+                    "investigation_id": existing.id,
+                    "title": existing.title,
+                    "is_demo": True,
+                    "ingested_evidence_ids": [e.id for e in existing.evidence_files],
+                    "analysis": None,
+                }
+            raise
+        db.refresh(inv)
 
-    analysis_summary = None
-    if run_analysis:
-        analysis_summary = run_investigation_analysis(db, inv)
+        ingested_ids = []
+        for fname, mime, payload in generate_synthetic_demo_files():
+            ev = ingest_evidence_bytes(db, inv, fname, mime, payload, owner_uid=owner_uid, storage_mode="LOCAL")
+            ingested_ids.append(ev.id)
 
-    return {
-        "investigation_id": inv.id,
-        "title": inv.title,
-        "is_demo": True,
-        "ingested_evidence_ids": ingested_ids,
-        "analysis": analysis_summary,
-    }
+        analysis_summary = None
+        if run_analysis:
+            analysis_summary = run_investigation_analysis(db, inv)
+
+        return {
+            "investigation_id": inv.id,
+            "title": inv.title,
+            "is_demo": True,
+            "ingested_evidence_ids": ingested_ids,
+            "analysis": analysis_summary,
+        }
+
+
+def ensure_demo_hydrated(
+    db: Session,
+    investigation_id: str = DEFAULT_VERCEL_DEMO_ID,
+    owner_uid: str = "local-default",
+) -> Optional[Investigation]:
+    """Thread-safely hydrate a deterministic DEMO-* case on cold serverless /tmp containers."""
+    inv = (
+        db.query(Investigation)
+        .filter(Investigation.id == investigation_id, Investigation.owner_uid == owner_uid)
+        .first()
+    )
+    if inv is not None:
+        return inv
+    with _DEMO_HYDRATE_LOCK:
+        inv = (
+            db.query(Investigation)
+            .filter(Investigation.id == investigation_id, Investigation.owner_uid == owner_uid)
+            .first()
+        )
+        if inv is not None:
+            return inv
+        load_demo_investigation(db, run_analysis=True, owner_uid=owner_uid, fixed_id=investigation_id)
+        return (
+            db.query(Investigation)
+            .filter(Investigation.id == investigation_id, Investigation.owner_uid == owner_uid)
+            .first()
+        )

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.api.evidence import _enrich_evidence
 from app.api.investigations import _enrich_investigation
 from app.auth.local_workspace import WorkspaceUser, get_current_user
+from app.auth.ownership import ensure_vercel_demo_if_empty
 from app.database import get_db
 from app.models.entities import (
     ActivityEvent,
@@ -102,6 +103,7 @@ def get_dashboard_metrics(
     current_user: WorkspaceUser = Depends(get_current_user),
 ):
     uid = current_user.uid
+    ensure_vercel_demo_if_empty(db, uid)
     inv_ids_subq = select(Investigation.id).where(Investigation.owner_uid == uid)
 
     total_inv = db.query(func.count(Investigation.id)).filter(Investigation.owner_uid == uid).scalar() or 0

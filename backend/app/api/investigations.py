@@ -6,7 +6,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.auth.local_workspace import WorkspaceUser, get_current_user
-from app.auth.ownership import get_owned_investigation
+from app.auth.ownership import ensure_vercel_demo_if_empty, get_owned_investigation
 from app.database import get_db
 from app.models.entities import ECVEFinding, EvidenceFile, EvidenceRecord, Investigation
 from app.schemas.schemas import (
@@ -93,6 +93,7 @@ def list_investigations(
     db: Session = Depends(get_db),
     current_user: WorkspaceUser = Depends(get_current_user),
 ):
+    ensure_vercel_demo_if_empty(db, current_user.uid)
     q = db.query(Investigation).filter(Investigation.owner_uid == current_user.uid)
     if status_filter:
         q = q.filter(Investigation.status == status_filter.upper())

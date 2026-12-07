@@ -1,5 +1,8 @@
 """Security, path-safety, sanitization, and scoped local access utilities."""
 
+from contextlib import contextmanager
+import contextvars
+import hashlib
 import re
 import uuid
 from pathlib import Path
@@ -13,10 +16,26 @@ from app.models.entities import AnalysisConfig
 
 
 FILENAME_SAFE_RE = re.compile(r"[^A-Za-z0-9._-]+")
+_DET_CTX: contextvars.ContextVar[Optional[dict]] = contextvars.ContextVar("det_id_ctx", default=None)
+
+
+@contextmanager
+def deterministic_id_scope(seed: str):
+    """Context manager producing repeatable IDs for cross-container Vercel demo hydration."""
+    token = _DET_CTX.set({"seed": seed, "counter": 0})
+    try:
+        yield
+    finally:
+        _DET_CTX.reset(token)
 
 
 def generate_id(prefix: str) -> str:
-    """Generate a short deterministic-style unique ID with an evidentiary prefix."""
+    """Generate a short unique (or deterministic inside deterministic_id_scope) ID."""
+    ctx = _DET_CTX.get()
+    if ctx is not None:
+        ctx["counter"] += 1
+        digest = hashlib.sha1(f"{ctx['seed']}:{prefix}:{ctx['counter']}".encode("utf-8")).hexdigest()
+        return f"{prefix}-{digest[:10].upper()}"
     return f"{prefix}-{uuid.uuid4().hex[:10].upper()}"
 
 

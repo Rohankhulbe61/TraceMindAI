@@ -11,6 +11,18 @@ IS_VERCEL = bool(os.environ.get("VERCEL"))
 RUNTIME_WRITABLE_DIR = Path("/tmp/tracemind") if IS_VERCEL else BASE_DIR
 
 
+def _resolve_default_db_url() -> str:
+    for env_key in ("TRACEMIND_DB_URL", "DATABASE_URL", "POSTGRES_URL"):
+        raw = os.environ.get(env_key, "").strip()
+        if raw:
+            if raw.startswith("postgres://"):
+                return "postgresql+psycopg://" + raw[len("postgres://") :]
+            if raw.startswith("postgresql://"):
+                return "postgresql+psycopg://" + raw[len("postgresql://") :]
+            return raw
+    return f"sqlite:///{(RUNTIME_WRITABLE_DIR / 'tracemind.db').as_posix()}"
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="TRACEMIND_",
@@ -21,7 +33,7 @@ class Settings(BaseSettings):
 
     app_name: str = "TraceMind AI"
     env: str = "production" if IS_VERCEL else "development"
-    db_url: str = f"sqlite:///{(RUNTIME_WRITABLE_DIR / 'tracemind.db').as_posix()}"
+    db_url: str = _resolve_default_db_url()
     upload_dir: str = str(RUNTIME_WRITABLE_DIR / "uploads")
     max_file_size_mb: int = 25
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174"

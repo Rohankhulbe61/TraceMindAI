@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.auth.local_workspace import WorkspaceUser, get_current_user
-from app.auth.ownership import get_owned_evidence, get_owned_investigation
+from app.auth.ownership import ensure_vercel_demo_if_empty, get_owned_evidence, get_owned_investigation
 from app.database import get_db
 from app.models.entities import (
     ConsistencyFinding,
@@ -173,6 +173,9 @@ def review_gap_item(
 ):
     gap = db.query(EvidenceGap).filter(EvidenceGap.id == gap_id).first()
     if not gap:
+        ensure_vercel_demo_if_empty(db, current_user.uid)
+        gap = db.query(EvidenceGap).filter(EvidenceGap.id == gap_id).first()
+    if not gap:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence gap not found.")
     get_owned_investigation(db, gap.investigation_id, current_user.uid)
 
@@ -234,6 +237,9 @@ def review_entity_resolution_candidate(
     current_user: WorkspaceUser = Depends(get_current_user),
 ):
     cand = db.query(EntityResolutionCandidate).filter(EntityResolutionCandidate.id == candidate_id).first()
+    if not cand:
+        ensure_vercel_demo_if_empty(db, current_user.uid)
+        cand = db.query(EntityResolutionCandidate).filter(EntityResolutionCandidate.id == candidate_id).first()
     if not cand:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Entity candidate not found.")
     get_owned_investigation(db, cand.investigation_id, current_user.uid)
@@ -443,6 +449,9 @@ def toggle_finding_group(
     current_user: WorkspaceUser = Depends(get_current_user),
 ):
     grp = db.query(FindingGroup).filter(FindingGroup.id == group_id).first()
+    if not grp:
+        ensure_vercel_demo_if_empty(db, current_user.uid)
+        grp = db.query(FindingGroup).filter(FindingGroup.id == group_id).first()
     if not grp:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Finding group not found.")
     get_owned_investigation(db, grp.investigation_id, current_user.uid)

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.auth.local_workspace import WorkspaceUser, get_current_user
-from app.auth.ownership import get_owned_investigation
+from app.auth.ownership import ensure_vercel_demo_if_empty, get_owned_investigation
 from app.database import get_db
 from app.models.entities import ConsistencyFinding, ECVEFinding, ReviewAuditLog, TimelineEvent
 from app.schemas.schemas import (
@@ -28,6 +28,7 @@ def review_finding(
     current_user: WorkspaceUser = Depends(get_current_user),
 ):
     # Verify target belongs to an investigation owned by current_user
+    ensure_vercel_demo_if_empty(db, current_user.uid)
     target_inv_id = None
     if payload.target_type == "ECVE_FINDING":
         item = db.query(ECVEFinding).filter(ECVEFinding.id == finding_id).first()
