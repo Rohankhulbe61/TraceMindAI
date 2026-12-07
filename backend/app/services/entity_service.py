@@ -1,0 +1,233 @@
+"""Entity and identifier extraction service (hybrid spaCy + forensic regex/structural NER)."""
+
+import re
+from difflib import SequenceMatcher
+from typing import Any, Dict, List, Optional, Tuple
+
+from app.config import settings
+
+
+EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+IPV4_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
+TXN_RE = re.compile(r"\b(?:TXN|UTR|REF|INV-TXN)[-_]?\d{3,12}\b", re.IGNORECASE)
+ACCOUNT_RE = re.compile(r"\b(?:ACC|ACCT)[-_]?\d{3,14}\b", re.IGNORECASE)
+AMOUNT_RE = re.compile(r"(?:₹|INR|Rs\.?|USD|\$)\s?[\d,]+(?:\.\d{1,2})?", re.IGNORECASE)
+CHAT_SPEAKER_RE = re.compile(
+    r"^(?:\[[^\]]+\]\s*)?((?:[A-Z]\.|[A-Z][a-z]+)(?:\s+(?:[A-Z]\.|[A-Z][a-z]+)){0,2})\s*:"
+)
+INITIAL_NAME_RE = re.compile(r"\b([A-Z]\.\s*[A-Z][a-z]{2,})\b")
+CAP_PAIR_NAME_RE = re.compile(r"\b([A-Z][a-z]{2,}\s+[A-Z][a-z]{2,})\b")
+NON_PERSON_PAIRS = {
+    "time unknown", "missing timestamp", "attached file", "bank statement", "finance desk",
+    "wire request", "approval memo", "audit log", "email from", "subject line", "it support",
+    "friday lunch", "basement parking", "pending review", "disbursement executed",
+}
+ORG_SUFFIX_RE = re.compile(
+    r"\b([A-Z][A-Za-z0-9&.\-]*(?:\s+[A-Z][A-Za-z0-9&.\-]*){0,3}\s+(?:Bank|Ltd|Limited|Pvt|Corp|Inc|Systems|FinTech|Technologies|Solutions|Enterprises))\b"
+)
+
+_SPACY_NLP = None
+_SPACY_STATUS = "uninitialized"
+
+
+def get_spacy_nlp():
+    """Lazily load spaCy model once; fallback gracefully if model is not downloaded."""
+    global _SPACY_NLP, _SPACY_STATUS
+    if _SPACY_STATUS != "uninitialized":
+        return _SPACY_NLP, _SPACY_STATUS
+
+    try:
+        import spacy
+
+        try:
+            _SPACY_NLP = spacy.load(settings.spacy_model)
+            _SPACY_STATUS = f"spacy:{settings.spacy_model}+forensic_regex"
+        except Exception:
+            _SPACY_NLP = spacy.blank("en")
+            _SPACY_STATUS = "spacy:blank_en+forensic_regex (en_core_web_sm not installed)"
+    except Exception:
+        _SPACY_NLP = None
+        _SPACY_STATUS = "forensic_regex_fallback"
+    return _SPACY_NLP, _SPACY_STATUS
+
+
+def _is_valid_ipv4(ip: str) -> bool:
+    parts = ip.split(".")
+    if len(parts) != 4:
+        return False
+    try:
+        return all(0 <= int(p) <= 255 for p in parts)
+    except ValueError:
+        return False
+
+
+def extract_entities_for_record(
+    content: str,
+    structured_json: Optional[Dict[str, Any]] = None,
+    page_or_row: str = "Record",
+) -> Tuple[List[Dict[str, Any]], str]:
+    """Extract normalized entities and identifiers from a record's text and structured fields."""
+    nlp, nlp_status = get_spacy_nlp()
+    found: List[Dict[str, Any]] = []
+    seen = set()
+
+    def add_ent(ent_type: str, value: str, method: str) -> None:
+        cleaned = str(value).strip(" .,;:\"'<>[]()")
+        if not cleaned or len(cleaned) < 2:
+            return
+        norm = cleaned.lower() if ent_type in {"EMAIL", "PERSON", "ORGANISATION", "LOCATION"} else cleaned.upper()
+        key = (ent_type, norm)
+        if key in seen:
+            return
+        seen.add(key)
+        found.append(
+            {
+                "entity_type": ent_type,
+                "value": cleaned,
+                "normalized_value": norm,
+                "page_or_row": page_or_row,
+                "extraction_method": method,
+            }
+        )
+
+    text = content or ""
+
+    # 1. Deterministic forensic identifier patterns
+    for m in EMAIL_RE.findall(text):
+        add_ent("EMAIL", m, "regex")
+
+    for m in IPV4_RE.findall(text):
+        if _is_valid_ipv4(m):
+            add_ent("IP_ADDRESS", m, "regex")
+
+    for m in TXN_RE.findall(text):
+        add_ent("TRANSACTION_ID", m.upper(), "regex")
+
+    for m in ACCOUNT_RE.findall(text):
+        add_ent("ACCOUNT_ID", m.upper(), "regex")
+
+    for m in AMOUNT_RE.findall(text):
+        add_ent("AMOUNT", m, "regex")
+
+    for m in ORG_SUFFIX_RE.findall(text):
+        add_ent("ORGANISATION", m, "regex")
+
+    m_speaker = CHAT_SPEAKER_RE.match(text.strip())
+    if m_speaker:
+        candidate = m_speaker.group(1).strip()
+        if candidate.lower() not in {"row", "page", "email from", "subject", "date", "system", "alert", "time unknown", "finance desk"}:
+            add_ent("PERSON", candidate, "chat_speaker_pattern")
+
+    for m in INITIAL_NAME_RE.findall(text):
+        add_ent("PERSON", m, "initial_name_pattern")
+
+    org_norms = {e["normalized_value"] for e in found if e["entity_type"] == "ORGANISATION"}
+    for m in CAP_PAIR_NAME_RE.findall(text):
+        low_m = m.lower()
+        if low_m in NON_PERSON_PAIRS or low_m in org_norms:
+            continue
+        if any(
+            suffix in low_m
+            for suffix in ("bank", "ltd", "limited", "corp", "inc", "systems", "desk", "invoice", "memo", "alert", "missing", "statement", "attached")
+        ):
+            continue
+        add_ent("PERSON", m, "regex_name_pattern")
+
+    # 2. Structured CSV / Email header fields
+    if structured_json:
+        for k, v in structured_json.items():
+            if not v or not isinstance(v, (str, int, float)):
+                continue
+            val = str(v).strip()
+            kl = k.lower()
+            if any(h in kl for h in ("user", "actor", "sender", "recipient", "name", "customer", "beneficiary")):
+                # If email header like "Rohan Verma <rohan@example.com>"
+                if "<" in val and ">" in val:
+                    display_part = val.split("<", 1)[0].strip().strip('"')
+                    if display_part:
+                        add_ent("PERSON", display_part, "structured_field")
+                elif "@" not in val and not val.upper().startswith(("ACC", "TXN", "USR")):
+                    add_ent("PERSON", val, "structured_field")
+            elif any(h in kl for h in ("account", "acct")):
+                add_ent("ACCOUNT_ID", val, "structured_field")
+            elif any(h in kl for h in ("txn", "transaction", "utr", "reference")):
+                add_ent("TRANSACTION_ID", val, "structured_field")
+            elif kl in {"ip", "ip_address", "source_ip", "client_ip", "remote_ip"} and _is_valid_ipv4(val):
+                add_ent("IP_ADDRESS", val, "structured_field")
+            elif kl in {"location", "city", "branch", "geo"}:
+                add_ent("LOCATION", val, "structured_field")
+            elif kl in {"amount", "value", "txn_amount"}:
+                add_ent("AMOUNT", val, "structured_field")
+            elif kl in {"org", "organisation", "organization", "bank", "merchant"}:
+                add_ent("ORGANISATION", val, "structured_field")
+
+    # 3. spaCy statistical NER when model is loaded
+    if nlp is not None and nlp.has_pipe("ner"):
+        doc = nlp(text[:4000])
+        for ent in doc.ents:
+            if ent.label_ == "PERSON":
+                add_ent("PERSON", ent.text, "spacy_ner")
+            elif ent.label_ == "ORG":
+                add_ent("ORGANISATION", ent.text, "spacy_ner")
+            elif ent.label_ in {"GPE", "LOC"}:
+                add_ent("LOCATION", ent.text, "spacy_ner")
+            elif ent.label_ == "DATE":
+                add_ent("DATE", ent.text, "spacy_ner")
+            elif ent.label_ == "TIME":
+                add_ent("TIME", ent.text, "spacy_ner")
+
+    return found, nlp_status
+
+
+def compute_entity_similarity(entities_a: List[Dict[str, Any]], entities_b: List[Dict[str, Any]]) -> Tuple[float, List[Dict[str, str]]]:
+    """Compute hybrid exact-identifier + fuzzy-entity match score M in [0, 1] and list matches."""
+    if not entities_a or not entities_b:
+        return 0.0, []
+
+    strong_types = {"TRANSACTION_ID", "ACCOUNT_ID", "EMAIL", "IP_ADDRESS"}
+    matches: List[Dict[str, str]] = []
+    exact_strong = 0
+    exact_other = 0
+    fuzzy_sum = 0.0
+
+    map_a = {(e["entity_type"], e["normalized_value"]): e for e in entities_a}
+    map_b = {(e["entity_type"], e["normalized_value"]): e for e in entities_b}
+
+    # Exact matches
+    for key, ent_a in map_a.items():
+        if key in map_b:
+            etype, norm_val = key
+            if etype in strong_types:
+                exact_strong += 1
+                matches.append({"type": etype, "value": ent_a["value"], "method": "exact_identifier"})
+            else:
+                exact_other += 1
+                matches.append({"type": etype, "value": ent_a["value"], "method": "exact_entity"})
+
+    # Fuzzy person/organisation name matching when not already exact
+    fuzzy_types = {"PERSON", "ORGANISATION"}
+    names_a = [e for e in entities_a if e["entity_type"] in fuzzy_types]
+    names_b = [e for e in entities_b if e["entity_type"] in fuzzy_types]
+    for ea in names_a:
+        for eb in names_b:
+            if ea["entity_type"] != eb["entity_type"]:
+                continue
+            if ea["normalized_value"] == eb["normalized_value"]:
+                continue
+            ratio = SequenceMatcher(None, ea["normalized_value"], eb["normalized_value"]).ratio()
+            if ratio >= 0.82:
+                fuzzy_sum += ratio
+                matches.append(
+                    {
+                        "type": ea["entity_type"],
+                        "value": f"{ea['value']} ~ {eb['value']}",
+                        "method": f"fuzzy_match ({ratio:.2f})",
+                    }
+                )
+
+    if not matches:
+        return 0.0, []
+
+    # Score saturates cleanly at 1.0; strong identifier overlap contributes strongly
+    raw_score = min(1.0, exact_strong * 0.55 + exact_other * 0.30 + fuzzy_sum * 0.25)
+    return round(raw_score, 4), matches

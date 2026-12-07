@@ -1,0 +1,4 @@
+# SYNTHETIC DEMONSTRATION DATA - Internal Treasury Chat Export
+[2026-03-14 10:45:00 IST] Priya Sharma: Received email for TXN-2048. Confirming a transfer request was submitted from ACC-7712 to ACC-9941.
+[2026-03-14 10:47:00 IST] Rohan Verma: Wait, I did not authorize any payment for TXN-2048! My session appears compromised.
+Ananya Iyer: SOC desk opened ticket for ACC-9941 and Vikram Nair — timestamp missing in preliminary chat export.

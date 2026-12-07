@@ -1,0 +1,4 @@
+timestamp,user_email,ip_address,event_type,account_id,status,notes
+2026-03-14 08:52:00 IST,rohan.verma@meridianfin.example,203.0.113.88,LOGIN_SUCCESS,ACC-7712,SUCCESS,External IP session authenticated before transfer
+2026-03-14 10:25:00 IST,rohan.verma@meridianfin.example,198.51.100.42,VPN_SESSION,ACC-7712,SUCCESS,Corporate VPN login detected
+2026-03-14 11:00:00 IST,karan.mehta@meridianfin.example,192.0.2.15,LOGIN_SUCCESS,ACC-3105,SUCCESS,Standard workstation login

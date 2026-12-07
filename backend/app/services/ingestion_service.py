@@ -1,0 +1,223 @@
+"""Evidence ingestion service: validation, SHA-256 hashing, original preservation, working copy."""
+
+import shutil
+from pathlib import Path
+from typing import Tuple
+
+from fastapi import HTTPException, status
+from sqlalchemy.orm import Session
+
+from app.config import settings
+from app.models.entities import EvidenceFile, EvidenceRecord, Investigation
+from app.services.extraction_service import extract_evidence_content
+from app.services.integrity_service import compute_sha256_bytes
+from app.services.provenance_service import log_provenance_event
+from app.utils.security import generate_id, resolve_safe_path, sanitize_filename
+
+
+ALLOWED_EXTENSIONS = {
+    ".pdf": ("PDF", {"application/pdf", "application/octet-stream", "application/x-pdf"}),
+    ".eml": ("EML", {"message/rfc822", "text/plain", "application/octet-stream"}),
+    ".txt": ("TXT", {"text/plain", "application/octet-stream"}),
+    ".csv": ("CSV", {"text/csv", "text/plain", "application/vnd.ms-excel", "application/octet-stream"}),
+    ".docx": (
+        "DOCX",
+        {
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "application/octet-stream",
+            "application/zip",
+        },
+    ),
+}
+
+
+def validate_upload_payload(filename: str, content_type: str, raw_bytes: bytes) -> Tuple[str, str]:
+    """Validate file extension, MIME type, size limit, and magic-byte structure."""
+    safe_name = sanitize_filename(filename)
+    ext = Path(safe_name).suffix.lower()
+    if ext not in ALLOWED_EXTENSIONS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Unsupported file extension '{ext}'. Allowed formats: PDF, EML, TXT, CSV, DOCX.",
+        )
+
+    file_format, allowed_mimes = ALLOWED_EXTENSIONS[ext]
+    mime = (content_type or "application/octet-stream").split(";")[0].strip().lower()
+    if mime not in allowed_mimes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Invalid MIME type '{mime}' for {file_format} file.",
+        )
+
+    if len(raw_bytes) == 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Uploaded file is empty (0 bytes).",
+        )
+
+    if len(raw_bytes) > settings.max_file_size_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"File exceeds maximum allowed size of {settings.max_file_size_mb} MB.",
+        )
+
+    # Magic-byte sanity validation to block disguised/invalid binaries
+    if file_format == "PDF" and not raw_bytes.lstrip()[:5].startswith(b"%PDF-"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid PDF header: file does not start with %PDF- signature.",
+        )
+    if file_format == "DOCX" and not raw_bytes[:4].startswith(b"PK\x03\x04"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid DOCX header: expected ZIP container signature.",
+        )
+    if file_format in {"TXT", "CSV", "EML"} and b"\x00" in raw_bytes[:4096]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Binary null bytes detected in text-based {file_format} upload.",
+        )
+
+    return safe_name, file_format
+
+
+def ingest_evidence_bytes(
+    db: Session,
+    investigation: Investigation,
+    filename: str,
+    content_type: str,
+    raw_bytes: bytes,
+    owner_uid: str = "local-default",
+    storage_mode: str = "LOCAL",
+    cloud_storage_path: str | None = None,
+) -> EvidenceFile:
+    """Ingest raw file bytes safely: hash, store immutable original, copy to working, extract."""
+    safe_name, file_format = validate_upload_payload(filename, content_type, raw_bytes)
+    evidence_id = generate_id("EVD")
+    sha256_hash = compute_sha256_bytes(raw_bytes)
+
+    orig_dir = resolve_safe_path(settings.originals_dir, investigation.id)
+    work_dir = resolve_safe_path(settings.working_dir, investigation.id)
+    orig_dir.mkdir(parents=True, exist_ok=True)
+    work_dir.mkdir(parents=True, exist_ok=True)
+
+    stored_filename = f"{evidence_id}_{safe_name}"
+    original_path = resolve_safe_path(orig_dir, stored_filename)
+    working_path = resolve_safe_path(work_dir, stored_filename)
+
+    # Write immutable original first, then duplicate to working copy
+    original_path.write_bytes(raw_bytes)
+    shutil.copy2(original_path, working_path)
+
+    evidence = EvidenceFile(
+        id=evidence_id,
+        owner_uid=owner_uid,
+        investigation_id=investigation.id,
+        original_filename=safe_name,
+        file_format=file_format,
+        mime_type=content_type or "application/octet-stream",
+        file_size=len(raw_bytes),
+        sha256_hash=sha256_hash,
+        original_path=str(original_path),
+        working_path=str(working_path),
+        storage_mode=storage_mode if storage_mode in {"LOCAL", "CLOUD"} else "LOCAL",
+        cloud_storage_path=cloud_storage_path,
+        processing_status="UPLOADED",
+        extraction_status="PENDING",
+        extracted_text="",
+        metadata_json={},
+    )
+    db.add(evidence)
+    db.flush()
+
+    log_provenance_event(
+        db,
+        investigation_id=investigation.id,
+        evidence_id=evidence.id,
+        owner_uid=owner_uid,
+        action_type="UPLOADED",
+        title=f"Uploaded '{safe_name}' ({file_format}, {len(raw_bytes)} bytes) and assigned ID {evidence.id}",
+        integrity_status="VERIFIED",
+        sha256_hash=sha256_hash,
+        actor="Local Investigator",
+        details={"original_filename": safe_name, "file_format": file_format, "file_size": len(raw_bytes)},
+    )
+    log_provenance_event(
+        db,
+        investigation_id=investigation.id,
+        evidence_id=evidence.id,
+        owner_uid=owner_uid,
+        action_type="SHA256_RECORDED",
+        title=f"Computed SHA-256 fingerprint & isolated immutable original for '{safe_name}'",
+        integrity_status="VERIFIED",
+        sha256_hash=sha256_hash,
+        actor="TraceMind Ingestion",
+        details={"sha256_hash": sha256_hash, "original_path": str(original_path)},
+    )
+    log_provenance_event(
+        db,
+        investigation_id=investigation.id,
+        evidence_id=evidence.id,
+        owner_uid=owner_uid,
+        action_type="WORKING_COPY_CREATED",
+        title=f"Created isolated working copy for '{safe_name}'",
+        integrity_status="VERIFIED",
+        sha256_hash=sha256_hash,
+        actor="TraceMind Ingestion",
+        details={"working_path": str(working_path)},
+    )
+
+    try:
+        full_text, metadata, extracted_records = extract_evidence_content(working_path, file_format)
+        evidence.extracted_text = full_text
+        evidence.metadata_json = metadata
+        evidence.extraction_status = "EXTRACTED" if extracted_records or full_text else "PARTIAL"
+        evidence.processing_status = "PROCESSED"
+
+        for rec_data in extracted_records:
+            rec = EvidenceRecord(
+                id=generate_id("REC"),
+                investigation_id=investigation.id,
+                evidence_id=evidence.id,
+                source_filename=safe_name,
+                record_index=rec_data["record_index"],
+                page_or_row=rec_data["page_or_row"],
+                timestamp_raw=rec_data["timestamp_raw"],
+                timestamp_normalized=rec_data["timestamp_normalized"],
+                timezone_detected=rec_data["timezone_detected"],
+                content=rec_data["content"],
+                structured_json=rec_data["structured_json"],
+            )
+            db.add(rec)
+        log_provenance_event(
+            db,
+            investigation_id=investigation.id,
+            evidence_id=evidence.id,
+            owner_uid=owner_uid,
+            action_type="TEXT_EXTRACTED",
+            title=f"Text extraction {evidence.extraction_status} ({len(extracted_records)} records) for '{safe_name}'",
+            integrity_status="VERIFIED",
+            sha256_hash=sha256_hash,
+            actor="TraceMind Extractor",
+            details={"records_extracted": len(extracted_records), "extraction_status": evidence.extraction_status},
+        )
+    except Exception as exc:
+        evidence.extraction_status = "FAILED"
+        evidence.processing_status = "FAILED"
+        evidence.error_message = str(exc)
+        log_provenance_event(
+            db,
+            investigation_id=investigation.id,
+            evidence_id=evidence.id,
+            owner_uid=owner_uid,
+            action_type="TEXT_EXTRACTED",
+            title=f"Text extraction FAILED for '{safe_name}'",
+            integrity_status="N/A",
+            sha256_hash=sha256_hash,
+            actor="TraceMind Extractor",
+            details={"error": str(exc)},
+        )
+
+    db.commit()
+    db.refresh(evidence)
+    return evidence

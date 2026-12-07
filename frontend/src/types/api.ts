@@ -1,0 +1,553 @@
+export interface UserProfile {
+  uid: string;
+  email: string;
+  display_name: string;
+  photo_url: string;
+  workspace_name: string;
+  role: string;
+  storage_mode: 'LOCAL' | 'CLOUD';
+  theme_preference: 'dark' | 'light' | 'system';
+  onboarding_completed: boolean;
+  weight_semantic: number;
+  weight_entity: number;
+  weight_temporal: number;
+  correlation_threshold: number;
+  default_timezone: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ActivityEvent {
+  id: string;
+  owner_uid: string;
+  investigation_id: string | null;
+  event_type: string;
+  title: string;
+  target_id: string | null;
+  actor_email: string;
+  created_at: string;
+}
+
+export interface NotificationItem {
+  id: string;
+  owner_uid: string;
+  investigation_id: string | null;
+  level: 'info' | 'success' | 'warning' | 'error';
+  title: string;
+  message: string;
+  is_read: boolean;
+  created_at: string;
+}
+
+export interface GlobalSearchHit {
+  category: 'INVESTIGATION' | 'EVIDENCE' | 'ENTITY' | 'FINDING' | 'TIMELINE_EVENT';
+  id: string;
+  investigation_id: string;
+  title: string;
+  subtitle: string;
+  route: string;
+}
+
+export interface GlobalSearchResponse {
+  query: string;
+  hits: GlobalSearchHit[];
+}
+
+export interface Investigation {
+  id: string;
+  owner_uid: string;
+  title: string;
+  description: string;
+  notes: string;
+  status: 'ACTIVE' | 'ARCHIVED';
+  is_demo: boolean;
+  last_analyzed_at: string | null;
+  created_at: string;
+  updated_at: string;
+  evidence_count: number;
+  record_count: number;
+  finding_count: number;
+  pending_review_count: number;
+}
+
+export interface EvidenceFile {
+  id: string;
+  owner_uid: string;
+  investigation_id: string;
+  original_filename: string;
+  file_format: 'PDF' | 'EML' | 'TXT' | 'CSV' | 'DOCX';
+  mime_type: string;
+  file_size: number;
+  sha256_hash: string;
+  storage_mode: 'LOCAL' | 'CLOUD';
+  cloud_storage_path?: string | null;
+  processing_status: string;
+  extraction_status: string;
+  metadata_json: Record<string, unknown>;
+  error_message: string | null;
+  uploaded_at: string;
+  record_count: number;
+}
+
+export interface EvidenceRecord {
+  id: string;
+  investigation_id: string;
+  evidence_id: string;
+  source_filename: string;
+  record_index: number;
+  page_or_row: string;
+  timestamp_raw: string | null;
+  timestamp_normalized: string | null;
+  timezone_detected: string | null;
+  content: string;
+  structured_json: Record<string, unknown>;
+  entities_json: Array<{
+    entity_type: string;
+    value: string;
+    normalized_value: string;
+    page_or_row: string;
+    extraction_method: string;
+  }>;
+}
+
+export interface EvidencePreview {
+  evidence: EvidenceFile;
+  extracted_text: string;
+  records: EvidenceRecord[];
+}
+
+export interface IntegrityCheck {
+  evidence_id: string;
+  original_filename: string;
+  stored_sha256: string;
+  original_copy_sha256: string | null;
+  working_copy_sha256: string | null;
+  original_exists: boolean;
+  working_exists: boolean;
+  integrity_verified: boolean;
+  checked_at: string;
+  disclaimer: string;
+}
+
+export interface SupportingRecord {
+  record_id: string;
+  evidence_id: string;
+  source_filename: string;
+  location: string;
+  timestamp?: string | null;
+  excerpt: string;
+}
+
+export interface ECVEFinding {
+  id: string;
+  investigation_id: string;
+  ecve_level: 'OBSERVED_FACT' | 'CORRELATED_FINDING' | 'INVESTIGATIVE_HYPOTHESIS';
+  title: string;
+  extracted_information: string;
+  evidence_ids_json: string[];
+  source_filename: string;
+  source_record_id: string;
+  page_or_timestamp: string;
+  matching_methodology: string;
+  supporting_records_json: SupportingRecord[];
+  algorithmic_score: number | null;
+  score_breakdown_json: Record<string, unknown>;
+  uncertainty_indicator: string;
+  review_status: 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'INCONCLUSIVE';
+  reviewer_notes: string;
+  reviewed_at: string | null;
+  created_at: string;
+}
+
+export interface TimelineEvent {
+  id: string;
+  investigation_id: string;
+  evidence_id: string;
+  record_id: string;
+  source_filename: string;
+  source_location: string;
+  description: string;
+  event_category: string;
+  original_timestamp: string | null;
+  normalized_timestamp: string | null;
+  timezone_info: string;
+  timestamp_status: 'VALID' | 'MISSING_TIMESTAMP' | 'DISCREPANCY_FLAGGED';
+  discrepancy_note: string | null;
+  uncertainty_note: string;
+  confidence_indicator: number;
+  review_status: string;
+}
+
+export interface TimelineResponse {
+  investigation_id: string;
+  total_events: number;
+  valid_count: number;
+  missing_timestamp_count: number;
+  discrepancy_count: number;
+  events: TimelineEvent[];
+  insights?: {
+    cluster_window_minutes: number;
+    clusters: Array<{
+      cluster_id: string;
+      start_time: string;
+      end_time: string;
+      event_count: number;
+      categories: string[];
+      sources: string[];
+      event_ids: string[];
+    }>;
+    timezone_counts: Record<string, number>;
+    timezone_samples: Array<{
+      timezone: string;
+      source_filename: string;
+      original_timestamp: string | null;
+      normalized_utc: string;
+    }>;
+    missing_timestamp_groups: Array<{
+      source_filename: string;
+      count: number;
+      events: Array<{
+        event_id: string;
+        location: string;
+        category: string;
+        description: string;
+      }>;
+    }>;
+    sequence_completeness: {
+      present_stages: string[];
+      missing_stages: string[];
+      completeness_ratio: number;
+    };
+  };
+}
+
+export interface ConsistencyFinding {
+  id: string;
+  investigation_id: string;
+  inconsistency_type:
+    | 'TIMESTAMP_MISMATCH'
+    | 'TRANSACTION_MISMATCH'
+    | 'ENTITY_MISMATCH'
+    | 'METADATA_DISCREPANCY'
+    | 'MISSING_INFORMATION'
+    | 'CONFLICTING_STATEMENTS';
+  title: string;
+  explanation: string;
+  severity: 'HIGH' | 'MEDIUM' | 'LOW';
+  uncertainty_indicator: string;
+  record_a_id: string;
+  record_a_evidence_id: string;
+  record_a_source: string;
+  record_a_location: string;
+  record_a_summary: string;
+  record_b_id: string | null;
+  record_b_evidence_id: string | null;
+  record_b_source: string | null;
+  record_b_location: string | null;
+  record_b_summary: string | null;
+  matching_methodology: string;
+  review_status: 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'INCONCLUSIVE';
+  reviewer_notes: string;
+  created_at: string;
+}
+
+export interface ConsistencyResponse {
+  investigation_id: string;
+  total_findings: number;
+  by_type: Record<string, number>;
+  findings: ConsistencyFinding[];
+}
+
+export interface GraphNodeData {
+  id: string;
+  category: string;
+  label: string;
+  data: Record<string, unknown>;
+}
+
+export interface GraphEdgeData {
+  id: string;
+  source: string;
+  target: string;
+  category: string;
+  label: string;
+  data: {
+    finding_id?: string;
+    candidate_id?: string;
+    gap_id?: string;
+    relationship_type?: string;
+    matching_method?: string;
+    supporting_evidence?: SupportingRecord[];
+    similarity_score?: number | null;
+    score_breakdown?: Record<string, unknown>;
+    review_status?: string;
+    uncertainty?: string;
+    match_count?: number;
+    directional?: boolean;
+    priority?: 'high' | 'medium' | 'low';
+    is_placeholder_edge?: boolean;
+  };
+}
+
+export interface GraphClusterInfo {
+  id: string;
+  category: string;
+  label: string;
+  count: number;
+  layer: number;
+}
+
+export interface GraphResponse {
+  investigation_id: string;
+  nodes: GraphNodeData[];
+  edges: GraphEdgeData[];
+  clusters?: GraphClusterInfo[];
+  stats?: {
+    total_nodes: number;
+    total_edges: number;
+    core_nodes: number;
+    gap_nodes: number;
+    evidence_files: number;
+  };
+  synthetic_notice?: string;
+}
+
+export interface SearchResultItem {
+  record_id: string;
+  evidence_id: string;
+  source_filename: string;
+  page_or_row: string;
+  timestamp_raw: string | null;
+  content: string;
+  similarity_score: number;
+  match_reason: string;
+  entities: Array<{ entity_type: string; value: string }>;
+}
+
+export interface AnalysisRunSummary {
+  investigation_id: string;
+  evidence_files_processed: number;
+  records_analyzed: number;
+  entities_extracted: number;
+  timeline_events_created: number;
+  consistency_findings_created: number;
+  ecve_findings_created: number;
+  embedding_backend: string;
+  nlp_backend: string;
+  weights_used: Record<string, number>;
+  ran_at: string;
+}
+
+export interface AuditLog {
+  id: string;
+  investigation_id: string;
+  target_type: string;
+  target_id: string;
+  previous_status: string;
+  new_status: string;
+  notes: string;
+  reviewer: string;
+  created_at: string;
+}
+
+export interface VerificationOverview {
+  investigation_id: string;
+  observed_facts: ECVEFinding[];
+  correlated_findings: ECVEFinding[];
+  investigative_hypotheses: ECVEFinding[];
+  audit_logs: AuditLog[];
+}
+
+export interface DashboardMetrics {
+  total_investigations: number;
+  uploaded_evidence_files: number;
+  processed_evidence_records: number;
+  potentially_correlated_records: number;
+  timeline_events: number;
+  inconsistencies_requiring_review: number;
+  verified_findings: number;
+  pending_reviews: number;
+  recent_investigations: Investigation[];
+  recent_evidence: EvidenceFile[];
+  findings_requiring_attention: ECVEFinding[];
+  activity_timeline: Array<{
+    name: string;
+    title: string;
+    evidence_files: number;
+    timeline_events: number;
+    inconsistencies: number;
+  }>;
+  finding_distribution: Array<{ name: string; value: number }>;
+  review_status_breakdown: Array<{ name: string; value: number }>;
+  recent_activity: ActivityEvent[];
+}
+
+export interface AnalysisConfig {
+  weight_semantic: number;
+  weight_entity: number;
+  weight_temporal: number;
+  correlation_threshold: number;
+  default_timezone: string;
+  local_auth_enabled: boolean;
+}
+
+// --- Advanced Intelligence Types ---
+
+export interface EntityResolutionCandidate {
+  id: string;
+  investigation_id: string;
+  candidate_key: string;
+  entity_a_value: string;
+  entity_a_type: string;
+  entity_a_norm: string;
+  entity_b_value: string;
+  entity_b_type: string;
+  entity_b_norm: string;
+  source_records_json: SupportingRecord[];
+  matching_attributes_json: string[];
+  matching_methodology: string;
+  similarity_score: number;
+  uncertainty: string;
+  verification_status: 'PENDING' | 'CONFIRMED' | 'REJECTED';
+  reviewer_notes: string;
+  reviewed_at: string | null;
+  created_at: string;
+}
+
+export interface EvidenceProvenanceEvent {
+  id: string;
+  investigation_id: string;
+  evidence_id: string | null;
+  action_type: string;
+  title: string;
+  integrity_status: string;
+  sha256_hash: string | null;
+  actor: string;
+  details_json: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface ProvenanceOverview {
+  investigation_id: string;
+  disclaimer: string;
+  events: EvidenceProvenanceEvent[];
+  integrity_summary: IntegrityCheck[];
+}
+
+export interface FindingGroup {
+  id: string;
+  investigation_id: string;
+  group_type: 'ECVE_FINDING' | 'CONSISTENCY_FINDING';
+  title: string;
+  summary: string;
+  primary_finding_id: string;
+  member_finding_ids_json: string[];
+  supporting_evidence_ids_json: string[];
+  supporting_records_json: SupportingRecord[];
+  dedup_reason: string;
+  similarity_score: number;
+  is_collapsed: boolean;
+  review_status: string;
+  created_at: string;
+}
+
+export interface EvidenceGap {
+  id: string;
+  investigation_id: string;
+  gap_fingerprint: string;
+  gap_category: string;
+  title: string;
+  description: string;
+  severity: 'HIGH' | 'MEDIUM' | 'LOW';
+  expected_evidence_type: string;
+  related_entities_json: Array<{ type: string; value: string }>;
+  related_record_ids_json: string[];
+  supporting_sources_json: SupportingRecord[];
+  detection_method: string;
+  confidence_indicator: number;
+  uncertainty_note: string;
+  resolution_status: 'NEW' | 'UNDER_REVIEW' | 'EXPLAINED' | 'RESOLVED' | 'INCONCLUSIVE';
+  reviewer_notes: string;
+  reviewed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface GapResolutionHistory {
+  id: string;
+  investigation_id: string;
+  gap_id: string;
+  gap_fingerprint: string;
+  previous_status: string;
+  new_status: string;
+  notes: string;
+  reviewer: string;
+  created_at: string;
+}
+
+export interface EvidenceGapOverview {
+  investigation_id: string;
+  total_gaps: number;
+  by_category: Record<string, number>;
+  by_status: Record<string, number>;
+  gaps: EvidenceGap[];
+  history: GapResolutionHistory[];
+}
+
+export interface InvestigationNarrative {
+  id: string;
+  investigation_id: string;
+  sections_json: {
+    communications?: Array<Record<string, string>>;
+    entities?: Array<{ entity_type: string; value: string; occurrences: number; evidence_ids: string[] }>;
+    system_activities?: Array<Record<string, string>>;
+    transactions?: Array<Record<string, string>>;
+    chronological_relationships?: Array<Record<string, string>>;
+    inconsistencies?: Array<Record<string, string>>;
+    missing_information?: Array<Record<string, string>>;
+    unresolved_questions?: Array<{ type: string; id: string; question: string }>;
+  };
+  facts_vs_correlations_json: {
+    observed_facts?: Array<Record<string, unknown>>;
+    algorithmic_correlations?: Array<Record<string, unknown>>;
+    investigative_hypotheses?: Array<Record<string, unknown>>;
+    unresolved_gaps?: Array<Record<string, unknown>>;
+  };
+  edited_summary: string;
+  reviewer_notes: string;
+  generated_at: string;
+  updated_at: string;
+}
+
+export interface NLSearchHit {
+  result_type: 'EVIDENCE_GAP' | 'CONSISTENCY_FINDING' | 'ENTITY_CANDIDATE' | 'EVIDENCE_RECORD' | 'TIMELINE_EVENT';
+  id: string;
+  title: string;
+  excerpt: string;
+  source_filename: string;
+  location: string;
+  timestamp: string | null;
+  evidence_id: string;
+  record_id: string;
+  relevance_score: number;
+  match_reason: string;
+}
+
+export interface NLSearchResponse {
+  investigation_id: string;
+  natural_query: string;
+  interpreted_intent: string;
+  applied_filters: Record<string, unknown>;
+  results: NLSearchHit[];
+}
+
+export interface ReadinessAssessment {
+  id: string;
+  investigation_id: string;
+  readiness_level: 'READY_FOR_REVIEW' | 'REVIEW_RECOMMENDED' | 'SIGNIFICANT_EVIDENCE_GAPS';
+  readiness_label: string;
+  readiness_score: number;
+  factors_json: Record<string, number>;
+  explanation: string;
+  computed_at: string;
+}

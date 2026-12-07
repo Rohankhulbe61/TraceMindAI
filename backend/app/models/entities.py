@@ -1,0 +1,490 @@
+"""Database models for TraceMind AI."""
+
+from datetime import datetime, timezone
+from sqlalchemy import (
+    Boolean,
+    Column,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    JSON,
+    String,
+    Text,
+)
+from sqlalchemy.orm import relationship
+from app.database import Base
+
+
+def utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class UserProfile(Base):
+    __tablename__ = "user_profiles"
+
+    uid = Column(String(128), primary_key=True, index=True)
+    email = Column(String(255), default="", nullable=False)
+    display_name = Column(String(255), default="", nullable=False)
+    photo_url = Column(String(1024), default="", nullable=False)
+    workspace_name = Column(String(255), default="Digital Forensics Workspace", nullable=False)
+    role = Column(String(64), default="Cybercrime Investigator", nullable=False)
+    storage_mode = Column(String(16), default="LOCAL", nullable=False)
+    theme_preference = Column(String(16), default="dark", nullable=False)
+    onboarding_completed = Column(Boolean, default=False, nullable=False)
+    weight_semantic = Column(Float, default=0.45, nullable=False)
+    weight_entity = Column(Float, default=0.35, nullable=False)
+    weight_temporal = Column(Float, default=0.20, nullable=False)
+    correlation_threshold = Column(Float, default=0.38, nullable=False)
+    default_timezone = Column(String(64), default="Asia/Kolkata", nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class Investigation(Base):
+    __tablename__ = "investigations"
+
+    id = Column(String(64), primary_key=True, index=True)
+    owner_uid = Column(String(128), default="local-default", nullable=False, index=True)
+    title = Column(String(255), nullable=False)
+    description = Column(Text, default="", nullable=False)
+    notes = Column(Text, default="", nullable=False)
+    status = Column(String(32), default="ACTIVE", nullable=False, index=True)
+    is_demo = Column(Boolean, default=False, nullable=False)
+    last_analyzed_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+    evidence_files = relationship(
+        "EvidenceFile", back_populates="investigation", cascade="all, delete-orphan"
+    )
+    records = relationship(
+        "EvidenceRecord", back_populates="investigation", cascade="all, delete-orphan"
+    )
+    entities = relationship(
+        "ExtractedEntity", back_populates="investigation", cascade="all, delete-orphan"
+    )
+    timeline_events = relationship(
+        "TimelineEvent", back_populates="investigation", cascade="all, delete-orphan"
+    )
+    consistency_findings = relationship(
+        "ConsistencyFinding", back_populates="investigation", cascade="all, delete-orphan"
+    )
+    ecve_findings = relationship(
+        "ECVEFinding", back_populates="investigation", cascade="all, delete-orphan"
+    )
+    audit_logs = relationship(
+        "ReviewAuditLog", back_populates="investigation", cascade="all, delete-orphan"
+    )
+    entity_candidates = relationship(
+        "EntityResolutionCandidate", back_populates="investigation", cascade="all, delete-orphan"
+    )
+    provenance_events = relationship(
+        "EvidenceProvenanceEvent", back_populates="investigation", cascade="all, delete-orphan"
+    )
+    finding_groups = relationship(
+        "FindingGroup", back_populates="investigation", cascade="all, delete-orphan"
+    )
+    evidence_gaps = relationship(
+        "EvidenceGap", back_populates="investigation", cascade="all, delete-orphan"
+    )
+    gap_histories = relationship(
+        "GapResolutionHistory", back_populates="investigation", cascade="all, delete-orphan"
+    )
+    narrative_record = relationship(
+        "InvestigationNarrative", back_populates="investigation", uselist=False, cascade="all, delete-orphan"
+    )
+    readiness_record = relationship(
+        "ReadinessAssessment", back_populates="investigation", uselist=False, cascade="all, delete-orphan"
+    )
+
+
+class EvidenceFile(Base):
+    __tablename__ = "evidence_files"
+
+    id = Column(String(64), primary_key=True, index=True)
+    owner_uid = Column(String(128), default="local-default", nullable=False, index=True)
+    investigation_id = Column(
+        String(64), ForeignKey("investigations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    original_filename = Column(String(255), nullable=False)
+    file_format = Column(String(16), nullable=False)
+    mime_type = Column(String(128), nullable=False)
+    file_size = Column(Integer, nullable=False)
+    sha256_hash = Column(String(64), nullable=False, index=True)
+    original_path = Column(String(512), nullable=False)
+    working_path = Column(String(512), nullable=False)
+    storage_mode = Column(String(16), default="LOCAL", nullable=False)
+    cloud_storage_path = Column(String(512), nullable=True)
+    processing_status = Column(String(32), default="UPLOADED", nullable=False)
+    extraction_status = Column(String(32), default="PENDING", nullable=False)
+    extracted_text = Column(Text, default="", nullable=False)
+    metadata_json = Column(JSON, default=dict, nullable=False)
+    error_message = Column(Text, nullable=True)
+    uploaded_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    investigation = relationship("Investigation", back_populates="evidence_files")
+    records = relationship(
+        "EvidenceRecord", back_populates="evidence_file", cascade="all, delete-orphan"
+    )
+    entities = relationship(
+        "ExtractedEntity", back_populates="evidence_file", cascade="all, delete-orphan"
+    )
+
+
+class EvidenceRecord(Base):
+    __tablename__ = "evidence_records"
+
+    id = Column(String(64), primary_key=True, index=True)
+    investigation_id = Column(
+        String(64), ForeignKey("investigations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    evidence_id = Column(
+        String(64), ForeignKey("evidence_files.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source_filename = Column(String(255), nullable=False)
+    record_index = Column(Integer, nullable=False)
+    page_or_row = Column(String(64), nullable=False)
+    timestamp_raw = Column(String(128), nullable=True)
+    timestamp_normalized = Column(DateTime(timezone=True), nullable=True, index=True)
+    timezone_detected = Column(String(64), nullable=True)
+    content = Column(Text, nullable=False)
+    structured_json = Column(JSON, default=dict, nullable=False)
+    entities_json = Column(JSON, default=list, nullable=False)
+    embedding_json = Column(JSON, nullable=True)
+    embedding_model = Column(String(128), nullable=True)
+
+    investigation = relationship("Investigation", back_populates="records")
+    evidence_file = relationship("EvidenceFile", back_populates="records")
+
+
+class ExtractedEntity(Base):
+    __tablename__ = "extracted_entities"
+
+    id = Column(String(64), primary_key=True, index=True)
+    investigation_id = Column(
+        String(64), ForeignKey("investigations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    evidence_id = Column(
+        String(64), ForeignKey("evidence_files.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    record_id = Column(
+        String(64), ForeignKey("evidence_records.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    entity_type = Column(String(64), nullable=False, index=True)
+    value = Column(String(255), nullable=False)
+    normalized_value = Column(String(255), nullable=False, index=True)
+    page_or_row = Column(String(64), nullable=False)
+    extraction_method = Column(String(64), nullable=False)
+
+    investigation = relationship("Investigation", back_populates="entities")
+    evidence_file = relationship("EvidenceFile", back_populates="entities")
+
+
+class TimelineEvent(Base):
+    __tablename__ = "timeline_events"
+
+    id = Column(String(64), primary_key=True, index=True)
+    investigation_id = Column(
+        String(64), ForeignKey("investigations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    evidence_id = Column(
+        String(64), ForeignKey("evidence_files.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    record_id = Column(
+        String(64), ForeignKey("evidence_records.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source_filename = Column(String(255), nullable=False)
+    source_location = Column(String(64), nullable=False)
+    description = Column(Text, nullable=False)
+    event_category = Column(String(64), nullable=False)
+    original_timestamp = Column(String(128), nullable=True)
+    normalized_timestamp = Column(DateTime(timezone=True), nullable=True, index=True)
+    timezone_info = Column(String(64), nullable=False, default="UNKNOWN")
+    timestamp_status = Column(String(32), nullable=False, default="VALID")
+    discrepancy_note = Column(Text, nullable=True)
+    uncertainty_note = Column(String(255), nullable=False, default="Extracted from source record")
+    confidence_indicator = Column(Float, nullable=False, default=0.75)
+    review_status = Column(String(32), nullable=False, default="PENDING")
+
+    investigation = relationship("Investigation", back_populates="timeline_events")
+
+
+class ConsistencyFinding(Base):
+    __tablename__ = "consistency_findings"
+
+    id = Column(String(64), primary_key=True, index=True)
+    investigation_id = Column(
+        String(64), ForeignKey("investigations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    inconsistency_type = Column(String(64), nullable=False, index=True)
+    title = Column(String(255), nullable=False)
+    explanation = Column(Text, nullable=False)
+    severity = Column(String(16), nullable=False, default="MEDIUM")
+    uncertainty_indicator = Column(String(128), nullable=False)
+    record_a_id = Column(String(64), nullable=False)
+    record_a_evidence_id = Column(String(64), nullable=False)
+    record_a_source = Column(String(255), nullable=False)
+    record_a_location = Column(String(64), nullable=False)
+    record_a_summary = Column(Text, nullable=False)
+    record_b_id = Column(String(64), nullable=True)
+    record_b_evidence_id = Column(String(64), nullable=True)
+    record_b_source = Column(String(255), nullable=True)
+    record_b_location = Column(String(64), nullable=True)
+    record_b_summary = Column(Text, nullable=True)
+    matching_methodology = Column(String(255), nullable=False)
+    review_status = Column(String(32), nullable=False, default="PENDING")
+    reviewer_notes = Column(Text, default="", nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    investigation = relationship("Investigation", back_populates="consistency_findings")
+
+
+class ECVEFinding(Base):
+    __tablename__ = "ecve_findings"
+
+    id = Column(String(64), primary_key=True, index=True)
+    investigation_id = Column(
+        String(64), ForeignKey("investigations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    ecve_level = Column(String(64), nullable=False, index=True)
+    title = Column(String(255), nullable=False)
+    extracted_information = Column(Text, nullable=False)
+    evidence_ids_json = Column(JSON, default=list, nullable=False)
+    source_filename = Column(String(255), nullable=False)
+    source_record_id = Column(String(64), nullable=False)
+    page_or_timestamp = Column(String(128), nullable=False)
+    matching_methodology = Column(String(255), nullable=False)
+    supporting_records_json = Column(JSON, default=list, nullable=False)
+    algorithmic_score = Column(Float, nullable=True)
+    score_breakdown_json = Column(JSON, default=dict, nullable=False)
+    uncertainty_indicator = Column(String(64), nullable=False)
+    review_status = Column(String(32), nullable=False, default="PENDING", index=True)
+    reviewer_notes = Column(Text, default="", nullable=False)
+    reviewed_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    investigation = relationship("Investigation", back_populates="ecve_findings")
+
+
+class ReviewAuditLog(Base):
+    __tablename__ = "review_audit_logs"
+
+    id = Column(String(64), primary_key=True, index=True)
+    investigation_id = Column(
+        String(64), ForeignKey("investigations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    target_type = Column(String(64), nullable=False)
+    target_id = Column(String(64), nullable=False, index=True)
+    previous_status = Column(String(32), nullable=False)
+    new_status = Column(String(32), nullable=False)
+    notes = Column(Text, default="", nullable=False)
+    reviewer = Column(String(128), default="Lead Investigator", nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    investigation = relationship("Investigation", back_populates="audit_logs")
+
+
+class ActivityEvent(Base):
+    __tablename__ = "activity_events"
+
+    id = Column(String(64), primary_key=True, index=True)
+    owner_uid = Column(String(128), nullable=False, index=True)
+    investigation_id = Column(String(64), nullable=True, index=True)
+    event_type = Column(String(64), nullable=False, index=True)
+    title = Column(String(255), nullable=False)
+    target_id = Column(String(64), nullable=True)
+    actor_email = Column(String(255), default="", nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class NotificationItem(Base):
+    __tablename__ = "notifications"
+
+    id = Column(String(64), primary_key=True, index=True)
+    owner_uid = Column(String(128), nullable=False, index=True)
+    investigation_id = Column(String(64), nullable=True)
+    level = Column(String(16), default="info", nullable=False)
+    title = Column(String(255), nullable=False)
+    message = Column(Text, default="", nullable=False)
+    is_read = Column(Boolean, default=False, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class AnalysisConfig(Base):
+    __tablename__ = "analysis_configs"
+
+    id = Column(Integer, primary_key=True, default=1)
+    weight_semantic = Column(Float, default=0.45, nullable=False)
+    weight_entity = Column(Float, default=0.35, nullable=False)
+    weight_temporal = Column(Float, default=0.20, nullable=False)
+    correlation_threshold = Column(Float, default=0.38, nullable=False)
+    default_timezone = Column(String(64), default="Asia/Kolkata", nullable=False)
+    local_auth_enabled = Column(Boolean, default=False, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class EntityResolutionCandidate(Base):
+    """Proposed cross-source entity link requiring human verification before any merge."""
+
+    __tablename__ = "entity_resolution_candidates"
+
+    id = Column(String(64), primary_key=True, index=True)
+    investigation_id = Column(
+        String(64), ForeignKey("investigations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    candidate_key = Column(String(255), nullable=False, index=True)
+    entity_a_value = Column(String(255), nullable=False)
+    entity_a_type = Column(String(64), nullable=False)
+    entity_a_norm = Column(String(255), nullable=False)
+    entity_b_value = Column(String(255), nullable=False)
+    entity_b_type = Column(String(64), nullable=False)
+    entity_b_norm = Column(String(255), nullable=False)
+    source_records_json = Column(JSON, default=list, nullable=False)
+    matching_attributes_json = Column(JSON, default=list, nullable=False)
+    matching_methodology = Column(String(255), nullable=False)
+    similarity_score = Column(Float, nullable=False, default=0.0)
+    uncertainty = Column(String(64), nullable=False, default="MODERATE_UNCERTAINTY")
+    verification_status = Column(String(32), nullable=False, default="PENDING", index=True)
+    reviewer_notes = Column(Text, default="", nullable=False)
+    reviewed_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    investigation = relationship("Investigation", back_populates="entity_candidates")
+
+
+class EvidenceProvenanceEvent(Base):
+    """Application-level working history log for evidence items (not legal chain-of-custody)."""
+
+    __tablename__ = "evidence_provenance_events"
+
+    id = Column(String(64), primary_key=True, index=True)
+    investigation_id = Column(
+        String(64), ForeignKey("investigations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    evidence_id = Column(
+        String(64), ForeignKey("evidence_files.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    owner_uid = Column(String(128), default="local-default", nullable=False)
+    action_type = Column(String(64), nullable=False, index=True)
+    title = Column(String(255), nullable=False)
+    integrity_status = Column(String(32), default="N/A", nullable=False)
+    sha256_hash = Column(String(64), nullable=True)
+    actor = Column(String(128), default="TraceMind System", nullable=False)
+    details_json = Column(JSON, default=dict, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    investigation = relationship("Investigation", back_populates="provenance_events")
+
+
+class FindingGroup(Base):
+    """Reversible deduplication grouping of overlapping ECVE or Consistency findings."""
+
+    __tablename__ = "finding_groups"
+
+    id = Column(String(64), primary_key=True, index=True)
+    investigation_id = Column(
+        String(64), ForeignKey("investigations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    group_type = Column(String(32), nullable=False, default="ECVE_FINDING", index=True)
+    title = Column(String(255), nullable=False)
+    summary = Column(Text, nullable=False)
+    primary_finding_id = Column(String(64), nullable=False)
+    member_finding_ids_json = Column(JSON, default=list, nullable=False)
+    supporting_evidence_ids_json = Column(JSON, default=list, nullable=False)
+    supporting_records_json = Column(JSON, default=list, nullable=False)
+    dedup_reason = Column(String(255), nullable=False)
+    similarity_score = Column(Float, nullable=False, default=1.0)
+    is_collapsed = Column(Boolean, default=True, nullable=False)
+    review_status = Column(String(32), nullable=False, default="PENDING")
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    investigation = relationship("Investigation", back_populates="finding_groups")
+
+
+class EvidenceGap(Base):
+    """Detected missing evidence, incomplete sequence, or uncorroborated investigative reference."""
+
+    __tablename__ = "evidence_gaps"
+
+    id = Column(String(64), primary_key=True, index=True)
+    investigation_id = Column(
+        String(64), ForeignKey("investigations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    gap_fingerprint = Column(String(128), nullable=False, index=True)
+    gap_category = Column(String(64), nullable=False, index=True)
+    title = Column(String(255), nullable=False)
+    description = Column(Text, nullable=False)
+    severity = Column(String(16), nullable=False, default="MEDIUM")
+    expected_evidence_type = Column(String(128), nullable=False)
+    related_entities_json = Column(JSON, default=list, nullable=False)
+    related_record_ids_json = Column(JSON, default=list, nullable=False)
+    supporting_sources_json = Column(JSON, default=list, nullable=False)
+    detection_method = Column(String(255), nullable=False)
+    confidence_indicator = Column(Float, nullable=False, default=0.75)
+    uncertainty_note = Column(String(255), nullable=False)
+    resolution_status = Column(String(32), nullable=False, default="NEW", index=True)
+    reviewer_notes = Column(Text, default="", nullable=False)
+    reviewed_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+    investigation = relationship("Investigation", back_populates="evidence_gaps")
+
+
+class GapResolutionHistory(Base):
+    """Audit trail of investigator status changes for an EvidenceGap."""
+
+    __tablename__ = "gap_resolution_history"
+
+    id = Column(String(64), primary_key=True, index=True)
+    investigation_id = Column(
+        String(64), ForeignKey("investigations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    gap_id = Column(String(64), nullable=False, index=True)
+    gap_fingerprint = Column(String(128), nullable=False, index=True)
+    previous_status = Column(String(32), nullable=False)
+    new_status = Column(String(32), nullable=False)
+    notes = Column(Text, default="", nullable=False)
+    reviewer = Column(String(128), default="Lead Investigator", nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    investigation = relationship("Investigation", back_populates="gap_histories")
+
+
+class InvestigationNarrative(Base):
+    """Evidence-linked structured investigative narrative with editable investigator summary."""
+
+    __tablename__ = "investigation_narratives"
+
+    id = Column(String(64), primary_key=True, index=True)
+    investigation_id = Column(
+        String(64), ForeignKey("investigations.id", ondelete="CASCADE"), nullable=False, unique=True, index=True
+    )
+    sections_json = Column(JSON, default=dict, nullable=False)
+    facts_vs_correlations_json = Column(JSON, default=dict, nullable=False)
+    edited_summary = Column(Text, default="", nullable=False)
+    reviewer_notes = Column(Text, default="", nullable=False)
+    generated_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+    investigation = relationship("Investigation", back_populates="narrative_record")
+
+
+class ReadinessAssessment(Base):
+    """Quantitative investigation completeness and readiness summary."""
+
+    __tablename__ = "readiness_assessments"
+
+    id = Column(String(64), primary_key=True, index=True)
+    investigation_id = Column(
+        String(64), ForeignKey("investigations.id", ondelete="CASCADE"), nullable=False, unique=True, index=True
+    )
+    readiness_level = Column(String(64), nullable=False)
+    readiness_label = Column(String(128), nullable=False)
+    readiness_score = Column(Float, nullable=False, default=0.0)
+    factors_json = Column(JSON, default=dict, nullable=False)
+    explanation = Column(Text, nullable=False)
+    computed_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    investigation = relationship("Investigation", back_populates="readiness_record")

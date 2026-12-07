@@ -1,0 +1,3 @@
+timestamp,source_ip,user_email,endpoint,action,details
+2026-03-14 09:00:00 IST,198.51.100.42,rohan.verma@meridianfin.example,POST /api/payments/execute,PAYMENT_EXECUTED,Executed TXN-2048 from ACC-7712 to ACC-9941 (Vikram Nair)
+2026-03-14 11:10:00 IST,192.0.2.15,karan.mehta@meridianfin.example,GET /api/payroll/summary,VIEW_REPORT,Routine payroll export viewed
