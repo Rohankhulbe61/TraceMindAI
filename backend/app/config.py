@@ -1,11 +1,14 @@
 """Application settings and configuration for TraceMind AI."""
 
+import os
 from pathlib import Path
 from typing import List
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+IS_VERCEL = bool(os.environ.get("VERCEL"))
+RUNTIME_WRITABLE_DIR = Path("/tmp/tracemind") if IS_VERCEL else BASE_DIR
 
 
 class Settings(BaseSettings):
@@ -17,9 +20,9 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "TraceMind AI"
-    env: str = "development"
-    db_url: str = f"sqlite:///{(BASE_DIR / 'tracemind.db').as_posix()}"
-    upload_dir: str = str(BASE_DIR / "uploads")
+    env: str = "production" if IS_VERCEL else "development"
+    db_url: str = f"sqlite:///{(RUNTIME_WRITABLE_DIR / 'tracemind.db').as_posix()}"
+    upload_dir: str = str(RUNTIME_WRITABLE_DIR / "uploads")
     max_file_size_mb: int = 25
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174"
 
@@ -33,7 +36,14 @@ class Settings(BaseSettings):
 
     @property
     def cors_origin_list(self) -> List[str]:
-        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+        origins = [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+        for env_key in ("VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL"):
+            host = os.environ.get(env_key, "").strip()
+            if host:
+                origin = host if host.startswith("http") else f"https://{host}"
+                if origin not in origins:
+                    origins.append(origin)
+        return origins
 
     @property
     def max_file_size_bytes(self) -> int:
@@ -49,7 +59,7 @@ class Settings(BaseSettings):
 
     @property
     def reports_dir(self) -> Path:
-        return BASE_DIR / "reports_output"
+        return RUNTIME_WRITABLE_DIR / "reports_output"
 
 
 settings = Settings()
