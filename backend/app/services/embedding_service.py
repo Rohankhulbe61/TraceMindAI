@@ -1,9 +1,15 @@
-"""Semantic embedding generation, SQLite caching, and similarity computation."""
+"""Semantic embedding generation, SQLite caching, and similarity computation.
 
-from typing import List, Optional, Tuple
-import numpy as np
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
+Supports three runtime tiers gracefully:
+1. SentenceTransformer neural embeddings (when installed locally)
+2. scikit-learn TfidfVectorizer (when installed)
+3. Pure-Python sublinear unigram+bigram TF-IDF (zero heavy binary dependencies for serverless)
+"""
+
+from collections import Counter
+import math
+import re
+from typing import Dict, List, Optional, Tuple
 
 from app.config import settings
 from app.models.entities import EvidenceRecord
@@ -11,6 +17,74 @@ from app.models.entities import EvidenceRecord
 
 _ST_MODEL = None
 _ST_STATUS = "uninitialized"
+
+_TOKEN_RE = re.compile(r"[a-z0-9]{2,}")
+_STOPWORDS = {
+    "the", "and", "for", "with", "that", "this", "from", "was", "were", "are", "been",
+    "have", "has", "had", "not", "but", "into", "via", "about", "after", "before", "all",
+    "any", "can", "may", "will", "just", "than", "then", "also", "its", "their", "your",
+}
+
+
+def _tokenize_ngrams(text: str) -> List[str]:
+    words = [w for w in _TOKEN_RE.findall((text or "").lower()) if w not in _STOPWORDS]
+    bigrams = [f"{words[i]}_{words[i + 1]}" for i in range(len(words) - 1)]
+    return words + bigrams
+
+
+def _pure_python_tfidf_vectors(texts: List[str]) -> Tuple[List[Dict[str, float]], Dict[str, float]]:
+    """Compute normalized sublinear TF-IDF sparse dicts without numpy/sklearn."""
+    tokenized = [_tokenize_ngrams(t) for t in texts]
+    n_docs = max(1, len(tokenized))
+    df: Counter = Counter()
+    for toks in tokenized:
+        df.update(set(toks))
+
+    idf: Dict[str, float] = {
+        term: math.log((1.0 + n_docs) / (1.0 + freq)) + 1.0
+        for term, freq in df.items()
+    }
+
+    vectors: List[Dict[str, float]] = []
+    for toks in tokenized:
+        tf = Counter(toks)
+        vec: Dict[str, float] = {}
+        norm_sq = 0.0
+        for term, count in tf.items():
+            w = (1.0 + math.log(count)) * idf.get(term, 1.0)
+            vec[term] = w
+            norm_sq += w * w
+        norm = math.sqrt(norm_sq) or 1.0
+        vectors.append({k: v / norm for k, v in vec.items()})
+    return vectors, idf
+
+
+def pairwise_cosine_matrix(matrix) -> List[List[float]]:
+    """Compute NxN cosine similarity matrix for dense arrays or pure-Python sparse vectors."""
+    try:
+        from sklearn.metrics.pairwise import cosine_similarity
+
+        sims = cosine_similarity(matrix)
+        return [[float(x) for x in row] for row in sims]
+    except Exception:
+        n = len(matrix)
+        out = [[0.0] * n for _ in range(n)]
+        for i in range(n):
+            out[i][i] = 1.0
+            vi = matrix[i]
+            for j in range(i + 1, n):
+                vj = matrix[j]
+                if isinstance(vi, dict) and isinstance(vj, dict):
+                    if len(vi) > len(vj):
+                        vi_small, vj_big = vj, vi
+                    else:
+                        vi_small, vj_big = vi, vj
+                    dot = sum(val * vj_big.get(k, 0.0) for k, val in vi_small.items())
+                else:
+                    dot = sum(float(a) * float(b) for a, b in zip(vi, vj))
+                out[i][j] = dot
+                out[j][i] = dot
+        return out
 
 
 def get_embedding_model() -> Tuple[Optional[object], str]:
@@ -30,17 +104,16 @@ def get_embedding_model() -> Tuple[Optional[object], str]:
     return _ST_MODEL, _ST_STATUS
 
 
-def ensure_record_embeddings(records: List[EvidenceRecord]) -> Tuple[np.ndarray, str]:
-    """Ensure every EvidenceRecord has a cached embedding or compute TF-IDF matrix.
-
-    Returns (N x D normalized embedding matrix, backend_label).
-    """
+def ensure_record_embeddings(records: List[EvidenceRecord]):
+    """Ensure every EvidenceRecord has a cached embedding or compute normalized TF-IDF matrix."""
     if not records:
-        return np.zeros((0, 1), dtype=np.float32), "none"
+        return [], "none"
 
     model, status_label = get_embedding_model()
 
     if model is not None:
+        import numpy as np
+
         missing_indices = [
             idx
             for idx, r in enumerate(records)
@@ -56,14 +129,22 @@ def ensure_record_embeddings(records: List[EvidenceRecord]) -> Tuple[np.ndarray,
         matrix = np.array([r.embedding_json for r in records], dtype=np.float32)
         return matrix, status_label
 
-    # Documented TF-IDF fallback if SentenceTransformer model cannot be loaded
     texts = [r.content for r in records]
-    vectorizer = TfidfVectorizer(ngram_range=(1, 2), stop_words="english", sublinear_tf=True)
-    matrix = vectorizer.fit_transform(texts).toarray().astype(np.float32)
-    for rec, row in zip(records, matrix):
-        rec.embedding_json = [float(x) for x in row.tolist()]
-        rec.embedding_model = status_label
-    return matrix, status_label
+    try:
+        import numpy as np
+        from sklearn.feature_extraction.text import TfidfVectorizer
+
+        vectorizer = TfidfVectorizer(ngram_range=(1, 2), stop_words="english", sublinear_tf=True)
+        matrix = vectorizer.fit_transform(texts).toarray().astype(np.float32)
+        for rec, row in zip(records, matrix):
+            rec.embedding_json = [float(x) for x in row.tolist()]
+            rec.embedding_model = status_label
+        return matrix, status_label
+    except Exception:
+        vectors, _ = _pure_python_tfidf_vectors(texts)
+        for rec in records:
+            rec.embedding_model = "pure-python-tfidf-fallback"
+        return vectors, "pure-python-tfidf-fallback"
 
 
 def compute_query_similarities(query: str, records: List[EvidenceRecord]) -> Tuple[List[float], str]:
@@ -73,14 +154,34 @@ def compute_query_similarities(query: str, records: List[EvidenceRecord]) -> Tup
 
     model, status_label = get_embedding_model()
     if model is not None:
+        from sklearn.metrics.pairwise import cosine_similarity
+
         matrix, _ = ensure_record_embeddings(records)
         q_vec = model.encode([query], normalize_embeddings=True, show_progress_bar=False)
         sims = cosine_similarity(q_vec, matrix)[0]
         return [max(0.0, float(s)) for s in sims], status_label
 
     texts = [r.content for r in records]
-    vectorizer = TfidfVectorizer(ngram_range=(1, 2), stop_words="english", sublinear_tf=True)
-    doc_matrix = vectorizer.fit_transform(texts)
-    q_vec = vectorizer.transform([query])
-    sims = cosine_similarity(q_vec, doc_matrix)[0]
-    return [max(0.0, float(s)) for s in sims], status_label
+    try:
+        from sklearn.feature_extraction.text import TfidfVectorizer
+        from sklearn.metrics.pairwise import cosine_similarity
+
+        vectorizer = TfidfVectorizer(ngram_range=(1, 2), stop_words="english", sublinear_tf=True)
+        doc_matrix = vectorizer.fit_transform(texts)
+        q_vec = vectorizer.transform([query])
+        sims = cosine_similarity(q_vec, doc_matrix)[0]
+        return [max(0.0, float(s)) for s in sims], status_label
+    except Exception:
+        vectors, idf = _pure_python_tfidf_vectors(texts)
+        q_tf = Counter(_tokenize_ngrams(query))
+        q_vec: Dict[str, float] = {}
+        norm_sq = 0.0
+        for term, count in q_tf.items():
+            if term in idf:
+                w = (1.0 + math.log(count)) * idf[term]
+                q_vec[term] = w
+                norm_sq += w * w
+        q_norm = math.sqrt(norm_sq) or 1.0
+        q_unit = {k: v / q_norm for k, v in q_vec.items()}
+        sims = [max(0.0, sum(val * doc_vec.get(k, 0.0) for k, val in q_unit.items())) for doc_vec in vectors]
+        return sims, "pure-python-tfidf-fallback"

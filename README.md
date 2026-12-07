@@ -142,7 +142,10 @@ Copy-Item frontend\.env.example frontend\.env
 ### Backend Setup & Run
 ```powershell
 py -3.12 -m venv backend\.venv
+# Lean runtime (also used for Vercel deployments; uses pure-Python TF-IDF + regex NER):
 backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+# Optional full ML & test dependencies (SentenceTransformer, spaCy, scikit-learn, pytest):
+backend\.venv\Scripts\python.exe -m pip install -r backend\requirements-full.txt
 backend\.venv\Scripts\python.exe -m spacy download en_core_web_sm
 
 cd backend

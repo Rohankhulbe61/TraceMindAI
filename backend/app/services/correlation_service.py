@@ -3,7 +3,6 @@
 import math
 from typing import Any, Dict, List, Optional, Tuple
 import networkx as nx
-from sklearn.metrics.pairwise import cosine_similarity
 
 from app.models.entities import (
     ECVEFinding,
@@ -12,7 +11,11 @@ from app.models.entities import (
     ExtractedEntity,
     TimelineEvent,
 )
-from app.services.embedding_service import compute_query_similarities, ensure_record_embeddings
+from app.services.embedding_service import (
+    compute_query_similarities,
+    ensure_record_embeddings,
+    pairwise_cosine_matrix,
+)
 from app.services.entity_service import compute_entity_similarity
 
 
@@ -82,7 +85,7 @@ def discover_cross_source_correlations(
         return [], "none"
 
     emb_matrix, emb_backend = ensure_record_embeddings(records)
-    sim_matrix = cosine_similarity(emb_matrix)
+    sim_matrix = pairwise_cosine_matrix(emb_matrix)
 
     correlations: List[Dict[str, Any]] = []
     for i in range(len(records)):
