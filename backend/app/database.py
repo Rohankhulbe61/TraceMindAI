@@ -1,5 +1,6 @@
 """Database engine, session management, declarative base, and lightweight column migration."""
 
+import threading
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import declarative_base, sessionmaker
 from app.config import settings
@@ -22,6 +23,32 @@ if settings.db_url.startswith("sqlite"):
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine, future=True)
 
 Base = declarative_base()
+
+_INIT_LOCK = threading.Lock()
+_INITIALIZED_URLS: set[str] = set()
+
+
+def ensure_runtime_initialized(target_engine=engine) -> None:
+    """Idempotently create tables, apply migrations, and prepare writable runtime dirs."""
+    db_key = str(target_engine.url)
+    if db_key in _INITIALIZED_URLS:
+        return
+    with _INIT_LOCK:
+        if db_key in _INITIALIZED_URLS:
+            return
+        # Ensure all ORM models are registered and writable directories exist BEFORE opening SQLite
+        import app.models.entities  # noqa: F401
+        from pathlib import Path
+
+        if str(target_engine.url).startswith("sqlite") and target_engine.url.database and target_engine.url.database != ":memory:":
+            Path(target_engine.url.database).parent.mkdir(parents=True, exist_ok=True)
+        settings.originals_dir.mkdir(parents=True, exist_ok=True)
+        settings.working_dir.mkdir(parents=True, exist_ok=True)
+        settings.reports_dir.mkdir(parents=True, exist_ok=True)
+
+        Base.metadata.create_all(bind=target_engine)
+        ensure_schema_migrations(target_engine)
+        _INITIALIZED_URLS.add(db_key)
 
 
 def ensure_schema_migrations(target_engine=engine) -> None:
@@ -47,6 +74,7 @@ def ensure_schema_migrations(target_engine=engine) -> None:
 
 def get_db():
     """FastAPI dependency yielding a scoped SQLAlchemy session."""
+    ensure_runtime_initialized(engine)
     db = SessionLocal()
     try:
         yield db

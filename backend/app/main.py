@@ -16,19 +16,20 @@ from app.api import (
     timeline,
     verification,
 )
-from app.config import BASE_DIR, settings
-from app.database import Base, engine, ensure_schema_migrations
+from app.config import BASE_DIR, IS_VERCEL, settings
+from app.database import engine, ensure_runtime_initialized
 from app.services.demo_service import write_sample_files_to_disk
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    Base.metadata.create_all(bind=engine)
-    ensure_schema_migrations(engine)
-    settings.originals_dir.mkdir(parents=True, exist_ok=True)
-    settings.working_dir.mkdir(parents=True, exist_ok=True)
-    settings.reports_dir.mkdir(parents=True, exist_ok=True)
-    write_sample_files_to_disk(BASE_DIR / "sample_data")
+    ensure_runtime_initialized(engine)
+    # Only persist sample files to repo disk in writable local dev; serverless functions use /tmp in-memory demo generation
+    if not IS_VERCEL:
+        try:
+            write_sample_files_to_disk(BASE_DIR / "sample_data")
+        except OSError:
+            pass
     yield
 
 
