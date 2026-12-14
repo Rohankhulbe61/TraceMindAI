@@ -1,5 +1,6 @@
 import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { Analytics } from '@vercel/analytics/react';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { WorkspaceProvider } from './context/WorkspaceContext';
 import { Layout } from './components/Layout';
@@ -79,6 +80,7 @@ export function App() {
       <BrowserRouter>
         <WorkspaceProvider>
           <AppRoutes />
+          <Analytics />
         </WorkspaceProvider>
       </BrowserRouter>
     </ThemeProvider>
