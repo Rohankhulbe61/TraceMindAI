@@ -714,7 +714,21 @@ def rank_salient_records_lexrank_mmr(
                 G.add_edge(i, j, weight=w)
 
     if G.number_of_edges() > 0:
-        centrality = nx.pagerank(G, weight="weight")
+        try:
+            centrality = nx.pagerank(G, weight="weight")
+        except Exception:
+            try:
+                from networkx.algorithms.link_analysis.pagerank_alg import _pagerank_python
+
+                centrality = _pagerank_python(G, weight="weight")
+            except Exception:
+                # Pure-Python weighted degree centrality fallback if PageRank solvers fail
+                w_sums = {
+                    node: sum(float(data.get("weight", 1.0)) for _, _, data in G.edges(node, data=True))
+                    for node in G.nodes()
+                }
+                total_w = sum(w_sums.values()) or 1.0
+                centrality = {node: val / total_w for node, val in w_sums.items()}
     else:
         centrality = {i: 1.0 / n for i in range(n)}
 
