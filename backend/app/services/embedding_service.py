@@ -88,7 +88,7 @@ def pairwise_cosine_matrix(matrix) -> List[List[float]]:
 
 
 def get_embedding_model() -> Tuple[Optional[object], str]:
-    """Lazily load SentenceTransformer model; fall back cleanly to TF-IDF if unavailable."""
+    """Lazily load SentenceTransformer model; prefer local cache first, then fall back cleanly."""
     global _ST_MODEL, _ST_STATUS
     if _ST_STATUS != "uninitialized":
         return _ST_MODEL, _ST_STATUS
@@ -96,12 +96,74 @@ def get_embedding_model() -> Tuple[Optional[object], str]:
     try:
         from sentence_transformers import SentenceTransformer
 
-        _ST_MODEL = SentenceTransformer(settings.embedding_model, local_files_only=False)
+        try:
+            _ST_MODEL = SentenceTransformer(settings.embedding_model, local_files_only=True)
+        except Exception:
+            _ST_MODEL = SentenceTransformer(settings.embedding_model, local_files_only=False)
         _ST_STATUS = f"sentence-transformers:{settings.embedding_model}"
     except Exception as exc:
         _ST_MODEL = None
         _ST_STATUS = f"tfidf-fallback ({type(exc).__name__}: {str(exc)[:80]})"
     return _ST_MODEL, _ST_STATUS
+
+
+def encode_texts_batch(texts: List[str]):
+    """Encode arbitrary text snippets into normalized vectors using the active ML/TF-IDF backend."""
+    if not texts:
+        return [], "none"
+
+    model, status_label = get_embedding_model()
+    if model is not None:
+        vectors = model.encode(texts, normalize_embeddings=True, show_progress_bar=False)
+        return vectors, status_label
+
+    try:
+        import numpy as np
+        from sklearn.feature_extraction.text import TfidfVectorizer
+
+        vectorizer = TfidfVectorizer(ngram_range=(1, 2), stop_words="english", sublinear_tf=True)
+        matrix = vectorizer.fit_transform(texts).toarray().astype(np.float32)
+        return matrix, status_label
+    except Exception:
+        vectors, _ = _pure_python_tfidf_vectors(texts)
+        return vectors, "pure-python-tfidf-fallback"
+
+
+def compute_cross_cosine_matrix(texts_a: List[str], texts_b: List[str]) -> Tuple[List[List[float]], str]:
+    """Compute rectangular len(texts_a) x len(texts_b) cosine similarity matrix."""
+    if not texts_a or not texts_b:
+        return [[0.0] * len(texts_b) for _ in texts_a], "none"
+
+    model, status_label = get_embedding_model()
+    if model is not None:
+        from sklearn.metrics.pairwise import cosine_similarity
+
+        va = model.encode(texts_a, normalize_embeddings=True, show_progress_bar=False)
+        vb = model.encode(texts_b, normalize_embeddings=True, show_progress_bar=False)
+        sims = cosine_similarity(va, vb)
+        return [[max(0.0, float(x)) for x in row] for row in sims], status_label
+
+    combined = list(texts_a) + list(texts_b)
+    n_a = len(texts_a)
+    try:
+        from sklearn.feature_extraction.text import TfidfVectorizer
+        from sklearn.metrics.pairwise import cosine_similarity
+
+        vectorizer = TfidfVectorizer(ngram_range=(1, 2), stop_words="english", sublinear_tf=True)
+        mat = vectorizer.fit_transform(combined)
+        sims = cosine_similarity(mat[:n_a], mat[n_a:])
+        return [[max(0.0, float(x)) for x in row] for row in sims], status_label
+    except Exception:
+        vectors, _ = _pure_python_tfidf_vectors(combined)
+        va, vb = vectors[:n_a], vectors[n_a:]
+        out: List[List[float]] = []
+        for row_vec in va:
+            row_sims: List[float] = []
+            for col_vec in vb:
+                dot = sum(val * col_vec.get(k, 0.0) for k, val in row_vec.items())
+                row_sims.append(max(0.0, float(dot)))
+            out.append(row_sims)
+        return out, "pure-python-tfidf-fallback"
 
 
 def ensure_record_embeddings(records: List[EvidenceRecord]):

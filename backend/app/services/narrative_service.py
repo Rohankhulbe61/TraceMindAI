@@ -1,12 +1,13 @@
 """Investigation Narrative Builder Service.
 
-Generates an editable, source-linked investigative summary organized by evidence category
-while strictly separating Observed Facts, Algorithmic Correlations, Investigative Hypotheses,
-and Unresolved Evidence Gaps. Never alters source evidence or fabricates missing events.
+Generates an editable, source-linked investigative summary using LexRank + MMR
+salience ranking and ML category classification while strictly separating Observed Facts,
+Algorithmic Correlations, Investigative Hypotheses, and Unresolved Evidence Gaps.
+Never alters source evidence or fabricates missing events.
 """
 
 from datetime import datetime, timezone
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 from sqlalchemy.orm import Session
 
 from app.models.entities import (
@@ -21,7 +22,25 @@ from app.models.entities import (
     InvestigationNarrative,
     TimelineEvent,
 )
+from app.services.ai_models import (
+    CHRONOTRACE_EXEMPLARS,
+    classify_domain_texts,
+    rank_salient_records_lexrank_mmr,
+)
 from app.utils.security import generate_id
+
+
+def _rank_cites_salience(items: List[Dict[str, Any]], top_k: int) -> Tuple[List[Dict[str, Any]], str]:
+    if len(items) <= 1:
+        return items, "all"
+    salient_idx, backend = rank_salient_records_lexrank_mmr(
+        [str(x.get("statement", "")) for x in items],
+        top_k=min(top_k, len(items)),
+    )
+    chosen = [items[i] for i in salient_idx]
+    seen = set(salient_idx)
+    rest = [items[i] for i in range(len(items)) if i not in seen]
+    return chosen + rest, backend
 
 
 def build_investigation_narrative(
@@ -41,12 +60,17 @@ def build_investigation_narrative(
     """Synthesize or refresh an evidence-linked narrative without altering source records."""
     ev_map = {e.id: e for e in evidence_files}
 
-    # Organize sections with explicit citations
+    # Organize sections with ML category classification + LexRank/MMR salience ordering
     communications: List[Dict[str, Any]] = []
     system_activities: List[Dict[str, Any]] = []
     transactions: List[Dict[str, Any]] = []
 
-    for rec in records:
+    rec_cats = (
+        classify_domain_texts("chronotrace_category", CHRONOTRACE_EXEMPLARS, [r.content or "" for r in records])
+        if records
+        else []
+    )
+    for rec, (ml_cat, ml_conf, _, _) in zip(records, rec_cats):
         ev = ev_map.get(rec.evidence_id)
         fname = (rec.source_filename or "").lower()
         txt = (rec.content or "").lower()
@@ -58,15 +82,20 @@ def build_investigation_narrative(
             "timestamp": rec.timestamp_raw or "Timestamp missing",
             "statement": rec.content[:260],
         }
-        if (ev and ev.file_format == "EML") or "chat" in fname or "email" in fname:
-            if len(communications) < 15:
-                communications.append(cite)
-        elif any(k in txt for k in ("txn", "utr", "transfer", "payment", "inr", "₹", "disbursement")):
-            if len(transactions) < 15:
-                transactions.append(cite)
-        elif "log" in fname or "auth" in fname or any(k in txt for k in ("login", "ip", "session", "http", "otp", "mfa")):
-            if len(system_activities) < 15:
-                system_activities.append(cite)
+        if (ev and ev.file_format == "EML") or "chat" in fname or "email" in fname or (ml_cat == "COMMUNICATION" and ml_conf >= 0.45):
+            communications.append(cite)
+        elif any(k in txt for k in ("txn", "utr", "transfer", "payment", "inr", "₹", "disbursement")) or (ml_cat == "TRANSACTION" and ml_conf >= 0.45):
+            transactions.append(cite)
+        elif "log" in fname or "auth" in fname or any(k in txt for k in ("login", "ip", "session", "http", "otp", "mfa")) or (ml_cat in {"AUTHENTICATION", "SYSTEM_LOG"} and ml_conf >= 0.45):
+            system_activities.append(cite)
+
+    communications, comm_ranker = _rank_cites_salience(communications, top_k=5)
+    transactions, txn_ranker = _rank_cites_salience(transactions, top_k=5)
+    system_activities, sys_ranker = _rank_cites_salience(system_activities, top_k=5)
+    communications = communications[:15]
+    transactions = transactions[:15]
+    system_activities = system_activities[:15]
+    salience_backend = next((b for b in (txn_ranker, comm_ranker, sys_ranker) if b != "all"), "LexRank+MMR")
 
     # Unique entities summary
     ent_summary_map: Dict[tuple, Dict[str, Any]] = {}
@@ -212,15 +241,31 @@ def build_investigation_narrative(
         "unresolved_gaps": missing_info[:15],
     }
 
-    # Build readable source-cited draft prose summary
+    # Build readable source-cited draft prose summary via LexRank+MMR salience synthesis
+    all_ops = communications + transactions + system_activities
+    salient_ops, ops_ranker = _rank_cites_salience(all_ops, top_k=5)
+    high_gaps = [g for g in missing_info if g["severity"] == "HIGH"]
+    high_incs = [inc for inc in inconsistencies_list if inc["severity"] == "HIGH"]
+
     lines = [
         f"# Investigative Narrative Summary: {investigation.title} ({investigation.id})",
         "",
-        f"Prepared from {len(evidence_files)} uploaded evidence file(s) and {len(records)} extracted record(s). "
+        f"Prepared from {len(evidence_files)} uploaded evidence file(s) and {len(records)} extracted record(s) "
+        f"using {ops_ranker if ops_ranker not in ('all', 'all-items') else salience_backend} salience selection. "
         "All statements below cite their underlying source record and distinguish direct observations from algorithmic correlations and unresolved evidence gaps.",
         "",
-        "## 1. Observed Facts (Communications, System Activity & Transactions)",
+        "## Executive Synthesis (AI-Ranked Salient Highlights)",
+        f"- **Case Coverage:** {len(communications)} communication(s), {len(transactions)} transaction record(s), and {len(system_activities)} authentication/system event(s) identified across {len(evidence_files)} file(s).",
+        f"- **Verification Posture:** {len(facts_vs_corr['algorithmic_correlations'])} cross-source correlation(s), {len(inconsistencies_list)} consistency flag(s) ({len(high_incs)} high severity), and {len(missing_info)} evidence gap(s) ({len(high_gaps)} high severity).",
     ]
+    for top_op in salient_ops[:3]:
+        lines.append(
+            f"- **Key Cited Record** [{top_op['source_filename']} | {top_op['location']}]: {top_op['statement'][:180]}"
+        )
+    lines.extend([
+        "",
+        "## 1. Observed Facts (Salient Communications, System Activity & Transactions)",
+    ])
     for item in (communications[:4] + transactions[:4] + system_activities[:4]):
         lines.append(
             f"- [{item['source_filename']} | {item['location']} | {item['timestamp']}]: {item['statement']}"

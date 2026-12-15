@@ -4,6 +4,13 @@ import re
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.models.entities import ConsistencyFinding, EvidenceFile, EvidenceRecord, TimelineEvent
+from app.services.ai_models import (
+    AUTHORIZATION_STANCE_EXEMPLARS,
+    classify_domain_texts,
+    detect_temporal_outliers,
+    extract_nlp_signals,
+)
+from app.services.embedding_service import ensure_record_embeddings, pairwise_cosine_matrix
 from app.utils.security import generate_id
 
 
@@ -12,9 +19,17 @@ AFFIRM_WORDS = ("authorized", "approved", "confirmed", "valid", "verified", "ini
 DENIAL_WORDS = ("unauthorized", "not authorized", "never requested", "did not initiate", "denied", "disputed", "unknown")
 
 
-def _extract_numeric_amounts(record: EvidenceRecord) -> List[Tuple[str, float]]:
+def _extract_numeric_amounts(record: EvidenceRecord, nlp_sig: Optional[Dict[str, Any]] = None) -> List[Tuple[str, float]]:
+    """Extract numeric amounts from structured fields, regex, and spaCy MONEY/scaled-number NLP."""
     amounts: List[Tuple[str, float]] = []
     seen = set()
+
+    def _add_val(raw_str: str, val: float) -> None:
+        key = round(float(val), 2)
+        if key <= 0 or key in seen:
+            return
+        seen.add(key)
+        amounts.append((raw_str, key))
 
     # Check structured CSV fields first
     for k, v in (record.structured_json or {}).items():
@@ -23,23 +38,22 @@ def _extract_numeric_amounts(record: EvidenceRecord) -> List[Tuple[str, float]]:
             cleaned = re.sub(r"[^\d.]", "", raw)
             if cleaned:
                 try:
-                    val = float(cleaned)
-                    if val not in seen:
-                        seen.add(val)
-                        amounts.append((raw, val))
+                    _add_val(raw, float(cleaned))
                 except ValueError:
                     pass
 
-    # Check text patterns
-    for m in AMOUNT_NUM_RE.finditer(record.content):
+    # Check exact currency text patterns
+    for m in AMOUNT_NUM_RE.finditer(record.content or ""):
         num_str = m.group(1).replace(",", "")
         try:
-            val = float(num_str)
-            if val not in seen:
-                seen.add(val)
-                amounts.append((m.group(0).strip(), val))
+            _add_val(m.group(0).strip(), float(num_str))
         except ValueError:
             pass
+
+    # Merge spaCy MONEY / CARDINAL + scaled-number extractions ("INR 25k", "twenty-five thousand rupees")
+    sig = nlp_sig if nlp_sig is not None else extract_nlp_signals(record.content or "")
+    for raw_m, val_m in sig.get("monetary_amounts", []):
+        _add_val(raw_m, val_m)
 
     return amounts
 
@@ -52,13 +66,46 @@ def _get_entity_values(record: EvidenceRecord, entity_type: str) -> List[str]:
     ]
 
 
+def _determine_auth_polarity(
+    content: str,
+    stance_label: str,
+    stance_probs: Dict[str, float],
+    nlp_sig: Dict[str, Any],
+) -> Tuple[str, float, str]:
+    """Combine ML stance classification with spaCy dependency negation cues."""
+    low = (content or "").lower()
+    p_aff = float(stance_probs.get("AFFIRMATIVE", 0.0))
+    p_den = float(stance_probs.get("DENIAL_DISPUTE", 0.0))
+
+    if nlp_sig.get("is_negated_auth"):
+        cues = ", ".join(nlp_sig.get("negation_cues", [])[:2]) or "negated_predicate"
+        return "DENIAL", max(p_den, 0.78), f"spaCy negation ({cues})"
+
+    if stance_label == "DENIAL_DISPUTE" and p_den >= 0.45:
+        return "DENIAL", p_den, f"ML stance DENIAL_DISPUTE (p={p_den:.2f})"
+
+    if any(w in low for w in DENIAL_WORDS) and "not unauthorized" not in low:
+        return "DENIAL", max(p_den, 0.70), "lexical denial cue"
+
+    if nlp_sig.get("is_affirmed_auth") and p_aff >= 0.32:
+        return "AFFIRMATIVE", max(p_aff, 0.72), f"spaCy predicate + ML stance (p={p_aff:.2f})"
+
+    if stance_label == "AFFIRMATIVE" and p_aff >= 0.48:
+        return "AFFIRMATIVE", p_aff, f"ML stance AFFIRMATIVE (p={p_aff:.2f})"
+
+    if any(w in low for w in AFFIRM_WORDS):
+        return "AFFIRMATIVE", max(p_aff, 0.66), "lexical affirmation cue"
+
+    return "NEUTRAL", max(stance_probs.get("NEUTRAL", 0.5), 0.5), "neutral"
+
+
 def analyze_consistency(
     investigation_id: str,
     evidence_files: List[EvidenceFile],
     records: List[EvidenceRecord],
     timeline_events: List[TimelineEvent],
 ) -> List[ConsistencyFinding]:
-    """Compare records across sources and generate explainable findings requiring human review."""
+    """Compare records across sources using ML stance/NER/outlier checks and generate explainable findings."""
     findings: List[ConsistencyFinding] = []
     seen_keys = set()
 
@@ -100,6 +147,25 @@ def analyze_consistency(
             )
         )
 
+    # Precompute NLP signals + ML stance predictions once per record
+    nlp_by_rec: Dict[str, Dict[str, Any]] = {r.id: extract_nlp_signals(r.content or "") for r in records}
+    stance_preds = classify_domain_texts(
+        "authorization_stance",
+        AUTHORIZATION_STANCE_EXEMPLARS,
+        [r.content or "" for r in records],
+    )
+    polarity_by_rec: Dict[str, Tuple[str, float, str, str]] = {}
+    for rec, (lbl, _, probs, st_backend) in zip(records, stance_preds):
+        pol, p_score, pol_reason = _determine_auth_polarity(rec.content or "", lbl, probs, nlp_by_rec[rec.id])
+        polarity_by_rec[rec.id] = (pol, p_score, pol_reason, st_backend)
+
+    # Precompute cross-record semantic similarity matrix for semantic pairing beyond exact IDs
+    sem_matrix = None
+    emb_backend = "none"
+    if len(records) >= 2:
+        emb_vecs, emb_backend = ensure_record_embeddings(records)
+        sem_matrix = pairwise_cosine_matrix(emb_vecs)
+
     # Index records by Transaction ID and Account ID
     by_txn: Dict[str, List[EvidenceRecord]] = {}
     by_acc: Dict[str, List[EvidenceRecord]] = {}
@@ -110,6 +176,9 @@ def analyze_consistency(
             by_acc.setdefault(acc, []).append(rec)
 
     # 1. TRANSACTION_MISMATCH, TIMESTAMP_MISMATCH, CONFLICTING_STATEMENTS across shared TXNs
+    ts_candidate_pairs: List[Tuple[str, EvidenceRecord, EvidenceRecord, float]] = []
+    flagged_conflict_pairs = set()
+
     for txn_id, group in by_txn.items():
         for i in range(len(group)):
             for j in range(i + 1, len(group)):
@@ -117,9 +186,9 @@ def analyze_consistency(
                 if ra.evidence_id == rb.evidence_id:
                     continue
 
-                # Check amount discrepancies
-                amts_a = _extract_numeric_amounts(ra)
-                amts_b = _extract_numeric_amounts(rb)
+                # Check amount discrepancies (hybrid regex + spaCy MONEY/scaled numbers)
+                amts_a = _extract_numeric_amounts(ra, nlp_by_rec.get(ra.id))
+                amts_b = _extract_numeric_amounts(rb, nlp_by_rec.get(rb.id))
                 if amts_a and amts_b:
                     vals_a = {v for _, v in amts_a}
                     vals_b = {v for _, v in amts_b}
@@ -137,59 +206,113 @@ def analyze_consistency(
                                 "and requires investigator verification against primary bank statements."
                             ),
                             "HIGH",
-                            "MODERATE_UNCERTAINTY (structured numeric comparison)",
+                            "MODERATE_UNCERTAINTY (hybrid NER + numeric comparison)",
                             ra,
                             rb,
-                            "Exact Transaction ID match + numeric currency comparison",
+                            "Exact Transaction ID match + spaCy NER/scaled numeric currency comparison",
                             f"TXN_AMT:{txn_id}:{pair}",
                         )
 
-                # Check timestamp discrepancies
+                # Collect timestamp pairs for outlier + threshold evaluation
                 if ra.timestamp_normalized and rb.timestamp_normalized:
                     diff_mins = abs((ra.timestamp_normalized - rb.timestamp_normalized).total_seconds()) / 60.0
-                    if diff_mins >= 45:
-                        pair = tuple(sorted([ra.id, rb.id]))
-                        add_finding(
-                            "TIMESTAMP_MISMATCH",
-                            f"Timestamp discrepancy of {diff_mins:.0f} mins on {txn_id}",
-                            (
-                                f"Records referencing {txn_id} show timestamps differing by {diff_mins:.0f} minutes: "
-                                f"'{ra.source_filename}' records '{ra.timestamp_raw}' whereas '{rb.source_filename}' records '{rb.timestamp_raw}'. "
-                                "Timestamp differences may reflect local device clock drift, timezone conversion omissions, or asynchronous batch logging; "
-                                "further corroboration is needed before drawing conclusions."
-                            ),
-                            "HIGH" if diff_mins >= 90 else "MEDIUM",
-                            "MODERATE_UNCERTAINTY (UTC-normalized delta)",
-                            ra,
-                            rb,
-                            "Shared Transaction ID + UTC-normalized timestamp comparison",
-                            f"TXN_TS:{txn_id}:{pair}",
-                        )
+                    ts_candidate_pairs.append((txn_id, ra, rb, diff_mins))
 
-                # Check conflicting authorization/status statements
-                la, lb = ra.content.lower(), rb.content.lower()
-                a_aff = any(w in la for w in AFFIRM_WORDS)
-                a_den = any(w in la for w in DENIAL_WORDS)
-                b_aff = any(w in lb for w in AFFIRM_WORDS)
-                b_den = any(w in lb for w in DENIAL_WORDS)
-                if (a_aff and b_den) or (b_aff and a_den):
+                # Check conflicting authorization/status statements via spaCy negation + ML stance classifier
+                pol_a, score_a, reason_a, st_backend = polarity_by_rec[ra.id]
+                pol_b, score_b, reason_b, _ = polarity_by_rec[rb.id]
+                if {pol_a, pol_b} == {"AFFIRMATIVE", "DENIAL"}:
                     pair = tuple(sorted([ra.id, rb.id]))
+                    flagged_conflict_pairs.add(pair)
+                    contrast_conf = round((score_a + score_b) / 2.0, 2)
                     add_finding(
                         "CONFLICTING_STATEMENTS",
                         f"Conflicting authorization status reported for {txn_id}",
                         (
-                            f"'{ra.source_filename}' and '{rb.source_filename}' contain contrasting assertions regarding authorization or "
-                            f"legitimacy of {txn_id}. Investigator review of original communications and authentication logs is recommended."
+                            f"'{ra.source_filename}' ({reason_a}) and '{rb.source_filename}' ({reason_b}) "
+                            f"express contrasting assertions regarding authorization of {txn_id} "
+                            f"(AI contrast={contrast_conf:.2f}). Investigator review of original communications and authentication logs is recommended."
                         ),
                         "HIGH",
-                        "HIGH_UNCERTAINTY (lexical cue contrast)",
+                        f"MODERATE_UNCERTAINTY (AI stance contrast={contrast_conf:.2f})",
                         ra,
                         rb,
-                        "Shared Transaction ID + authorization cue comparison",
+                        f"Shared Transaction ID + {st_backend} & spaCy dependency negation",
                         f"TXN_STMT:{txn_id}:{pair}",
                     )
 
-    # 2. ENTITY_MISMATCH across shared Account IDs (conflicting person/IP associations)
+    if ts_candidate_pairs:
+        outlier_flags, outlier_backend = detect_temporal_outliers([p[3] for p in ts_candidate_pairs])
+        for (txn_id, ra, rb, diff_mins), is_outlier in zip(ts_candidate_pairs, outlier_flags):
+            if diff_mins >= 45 or is_outlier:
+                pair = tuple(sorted([ra.id, rb.id]))
+                add_finding(
+                    "TIMESTAMP_MISMATCH",
+                    f"Timestamp discrepancy of {diff_mins:.0f} mins on {txn_id}",
+                    (
+                        f"Records referencing {txn_id} show timestamps differing by {diff_mins:.0f} minutes: "
+                        f"'{ra.source_filename}' records '{ra.timestamp_raw}' whereas '{rb.source_filename}' records '{rb.timestamp_raw}'. "
+                        "Timestamp differences may reflect local device clock drift, timezone conversion omissions, or asynchronous batch logging; "
+                        "further corroboration is needed before drawing conclusions."
+                    ),
+                    "HIGH" if diff_mins >= 90 else "MEDIUM",
+                    f"MODERATE_UNCERTAINTY (UTC delta + {outlier_backend})",
+                    ra,
+                    rb,
+                    f"Shared Transaction ID + UTC delta & {outlier_backend}",
+                    f"TXN_TS:{txn_id}:{pair}",
+                )
+
+    # 1b. Cross-source semantic conflict detection (even when explicit TXN ID is omitted in one source)
+    if sem_matrix is not None and len(records) >= 2:
+        for i in range(len(records)):
+            ra = records[i]
+            pol_a, score_a, reason_a, st_backend = polarity_by_rec[ra.id]
+            if pol_a == "NEUTRAL":
+                continue
+            ents_a = {
+                (e.get("entity_type"), e.get("normalized_value"))
+                for e in (ra.entities_json or [])
+                if e.get("entity_type") in {"ACCOUNT_ID", "PERSON", "EMAIL", "TRANSACTION_ID"}
+            }
+            for j in range(i + 1, len(records)):
+                rb = records[j]
+                if ra.evidence_id == rb.evidence_id:
+                    continue
+                pair = tuple(sorted([ra.id, rb.id]))
+                if pair in flagged_conflict_pairs:
+                    continue
+                pol_b, score_b, reason_b, _ = polarity_by_rec[rb.id]
+                if {pol_a, pol_b} != {"AFFIRMATIVE", "DENIAL"}:
+                    continue
+                sem_sim = float(sem_matrix[i][j])
+                ents_b = {
+                    (e.get("entity_type"), e.get("normalized_value"))
+                    for e in (rb.entities_json or [])
+                    if e.get("entity_type") in {"ACCOUNT_ID", "PERSON", "EMAIL", "TRANSACTION_ID"}
+                }
+                shared_ents = ents_a & ents_b
+                if sem_sim >= 0.52 or (shared_ents and sem_sim >= 0.30):
+                    flagged_conflict_pairs.add(pair)
+                    contrast_conf = round((score_a + score_b) / 2.0, 2)
+                    shared_label = ", ".join(v for _, v in sorted(shared_ents)[:2]) or "semantic context"
+                    add_finding(
+                        "CONFLICTING_STATEMENTS",
+                        f"Cross-source authorization conflict ({shared_label})",
+                        (
+                            f"'{ra.source_filename}' ({reason_a}) and '{rb.source_filename}' ({reason_b}) "
+                            f"appear semantically linked (sim={sem_sim:.2f}, anchor={shared_label}) yet convey opposing "
+                            "authorization stances. Requires human verification."
+                        ),
+                        "HIGH" if shared_ents else "MEDIUM",
+                        f"MODERATE_UNCERTAINTY (AI semantic sim={sem_sim:.2f}, stance={contrast_conf:.2f})",
+                        ra,
+                        rb,
+                        f"Semantic pairing ({emb_backend}, sim={sem_sim:.2f}) + {st_backend} & spaCy negation",
+                        f"SEM_STMT:{pair}",
+                    )
+
+    # 2. ENTITY_MISMATCH across shared Account IDs (conflicting person associations)
     for acc_id, group in by_acc.items():
         if len(group) < 2:
             continue
@@ -224,7 +347,6 @@ def analyze_consistency(
         if ev.file_format == "EML":
             meta = ev.metadata_json or {}
             if meta.get("date") and meta.get("x_originating_ip"):
-                # Check if auth logs show a different IP for the same sender/user
                 sender_email = (meta.get("from") or "").lower()
                 x_ip = meta.get("x_originating_ip", "").strip("[] ")
                 for rec in records:
@@ -251,7 +373,7 @@ def analyze_consistency(
                                 f"META_IP:{ev.id}:{rec.id}",
                             )
 
-    # 4. MISSING_INFORMATION (missing timestamps from ChronoTrace or uncorroborated records)
+    # 4. MISSING_INFORMATION (missing timestamps from ChronoTrace)
     for evt in timeline_events:
         if evt.timestamp_status == "MISSING_TIMESTAMP":
             rec = rec_map.get(evt.record_id)
