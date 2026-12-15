@@ -1,9 +1,11 @@
 """ECVE (Evidence Confidence & Verification Engine) & Investigator Review Workflow."""
 
 from datetime import datetime, timezone
+import math
 from typing import Any, Dict, List
 
 from fastapi import HTTPException, status
+import networkx as nx
 from sqlalchemy.orm import Session
 
 from app.models.entities import (
@@ -14,6 +16,7 @@ from app.models.entities import (
     TimelineEvent,
 )
 from app.schemas.schemas import ReviewActionRequest
+from app.services.ai_models import CHRONOTRACE_EXEMPLARS, classify_domain_text
 from app.services.provenance_service import log_provenance_event
 from app.utils.security import generate_id
 
@@ -75,15 +78,30 @@ def build_ecve_findings(
         methods_str = ", ".join(corr["methods"])
         ent_desc = ", ".join(f"{m['type']}={m['value']}" for m in corr["entity_matches"][:4])
 
+        breakdown = dict(corr["breakdown"])
+        signals = [float(breakdown.get("semantic_E", 0.0) or 0.0), float(breakdown.get("entity_M", 0.0) or 0.0)]
+        if breakdown.get("temporal_T") is not None:
+            signals.append(float(breakdown["temporal_T"]))
+        active_signals = sum(1 for s in signals if s >= 0.35)
+        mean_sig = sum(signals) / len(signals)
+        dispersion = math.sqrt(sum((s - mean_sig) ** 2 for s in signals) / len(signals))
+        breakdown["signal_agreement_count"] = active_signals
+        breakdown["signal_dispersion"] = round(dispersion, 4)
+
+        if score >= 0.65 and active_signals >= 2:
+            uncertainty = "LOW_UNCERTAINTY"
+        elif score >= 0.44 or active_signals >= 2:
+            uncertainty = "MODERATE_UNCERTAINTY"
+        else:
+            uncertainty = "HIGH_UNCERTAINTY"
+
         title = f"Potential cross-source link: {ra.source_filename} <-> {rb.source_filename}"
         info = (
             f"Record in '{ra.source_filename}' ({ra.page_or_row}) and record in '{rb.source_filename}' ({rb.page_or_row}) "
-            f"exhibit algorithmic correlation (S={score:.2f}). "
+            f"exhibit algorithmic correlation (S={score:.2f}, active_signals={active_signals}/{len(signals)}). "
             + (f"Shared signals: {ent_desc}. " if ent_desc else "Linked via semantic phrasing similarity. ")
             + "Algorithmic score reflects textual/entity overlap only and requires investigator verification."
         )
-
-        uncertainty = "LOW_UNCERTAINTY" if score >= 0.68 else ("MODERATE_UNCERTAINTY" if score >= 0.45 else "HIGH_UNCERTAINTY")
 
         ecve_items.append(
             ECVEFinding(
@@ -116,14 +134,13 @@ def build_ecve_findings(
                     },
                 ],
                 algorithmic_score=score,
-                score_breakdown_json=corr["breakdown"],
+                score_breakdown_json=breakdown,
                 uncertainty_indicator=uncertainty,
                 review_status="PENDING",
             )
         )
 
-    # LEVEL 3: INVESTIGATIVE HYPOTHESES (synthesized from multiple correlations / inconsistencies, requiring human review)
-    # Generate hypotheses strictly from observed multi-source discrepancies and clusters—never assert guilt.
+    # LEVEL 3: INVESTIGATIVE HYPOTHESES (EvidenceX discrepancies + NetworkX graph community synthesis)
     for cf in consistency_findings:
         supp = [
             {
@@ -175,45 +192,73 @@ def build_ecve_findings(
             )
         )
 
-    # Also synthesize a cross-channel workflow hypothesis if >=3 semantic/entity links span >=3 files
-    unique_correlated_files = {
-        sr.get("evidence_id")
-        for f in ecve_items
-        if f.ecve_level == "CORRELATED_FINDING"
-        for sr in f.supporting_records_json
-    }
-    if len(unique_correlated_files) >= 3:
-        sample_corr = [f for f in ecve_items if f.ecve_level == "CORRELATED_FINDING"][:4]
-        combined_supp = []
-        seen_recs = set()
-        for f in sample_corr:
-            for sr in f.supporting_records_json:
-                if sr["record_id"] not in seen_recs:
-                    seen_recs.add(sr["record_id"])
-                    combined_supp.append(sr)
-        ecve_items.append(
-            ECVEFinding(
-                id=generate_id("FND"),
-                investigation_id=investigation_id,
-                ecve_level="INVESTIGATIVE_HYPOTHESIS",
-                title="Multi-channel sequence hypothesis across communications, logs, and transactions",
-                extracted_information=(
-                    f"Correlated records span {len(unique_correlated_files)} distinct evidence files, suggesting a connected "
-                    "sequence of communications, authentication events, and financial/system actions. "
-                    "Investigators should verify each link chronologically in ChronoTrace before adopting this narrative."
-                ),
-                evidence_ids_json=sorted(list(unique_correlated_files)),
-                source_filename="Multiple sources",
-                source_record_id=combined_supp[0]["record_id"] if combined_supp else "N/A",
-                page_or_timestamp="Cross-source cluster",
-                matching_methodology="Multi-record ECVE correlation synthesis",
-                supporting_records_json=combined_supp[:6],
-                algorithmic_score=None,
-                score_breakdown_json={"note": "Multi-source cluster prompt for investigator review."},
-                uncertainty_indicator="REQUIRES_CORROBORATION",
-                review_status="PENDING",
-            )
-        )
+    # Graph community & centrality synthesis across correlated findings
+    corr_findings = [f for f in ecve_items if f.ecve_level == "CORRELATED_FINDING"]
+    if corr_findings:
+        G = nx.Graph()
+        supp_by_rec: Dict[str, Dict[str, Any]] = {}
+        for f in corr_findings:
+            srs = f.supporting_records_json or []
+            if len(srs) >= 2:
+                ra_id, rb_id = srs[0]["record_id"], srs[1]["record_id"]
+                supp_by_rec[ra_id] = srs[0]
+                supp_by_rec[rb_id] = srs[1]
+                G.add_node(ra_id, evidence_id=srs[0]["evidence_id"])
+                G.add_node(rb_id, evidence_id=srs[1]["evidence_id"])
+                G.add_edge(ra_id, rb_id, weight=float(f.algorithmic_score or 0.5))
+
+        if G.number_of_edges() >= 2:
+            if G.number_of_nodes() >= 4:
+                communities = [set(c) for c in nx.community.greedy_modularity_communities(G, weight="weight")]
+            else:
+                communities = [set(c) for c in nx.connected_components(G)]
+
+            centrality = nx.degree_centrality(G)
+            communities.sort(key=lambda c: -len(c))
+            emitted_clusters = 0
+            for comm in communities:
+                comm_ev_ids = sorted({G.nodes[nid]["evidence_id"] for nid in comm if "evidence_id" in G.nodes[nid]})
+                if len(comm_ev_ids) < 2 or len(comm) < 3:
+                    continue
+                if emitted_clusters >= 3:
+                    break
+                hub_id = max(comm, key=lambda nid: centrality.get(nid, 0.0))
+                hub_supp = supp_by_rec.get(hub_id, {})
+                comm_supp = [supp_by_rec[nid] for nid in sorted(comm, key=lambda x: -centrality.get(x, 0.0)) if nid in supp_by_rec][:6]
+                comm_text = " ".join(s.get("excerpt", "") for s in comm_supp)
+                theme_lbl, theme_conf, _, theme_backend = classify_domain_text(
+                    "chronotrace_category", CHRONOTRACE_EXEMPLARS, comm_text
+                )
+                emitted_clusters += 1
+                ecve_items.append(
+                    ECVEFinding(
+                        id=generate_id("FND"),
+                        investigation_id=investigation_id,
+                        ecve_level="INVESTIGATIVE_HYPOTHESIS",
+                        title=f"Multi-source {theme_lbl.lower().replace('_', ' ')} cluster hypothesis ({len(comm_ev_ids)} files)",
+                        extracted_information=(
+                            f"Graph modularity clustering grouped {len(comm)} correlated records across {len(comm_ev_ids)} distinct evidence files "
+                            f"(dominant AI theme: {theme_lbl}, p={theme_conf:.2f}; central hub record: {hub_supp.get('source_filename', 'N/A')} "
+                            f"{hub_supp.get('location', '')}). Investigators should verify each chronological link before adopting this hypothesis."
+                        ),
+                        evidence_ids_json=comm_ev_ids,
+                        source_filename="Multiple sources",
+                        source_record_id=hub_id,
+                        page_or_timestamp=f"Graph cluster ({len(comm)} nodes)",
+                        matching_methodology=f"NetworkX modularity community + {theme_backend}",
+                        supporting_records_json=comm_supp,
+                        algorithmic_score=None,
+                        score_breakdown_json={
+                            "cluster_nodes": len(comm),
+                            "cluster_files": len(comm_ev_ids),
+                            "dominant_theme": theme_lbl,
+                            "theme_confidence": theme_conf,
+                            "note": "Multi-source graph cluster prompt for investigator review.",
+                        },
+                        uncertainty_indicator="REQUIRES_CORROBORATION",
+                        review_status="PENDING",
+                    )
+                )
 
     return ecve_items
 

@@ -20,6 +20,8 @@ from typing import Any, Dict, List, Set, Tuple
 from sqlalchemy.orm import Session
 
 from app.models.entities import EntityResolutionCandidate, EvidenceRecord, ExtractedEntity
+from app.services.ai_models import compute_char_ngram_similarities, score_entity_pair_ml
+from app.services.embedding_service import encode_texts_batch, pairwise_cosine_matrix
 from app.utils.security import generate_id
 
 
@@ -148,8 +150,32 @@ def generate_entity_resolution_candidates(
                 )
             )
 
-    # 2. Pairwise cross-entity candidate discovery
+    # 2. Pairwise cross-entity candidate discovery using contextual semantic embeddings + ML classifier
     n = len(nodes)
+    ctx_sim_mat = None
+    ctx_backend = "none"
+    if n >= 2:
+        ctx_texts = [
+            " | ".join(s.get("excerpt", "") for s in node["sources"][:4]) or node["value"]
+            for node in nodes
+        ]
+        ctx_vecs, ctx_backend = encode_texts_batch(ctx_texts)
+        ctx_sim_mat = pairwise_cosine_matrix(ctx_vecs)
+
+    # Precompute TF-IDF char n-gram cosine similarity for all same-type or person/email string pairs
+    str_pairs: List[Tuple[str, str]] = []
+    str_pair_indices: List[Tuple[int, int]] = []
+    for i in range(n):
+        for j in range(i + 1, n):
+            ta, tb = nodes[i]["entity_type"], nodes[j]["entity_type"]
+            if ta == tb or {ta, tb} == {"PERSON", "EMAIL"}:
+                sa = nodes[i]["value"].split("@")[0] if ta == "EMAIL" else nodes[i]["value"]
+                sb = nodes[j]["value"].split("@")[0] if tb == "EMAIL" else nodes[j]["value"]
+                str_pairs.append((_canonical_name(sa), _canonical_name(sb)))
+                str_pair_indices.append((i, j))
+    char_sims_list = compute_char_ngram_similarities(str_pairs)
+    char_sim_map = {pair_ij: sim for pair_ij, sim in zip(str_pair_indices, char_sims_list)}
+
     for i in range(n):
         for j in range(i + 1, n):
             a = nodes[i]
@@ -157,9 +183,10 @@ def generate_entity_resolution_candidates(
             ta, tb = a["entity_type"], b["entity_type"]
             na, nb = a["normalized_value"], b["normalized_value"]
 
-            # Skip single-source-only noise unless directly identifying Person <-> Email
             combined_ev_ids = a["evidence_ids"] | b["evidence_ids"]
             shared_records = a["record_ids"] & b["record_ids"]
+            ctx_sem_sim = max(0.0, float(ctx_sim_mat[i][j])) if ctx_sim_mat is not None else 0.0
+            char_ngram_sim = char_sim_map.get((i, j), 0.0)
 
             matched_attrs: List[str] = []
             methodology = ""
@@ -170,9 +197,18 @@ def generate_entity_resolution_candidates(
             if ta == tb and ta in {"ACCOUNT_ID", "TRANSACTION_ID", "IP_ADDRESS"}:
                 ca, cb = _canonical_id(na), _canonical_id(nb)
                 if ca == cb and na != nb:
+                    ml_prob, ml_method = score_entity_pair_ml(
+                        char_ngram_sim=max(char_ngram_sim, 0.92),
+                        token_jaccard=1.0,
+                        initial_match=0.0,
+                        context_sem_sim=ctx_sem_sim,
+                        shared_records_count=len(shared_records),
+                        cross_source=len(combined_ev_ids) > 1,
+                    )
                     matched_attrs.append(f"Canonical {ta} match ({ca})")
-                    methodology = "Exact identifier normalization (punctuation/separator stripped)"
-                    score = 0.94
+                    matched_attrs.append(f"Context semantic sim ({ctx_sem_sim:.2f}), ML p={ml_prob:.2f}")
+                    methodology = f"Canonical identifier match + {ml_method}"
+                    score = max(0.90, 0.55 * ml_prob + 0.45 * 0.95)
                     uncertainty = "LOW_UNCERTAINTY"
 
             # Case B: PERSON <-> EMAIL handle or display-name correlation
@@ -182,63 +218,104 @@ def generate_entity_resolution_candidates(
                 person_tokens = set(_canonical_name(person_node["value"]).split())
                 email_tokens = set(_email_local_tokens(email_node["value"]))
                 overlap = person_tokens & email_tokens
-                if overlap:
-                    matched_attrs.append(f"Email handle token overlap: {', '.join(sorted(overlap))}")
+                union_sz = len(person_tokens | email_tokens) or 1
+                tok_jaccard = len(overlap) / union_sz
+
+                p_toks = _canonical_name(person_node["value"]).split()
+                e_local = email_node["value"].split("@")[0].lower()
+                init_handle_ok = bool(len(p_toks) >= 2 and p_toks[-1] in e_local and p_toks[0][0] == e_local[0])
+
+                if overlap or init_handle_ok or (char_ngram_sim >= 0.62 and ctx_sem_sim >= 0.45):
+                    if overlap:
+                        matched_attrs.append(f"Email handle token overlap: {', '.join(sorted(overlap))}")
+                    if init_handle_ok:
+                        matched_attrs.append(f"Initial + surname pattern in email handle ({e_local})")
                     if shared_records:
                         matched_attrs.append(f"Co-occurs in {len(shared_records)} record(s)")
-                    score = 0.88 if (len(overlap) >= 2 or shared_records) else 0.76
-                    methodology = "Email-to-person handle token matching" + (" + record co-occurrence" if shared_records else "")
-                    uncertainty = "LOW_UNCERTAINTY" if score >= 0.85 else "MODERATE_UNCERTAINTY"
-                else:
-                    # Check initial + last name in email local part (e.g. r.mehta@ for Rahul Mehta)
-                    p_toks = _canonical_name(person_node["value"]).split()
-                    e_local = email_node["value"].split("@")[0].lower()
-                    if len(p_toks) >= 2 and p_toks[-1] in e_local and p_toks[0][0] == e_local[0]:
-                        matched_attrs.append(f"Initial + surname pattern in email handle ({e_local})")
-                        if shared_records:
-                            matched_attrs.append(f"Co-occurs in {len(shared_records)} record(s)")
-                        score = 0.80 if shared_records else 0.72
-                        methodology = "Initial-surname email handle heuristic"
-                        uncertainty = "MODERATE_UNCERTAINTY"
+                    matched_attrs.append(f"Char n-gram cos={char_ngram_sim:.2f}, context sem={ctx_sem_sim:.2f}")
 
-            # Case C: PERSON <-> PERSON fuzzy / initial matching (NEVER auto-merged!)
-            elif ta == "PERSON" and tb == "PERSON":
+                    ml_prob, ml_method = score_entity_pair_ml(
+                        char_ngram_sim=char_ngram_sim,
+                        token_jaccard=tok_jaccard,
+                        initial_match=1.0 if init_handle_ok else 0.0,
+                        context_sem_sim=ctx_sem_sim,
+                        shared_records_count=len(shared_records),
+                        cross_source=len(combined_ev_ids) > 1,
+                    )
+                    rule_prior = 0.88 if (len(overlap) >= 2 or shared_records) else (0.78 if overlap else 0.74)
+                    score = round(0.55 * ml_prob + 0.45 * rule_prior, 3)
+                    methodology = f"Email-to-person handle + {ml_method}"
+                    uncertainty = "LOW_UNCERTAINTY" if score >= 0.85 else "MODERATE_UNCERTAINTY"
+
+            # Case C: PERSON <-> PERSON / ORGANISATION <-> ORGANISATION ML + lexical matching (NEVER auto-merged!)
+            elif ta == tb and ta in {"PERSON", "ORGANISATION"}:
                 ca, cb = _canonical_name(a["value"]), _canonical_name(b["value"])
                 if ca and cb and ca != cb:
-                    init_ok, init_score = _is_initial_name_match(a["value"], b["value"])
+                    init_ok, init_score = _is_initial_name_match(a["value"], b["value"]) if ta == "PERSON" else (False, 0.0)
                     fuzzy = SequenceMatcher(None, ca, cb).ratio()
-                    if init_ok or fuzzy >= 0.76:
+                    ta_toks, tb_toks = set(ca.split()), set(cb.split())
+                    tok_jaccard = len(ta_toks & tb_toks) / (len(ta_toks | tb_toks) or 1)
+                    if init_ok or char_ngram_sim >= 0.62 or fuzzy >= 0.76 or (tok_jaccard >= 0.5 and ctx_sem_sim >= 0.45):
+                        ml_prob, ml_method = score_entity_pair_ml(
+                            char_ngram_sim=max(char_ngram_sim, fuzzy),
+                            token_jaccard=tok_jaccard,
+                            initial_match=1.0 if init_ok else 0.0,
+                            context_sem_sim=ctx_sem_sim,
+                            shared_records_count=len(shared_records),
+                            cross_source=len(combined_ev_ids) > 1,
+                        )
                         if init_ok:
                             matched_attrs.append("Initial/surname name alignment")
-                        if fuzzy >= 0.76:
-                            matched_attrs.append(f"Fuzzy lexical name similarity ({fuzzy:.2f})")
+                        matched_attrs.append(f"Char n-gram cos={char_ngram_sim:.2f}, seq={fuzzy:.2f}")
+                        if ctx_sem_sim >= 0.25:
+                            matched_attrs.append(f"Context semantic sim ({ctx_sem_sim:.2f} via {ctx_backend})")
                         if shared_records:
                             matched_attrs.append(f"Shared record context ({len(shared_records)} record)")
                         if len(combined_ev_ids) > 1:
                             matched_attrs.append(f"Cross-source appearance ({len(combined_ev_ids)} files)")
-                        score = round(max(init_score, fuzzy) + (0.04 if shared_records else 0.0), 3)
-                        score = min(score, 0.92)  # Always retain uncertainty for name-only similarity
-                        methodology = "Fuzzy name & initial matching (human confirmation required; never auto-merged)"
+
+                        lex_prior = max(init_score, fuzzy, char_ngram_sim) + (0.04 if shared_records else 0.0)
+                        score = round(min(0.92, 0.55 * ml_prob + 0.45 * lex_prior), 3)
+                        methodology = f"{ml_method} (human confirmation required; never auto-merged)"
                         uncertainty = "HIGH_UNCERTAINTY" if not shared_records and fuzzy < 0.86 else "MODERATE_UNCERTAINTY"
 
-            # Case D: EMAIL <-> EMAIL same local part on different domain, or high similarity
+            # Case D: EMAIL <-> EMAIL same local part on different domain
             elif ta == "EMAIL" and tb == "EMAIL":
                 la, da = na.split("@")[0], na.split("@")[-1]
                 lb, db_dom = nb.split("@")[0], nb.split("@")[-1]
                 if la == lb and da != db_dom:
+                    ml_prob, ml_method = score_entity_pair_ml(
+                        char_ngram_sim=max(char_ngram_sim, 0.90),
+                        token_jaccard=1.0,
+                        initial_match=0.0,
+                        context_sem_sim=ctx_sem_sim,
+                        shared_records_count=len(shared_records),
+                        cross_source=len(combined_ev_ids) > 1,
+                    )
                     matched_attrs.append(f"Identical email local-part '{la}' across domains ({da} vs {db_dom})")
-                    score = 0.79
-                    methodology = "Email local-part cross-domain matching"
+                    matched_attrs.append(f"Context semantic sim ({ctx_sem_sim:.2f})")
+                    score = round(0.55 * ml_prob + 0.45 * 0.79, 3)
+                    methodology = f"Email local-part cross-domain + {ml_method}"
                     uncertainty = "MODERATE_UNCERTAINTY"
 
-            # Case E: Co-occurring PERSON/ACCOUNT or PERSON/IP across >=2 records indicating contextual association
+            # Case E: Co-occurring PERSON/EMAIL + ACCOUNT_ID indicating contextual association
             elif (
                 ({ta, tb} == {"PERSON", "ACCOUNT_ID"} or {ta, tb} == {"EMAIL", "ACCOUNT_ID"})
                 and len(shared_records) >= 1
             ):
+                ml_prob, ml_method = score_entity_pair_ml(
+                    char_ngram_sim=0.25,
+                    token_jaccard=0.0,
+                    initial_match=0.0,
+                    context_sem_sim=max(ctx_sem_sim, 0.72),
+                    shared_records_count=len(shared_records),
+                    cross_source=len(combined_ev_ids) > 1,
+                )
                 matched_attrs.append(f"Direct contextual association in {len(shared_records)} record(s)")
-                score = round(min(0.89, 0.68 + 0.08 * len(shared_records)), 3)
-                methodology = "Contextual co-occurrence in transaction/communication records"
+                matched_attrs.append(f"Context semantic sim ({ctx_sem_sim:.2f})")
+                rule_s = min(0.89, 0.68 + 0.08 * len(shared_records))
+                score = round(0.45 * ml_prob + 0.55 * rule_s, 3)
+                methodology = f"Contextual co-occurrence + {ml_method}"
                 uncertainty = "MODERATE_UNCERTAINTY" if len(shared_records) == 1 else "LOW_UNCERTAINTY"
 
             if not matched_attrs or score < 0.65:
