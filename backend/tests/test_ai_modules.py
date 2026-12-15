@@ -341,3 +341,21 @@ def test_lean_runtime_fallback_safety(monkeypatch):
     assert "tfidf" in backend
     sig = extract_nlp_signals("Rohan never approved this transfer.")
     assert sig["is_negated_auth"] is True
+
+    # Simulate Vercel lean Python Lambda without numpy/scipy where nx.pagerank raises ModuleNotFoundError
+    import networkx as nx
+
+    def _fail_pagerank(*args, **kwargs):
+        raise ModuleNotFoundError("No module named 'numpy'")
+
+    monkeypatch.setattr(nx, "pagerank", _fail_pagerank)
+    idxs, rank_backend = rank_salient_records_lexrank_mmr(
+        [
+            "Wire transfer TXN-2048 initiated from finance workstation.",
+            "Wire transfer TXN-2048 approved and submitted on finance workstation.",
+            "Server access log recorded HTTP POST login from remote gateway.",
+        ],
+        top_k=2,
+    )
+    assert len(idxs) == 2
+    assert rank_backend.startswith("LexRank+MMR(")
