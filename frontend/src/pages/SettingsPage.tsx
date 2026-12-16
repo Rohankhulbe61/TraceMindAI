@@ -11,7 +11,6 @@ export const SettingsPage: React.FC = () => {
   const [displayName, setDisplayName] = useState(userProfile?.display_name || 'Lead Investigator');
   const [workspaceName, setWorkspaceName] = useState(userProfile?.workspace_name || 'Digital Forensics Workspace');
   const [role, setRole] = useState(userProfile?.role || 'Cybercrime Investigator');
-  const [storageMode, setStorageMode] = useState<'LOCAL' | 'CLOUD'>(userProfile?.storage_mode || 'LOCAL');
   const [weightSemantic, setWeightSemantic] = useState(userProfile?.weight_semantic ?? 0.45);
   const [weightEntity, setWeightEntity] = useState(userProfile?.weight_entity ?? 0.35);
   const [weightTemporal, setWeightTemporal] = useState(userProfile?.weight_temporal ?? 0.2);
@@ -24,7 +23,6 @@ export const SettingsPage: React.FC = () => {
       setDisplayName(userProfile.display_name || 'Lead Investigator');
       setWorkspaceName(userProfile.workspace_name);
       setRole(userProfile.role);
-      setStorageMode(userProfile.storage_mode);
       setWeightSemantic(userProfile.weight_semantic);
       setWeightEntity(userProfile.weight_entity);
       setWeightTemporal(userProfile.weight_temporal);
@@ -51,7 +49,7 @@ export const SettingsPage: React.FC = () => {
       await updateWorkspaceProfile({
         workspace_name: workspaceName.trim() || 'Digital Forensics Workspace',
         role,
-        storage_mode: storageMode,
+        storage_mode: 'LOCAL',
         theme_preference: preference,
         weight_semantic: weightSemantic,
         weight_entity: weightEntity,
@@ -69,12 +67,12 @@ export const SettingsPage: React.FC = () => {
 
   return (
     <div className="space-y-6 max-w-3xl">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">Workspace & Engine Settings</h1>
-        <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-          Manage your local investigator workspace, theme preference, evidence storage mode, and TraceMind Core weights.
-        </p>
-      </div>
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight">Workspace & Engine Settings</h1>
+          <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+            Manage your local investigator workspace, theme preference, and TraceMind Core weights.
+          </p>
+        </div>
 
       <form onSubmit={(e) => void handleSave(e)} className="rounded-lg p-6 space-y-6 tm-surface">
         {/* Workspace */}
@@ -104,28 +102,8 @@ export const SettingsPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="text-xs">
-            <label className="block font-medium mb-1.5">Default Evidence Storage Mode</label>
-            <div className="flex flex-wrap gap-3">
-              {(['LOCAL', 'CLOUD'] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setStorageMode(m)}
-                  className="px-3 py-1.5 rounded-md font-medium tm-touch cursor-pointer"
-                  style={{
-                    backgroundColor: storageMode === m ? 'var(--accent-primary)' : 'var(--bg-elevated)',
-                    color: storageMode === m ? 'var(--accent-primary-contrast)' : 'var(--text-primary)',
-                    border: '1px solid var(--border-subtle)',
-                  }}
-                >
-                  {m === 'LOCAL' ? 'Local Evidence Mode' : 'Cloud Evidence Mode'}
-                </button>
-              ))}
-            </div>
-          </div>
           <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-            Active operator: <strong>{displayName}</strong>
+            Active operator: <strong>{displayName}</strong> · Storage: <strong>Local SQLite &amp; File Vault</strong>
           </div>
         </div>
 

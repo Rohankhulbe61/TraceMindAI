@@ -29,8 +29,6 @@ import {
   ChevronDown,
   ChevronUp,
   Fingerprint,
-  Cloud,
-  CloudOff,
   RefreshCw,
   HardDrive,
   Sparkles,
@@ -38,7 +36,7 @@ import {
 import { api } from '../api/client';
 import { useTheme } from '../contexts/ThemeContext';
 import { useWorkspace } from '../context/WorkspaceContext';
-import { CommandPalette } from './CommandPalette';
+import { GlassSearchPalette } from './GlassSearchPalette';
 import { EvidenceViewerModal } from './EvidenceViewerModal';
 
 interface NavEntry {
@@ -141,8 +139,6 @@ export const Layout: React.FC = () => {
     activeInvestigation,
     setActiveInvestigationId,
     refreshInvestigations,
-    syncInvestigationToCloud,
-    syncAnalysisToCloud,
     notifications,
     unreadNotificationCount,
     markAllNotificationsRead,
@@ -200,11 +196,8 @@ export const Layout: React.FC = () => {
     setProfileOpen(false);
     try {
       const res = await api.loadDemo();
-      const list = await refreshInvestigations();
+      await refreshInvestigations();
       setActiveInvestigationId(res.investigation_id);
-      const created = list.find((i) => i.id === res.investigation_id);
-      if (created) await syncInvestigationToCloud(created);
-      await syncAnalysisToCloud(res.investigation_id);
       setMobileOpen(false);
       notify(
         'success',
@@ -228,10 +221,7 @@ export const Layout: React.FC = () => {
     setProfileOpen(false);
     try {
       const res = await api.runAnalysis(activeInvestigationId);
-      const list = await refreshInvestigations();
-      const updated = list.find((i) => i.id === activeInvestigationId);
-      if (updated) await syncInvestigationToCloud(updated);
-      await syncAnalysisToCloud(activeInvestigationId);
+      await refreshInvestigations();
       setMobileOpen(false);
       notify(
         'success',
@@ -634,15 +624,7 @@ export const Layout: React.FC = () => {
                       {userProfile?.workspace_name || 'Digital Forensics Workspace'}
                     </div>
                     <div className="flex items-center gap-1.5 pt-1 text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
-                      {syncState === 'syncing' ? (
-                        <RefreshCw className="w-3 h-3 animate-spin" style={{ color: 'var(--accent-primary)' }} />
-                      ) : syncState === 'offline' ? (
-                        <CloudOff className="w-3 h-3" style={{ color: 'var(--status-warning)' }} />
-                      ) : syncState === 'synced' ? (
-                        <Cloud className="w-3 h-3" style={{ color: 'var(--accent-primary)' }} />
-                      ) : (
-                        <HardDrive className="w-3 h-3" style={{ color: 'var(--accent-primary)' }} />
-                      )}
+                      <HardDrive className="w-3 h-3" style={{ color: 'var(--accent-primary)' }} />
                       <span className="capitalize">Storage: {syncState}</span>
                     </div>
                   </div>
@@ -746,7 +728,7 @@ export const Layout: React.FC = () => {
         ))}
       </div>
 
-      <CommandPalette />
+      <GlassSearchPalette />
       <EvidenceViewerModal />
     </div>
   );

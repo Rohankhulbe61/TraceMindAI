@@ -11,21 +11,6 @@ import { GraphNodeDetailPanel } from '../components/graph/GraphNodeDetailPanel';
 import { StatusBadge } from '../components/StatusBadge';
 import { CaseAnalyticsSection, CHART_PALETTE } from '../components/analytics/CaseAnalyticsSection';
 
-vi.mock('../services/firebase', () => ({
-  isFirebaseConfigured: () => false,
-  isFirebaseStorageConfigured: () => false,
-  getFirebaseServices: () => ({ app: null, db: null, storage: null }),
-}));
-
-vi.mock('../services/firestore', () => ({
-  syncUserProfileToFirestore: vi.fn(async () => {}),
-  fetchUserProfileFromFirestore: vi.fn(async () => null),
-  syncInvestigationToFirestore: vi.fn(async () => {}),
-  syncEvidenceMetadataToFirestore: vi.fn(async () => {}),
-  syncAnalysisArtifactsToFirestore: vi.fn(async () => {}),
-  uploadEvidenceToCloudStorage: vi.fn(async () => 'users/local-default/evidence/test.txt'),
-}));
-
 const mockProfile = {
   uid: 'local-default',
   email: 'investigator@local.tracemind',

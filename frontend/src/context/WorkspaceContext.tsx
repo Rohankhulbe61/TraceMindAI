@@ -1,12 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { useTheme, type ThemePreference } from '../contexts/ThemeContext';
-import { isFirebaseConfigured } from '../services/firebase';
-import {
-  syncAnalysisArtifactsToFirestore,
-  syncInvestigationToFirestore,
-  syncUserProfileToFirestore,
-} from '../services/firestore';
 import type { Investigation, NotificationItem, UserProfile } from '../types/api';
 
 export interface ToastItem {
@@ -15,7 +9,7 @@ export interface ToastItem {
   message: string;
 }
 
-export type SyncState = 'local' | 'syncing' | 'synced' | 'offline';
+export type SyncState = 'local';
 
 const LOCAL_WORKSPACE_UID = 'local-default';
 
@@ -34,8 +28,6 @@ interface WorkspaceContextValue {
   unreadNotificationCount: number;
   refreshNotifications: () => Promise<void>;
   markAllNotificationsRead: () => Promise<void>;
-  syncInvestigationToCloud: (inv: Investigation) => Promise<void>;
-  syncAnalysisToCloud: (investigationId: string) => Promise<void>;
   toasts: ToastItem[];
   notify: (type: ToastItem['type'], message: string) => void;
   dismissToast: (id: string) => void;
@@ -51,9 +43,7 @@ const WorkspaceContext = createContext<WorkspaceContextValue | undefined>(undefi
 export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { setThemePreference } = useTheme();
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
-  const [syncState, setSyncState] = useState<SyncState>(
-    isFirebaseConfigured() ? 'synced' : 'local'
-  );
+  const syncState: SyncState = 'local';
   const [investigations, setInvestigations] = useState<Investigation[]>([]);
   const [activeInvestigationId, setActiveInvestigationIdState] = useState<string>(
     () => localStorage.getItem('tracemind_active_inv') || ''
@@ -131,15 +121,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const updateWorkspaceProfile = useCallback(async (patch: Partial<UserProfile>) => {
     const updated = await api.updateProfile(patch);
     setUserProfile(updated);
-    if (isFirebaseConfigured()) {
-      try {
-        setSyncState('syncing');
-        await syncUserProfileToFirestore(updated);
-        setSyncState('synced');
-      } catch {
-        setSyncState('offline');
-      }
-    }
     return updated;
   }, []);
 
@@ -168,37 +149,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setLoadingInvestigations(false);
     }
   }, [activeInvestigationId, notify, refreshNotifications, setActiveInvestigationId]);
-
-  const syncInvestigationToCloud = useCallback(async (inv: Investigation) => {
-    if (!isFirebaseConfigured()) return;
-    try {
-      setSyncState('syncing');
-      await syncInvestigationToFirestore(LOCAL_WORKSPACE_UID, inv);
-      setSyncState('synced');
-    } catch {
-      setSyncState('offline');
-    }
-  }, []);
-
-  const syncAnalysisToCloud = useCallback(async (investigationId: string) => {
-    if (!isFirebaseConfigured()) return;
-    try {
-      setSyncState('syncing');
-      const [ver, tl] = await Promise.all([
-        api.getVerification(investigationId),
-        api.getTimeline(investigationId),
-      ]);
-      const allFindings = [
-        ...ver.observed_facts,
-        ...ver.correlated_findings,
-        ...ver.investigative_hypotheses,
-      ];
-      await syncAnalysisArtifactsToFirestore(LOCAL_WORKSPACE_UID, investigationId, allFindings, tl.events);
-      setSyncState('synced');
-    } catch {
-      setSyncState('offline');
-    }
-  }, []);
 
   useEffect(() => {
     void loadWorkspaceProfile();
@@ -249,8 +199,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         unreadNotificationCount,
         refreshNotifications,
         markAllNotificationsRead,
-        syncInvestigationToCloud,
-        syncAnalysisToCloud,
         toasts,
         notify,
         dismissToast,

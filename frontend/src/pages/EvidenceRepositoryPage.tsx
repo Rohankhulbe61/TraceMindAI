@@ -1,20 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Upload, Search, Eye, ShieldCheck, Download, Play, HardDrive, Cloud, Lock } from 'lucide-react';
+import { Upload, Search, Eye, ShieldCheck, Download, Play, HardDrive, Lock } from 'lucide-react';
 import { api } from '../api/client';
 import { useWorkspace } from '../context/WorkspaceContext';
-import { isFirebaseStorageConfigured } from '../services/firebase';
-import { syncEvidenceMetadataToFirestore, uploadEvidenceToCloudStorage } from '../services/firestore';
 import { PaginationBar } from '../components/PaginationBar';
 import { StatusBadge } from '../components/StatusBadge';
 import type { EvidenceFile } from '../types/api';
 
 export const EvidenceRepositoryPage: React.FC = () => {
   const {
-    workspaceUid,
-    userProfile,
     activeInvestigationId,
     refreshInvestigations,
-    syncAnalysisToCloud,
     openEvidenceViewer,
     notify,
   } = useWorkspace();
@@ -25,18 +20,8 @@ export const EvidenceRepositoryPage: React.FC = () => {
   const [analyzing, setAnalyzing] = useState(false);
   const [formatFilter, setFormatFilter] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
-  const [storageMode, setStorageMode] = useState<'LOCAL' | 'CLOUD'>(userProfile?.storage_mode || 'LOCAL');
-  const [cloudPrivacyAck, setCloudPrivacyAck] = useState(false);
   const [page, setPage] = useState(1);
   const pageSize = 10;
-
-  const cloudAvailable = isFirebaseStorageConfigured();
-
-  useEffect(() => {
-    if (userProfile?.storage_mode) {
-      setStorageMode(userProfile.storage_mode);
-    }
-  }, [userProfile?.storage_mode]);
 
   const loadEvidence = useCallback(async () => {
     if (!activeInvestigationId) {
@@ -67,40 +52,13 @@ export const EvidenceRepositoryPage: React.FC = () => {
     const files = e.target.files ? Array.from(e.target.files) : [];
     if (!files.length || !activeInvestigationId) return;
 
-    if (storageMode === 'CLOUD' && !cloudAvailable) {
-      notify('error', 'Cloud Evidence Mode requires VITE_FIREBASE_STORAGE_BUCKET to be configured.');
-      e.target.value = '';
-      return;
-    }
-    if (storageMode === 'CLOUD' && !cloudPrivacyAck) {
-      notify('warning', 'Please acknowledge the Cloud Evidence Privacy Notice before uploading to Firebase Storage.');
-      e.target.value = '';
-      return;
-    }
-
     setUploading(true);
     try {
-      const cloudPaths: Record<string, string> = {};
-      if (storageMode === 'CLOUD') {
-        for (const f of files) {
-          cloudPaths[f.name] = await uploadEvidenceToCloudStorage(
-            workspaceUid,
-            activeInvestigationId,
-            f
-          );
-        }
-      }
-
       const uploaded = await api.uploadEvidence(activeInvestigationId, files, {
-        storageMode,
-        cloudPaths,
+        storageMode: 'LOCAL',
       });
 
-      for (const ev of uploaded) {
-        await syncEvidenceMetadataToFirestore(workspaceUid, ev).catch(() => {});
-      }
-
-      notify('success', `Ingested ${uploaded.length} evidence file(s) in ${storageMode} mode with SHA-256 verification.`);
+      notify('success', `Ingested ${uploaded.length} evidence file(s) locally with SHA-256 verification.`);
       await refreshInvestigations();
       await loadEvidence();
     } catch (err) {
@@ -117,7 +75,6 @@ export const EvidenceRepositoryPage: React.FC = () => {
     try {
       const res = await api.runAnalysis(activeInvestigationId);
       await refreshInvestigations();
-      await syncAnalysisToCloud(activeInvestigationId);
       notify(
         'success',
         `AI analysis complete: ${res.entities_extracted} entities, ${res.timeline_events_created} events, ${res.consistency_findings_created} flags.`
@@ -185,69 +142,28 @@ export const EvidenceRepositoryPage: React.FC = () => {
       </div>
 
       {/* Storage Mode & Privacy Control Panel */}
-      <div className="rounded-lg p-4 tm-surface space-y-3">
+      <div className="rounded-lg p-4 tm-surface space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs font-semibold">
             <Lock className="w-4 h-4" style={{ color: 'var(--accent-secondary)' }} />
             Evidence Storage Policy
           </div>
-          <div className="flex gap-2 text-xs">
-            <button
-              type="button"
-              onClick={() => setStorageMode('LOCAL')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium cursor-pointer"
-              style={{
-                backgroundColor: storageMode === 'LOCAL' ? 'var(--status-verified-bg)' : 'var(--bg-elevated)',
-                color: storageMode === 'LOCAL' ? 'var(--status-verified)' : 'var(--text-secondary)',
-                border: `1px solid ${storageMode === 'LOCAL' ? 'var(--status-verified-border)' : 'var(--border-subtle)'}`,
-              }}
-            >
-              <HardDrive className="w-3.5 h-3.5" /> Local Evidence Mode
-            </button>
-            <button
-              type="button"
-              onClick={() => setStorageMode('CLOUD')}
-              disabled={!cloudAvailable}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md font-medium cursor-pointer disabled:opacity-45"
-              style={{
-                backgroundColor: storageMode === 'CLOUD' ? 'var(--status-info-bg)' : 'var(--bg-elevated)',
-                color: storageMode === 'CLOUD' ? 'var(--status-info)' : 'var(--text-secondary)',
-                border: `1px solid ${storageMode === 'CLOUD' ? 'var(--status-info-border)' : 'var(--border-subtle)'}`,
-              }}
-            >
-              <Cloud className="w-3.5 h-3.5" /> Cloud Evidence Mode {cloudAvailable ? '' : '(Storage Bucket Unconfigured)'}
-            </button>
-          </div>
-        </div>
-
-        {storageMode === 'LOCAL' ? (
-          <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-            <strong>Local Evidence Mode active:</strong> Evidence files stay inside local backend storage; Firestore
-            persists only authorized metadata, SHA-256 hashes, and processing references.
-          </p>
-        ) : (
-          <div
-            className="p-3 rounded-md text-xs space-y-2"
+          <span
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium"
             style={{
-              backgroundColor: 'var(--status-warning-bg)',
-              border: '1px solid var(--status-warning-border)',
+              backgroundColor: 'var(--status-verified-bg)',
+              color: 'var(--status-verified)',
+              border: '1px solid var(--status-verified-border)',
             }}
           >
-            <p>
-              <strong>Cloud Privacy Notice:</strong> Files will be stored under your private UID path in Firebase Storage
-              (no public URLs). Do not upload live police case evidence, real PII, or classified records. Use synthetic
-              or anonymized files for demonstration.
-            </p>
-            <label className="flex items-center gap-2 font-medium cursor-pointer">
-              <input
-                type="checkbox"
-                checked={cloudPrivacyAck}
-                onChange={(e) => setCloudPrivacyAck(e.target.checked)}
-              />
-              I confirm this upload contains synthetic/authorized demonstration data only.
-            </label>
-          </div>
-        )}
+            <HardDrive className="w-3.5 h-3.5" /> Local Evidence Storage
+          </span>
+        </div>
+
+        <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+          <strong>Local Evidence Mode active:</strong> Uploaded originals are hashed (SHA-256) and isolated from working
+          copies inside local backend storage; SQLite persists metadata, provenance logs, and verification state.
+        </p>
       </div>
 
       {/* Filters */}

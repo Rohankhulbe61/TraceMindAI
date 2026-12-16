@@ -1,4 +1,4 @@
-"""Investigation CRUD and lifecycle API routes scoped to verified Firebase user."""
+"""Investigation CRUD and lifecycle API routes for the local investigator workspace."""
 
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status

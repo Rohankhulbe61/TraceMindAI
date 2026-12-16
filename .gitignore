@@ -27,8 +27,6 @@ dist-ssr/
 !frontend/.env.example
 *.pem
 *.key
-*firebase-adminsdk*.json
-serviceAccountKey*.json
 credentials*.json
 
 # Local databases & runtime evidence / report artifacts
@@ -54,7 +52,8 @@ pnpm-debug.log*
 tmp/
 *.tmp
 
-# IDE & OS metadata
+# IDE, Vercel local cache & OS metadata
+.vercel/
 .vscode/*
 !.vscode/extensions.json
 .idea/

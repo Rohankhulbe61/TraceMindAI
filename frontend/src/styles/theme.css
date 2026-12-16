@@ -2,28 +2,28 @@
 [data-theme="dark"] {
   color-scheme: dark;
 
-  /* Level 1 & 2: Deep Obsidian Canvas & Frosted Translucent Sidebar */
+  /* Level 1 & 2: Deep Obsidian Canvas & Subtle Frosted-White Smoked Sidebar */
   --bg-primary: #090909;
-  --bg-sidebar: rgba(20, 20, 20, 0.72);
+  --bg-sidebar: rgba(245, 242, 236, 0.04);
   --bg-sidebar-solid: #141414;
   --bg-secondary: #121212;
   --bg-code: #0B0B0D;
 
-  /* Level 3, 4 & 5: Visibly Translucent Frosted Monochromatic Glass (No Gradients) */
-  --bg-surface: rgba(38, 38, 38, 0.48);
-  --bg-surface-solid: #262626;
-  --bg-elevated: rgba(52, 52, 52, 0.36);
-  --bg-elevated-solid: #343434;
-  --bg-modal: rgba(30, 30, 30, 0.62);
-  --bg-popover: rgba(36, 36, 36, 0.58);
-  --bg-tooltip: rgba(26, 26, 26, 0.78);
-  --bg-glass: rgba(20, 20, 20, 0.62);
-  --bg-hover: rgba(68, 68, 68, 0.44);
-  --bg-input: rgba(24, 24, 24, 0.56);
+  /* Level 3, 4 & 5: Frosted-White Tinted Smoked Glass (No Gradients) */
+  --bg-surface: rgba(245, 242, 236, 0.055);
+  --bg-surface-solid: #171716;
+  --bg-elevated: rgba(245, 242, 236, 0.075);
+  --bg-elevated-solid: #1D1D1C;
+  --bg-modal: rgba(245, 242, 236, 0.10);
+  --bg-popover: rgba(245, 242, 236, 0.10);
+  --bg-tooltip: rgba(245, 242, 236, 0.09);
+  --bg-glass: rgba(245, 242, 236, 0.085);
+  --bg-hover: rgba(245, 242, 236, 0.10);
+  --bg-input: rgba(245, 242, 236, 0.045);
 
-  --glass-primary: rgba(38, 38, 38, 0.48);
-  --glass-secondary: rgba(52, 52, 52, 0.36);
-  --glass-elevated: rgba(62, 62, 62, 0.42);
+  --glass-primary: rgba(245, 242, 236, 0.055);
+  --glass-secondary: rgba(245, 242, 236, 0.075);
+  --glass-elevated: rgba(245, 242, 236, 0.10);
 
   /* Sole Decorative Accent: Warm Champagne */
   --accent-primary: #D4A373;
@@ -41,10 +41,10 @@
   --text-secondary: #A5A5A5;
   --text-muted: #777777;
 
-  /* Luminous Glass Outlines & Edge Catchlights */
-  --border-subtle: rgba(220, 220, 220, 0.15);
-  --border-strong: rgba(225, 225, 225, 0.22);
-  --highlight-inset: rgba(255, 255, 255, 0.07);
+  /* Luminous Frosted Glass Outlines & Edge Catchlights */
+  --border-subtle: rgba(255, 255, 255, 0.14);
+  --border-strong: rgba(255, 255, 255, 0.19);
+  --highlight-inset: rgba(255, 255, 255, 0.10);
 
   /* Restrained Functional Semantic Status Tokens */
   --status-verified: #36B37E;
@@ -81,69 +81,69 @@
   --chart-warning: #D9A441;
   --chart-critical: #D65B5B;
 
-  /* Theme-aware Glassmorphism & Visualization Tokens (Dark Theme Preserved) */
-  --divider-subtle: rgba(220, 220, 220, 0.12);
-  --table-divider: rgba(220, 220, 220, 0.08);
-  --glass-blur-saturate: blur(24px) saturate(110%);
-  --glass-sidebar-border: rgba(220, 220, 220, 0.14);
-  --glass-sidebar-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.04);
-  --glass-surface-border: rgba(220, 220, 220, 0.15);
-  --glass-nested-border: rgba(220, 220, 220, 0.13);
-  --glass-floating-border: rgba(225, 225, 225, 0.18);
-  --glass-modal-border: rgba(225, 225, 225, 0.19);
-  --glass-floating-card-bg: var(--bg-elevated);
-  --glass-floating-card-border: var(--border-subtle);
-  --glass-floating-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 4px 14px rgba(0, 0, 0, 0.18);
-  --glass-hover-bg: rgba(48, 48, 48, 0.56);
-  --glass-hover-border: rgba(212, 163, 115, 0.42);
-  --glass-hover-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 12px 28px rgba(0, 0, 0, 0.30);
-  --glass-panel-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 24px rgba(0, 0, 0, 0.22);
-  --glass-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 4px 14px rgba(0, 0, 0, 0.18);
-  --glass-popover-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 14px 38px rgba(0, 0, 0, 0.42);
-  --glass-tooltip-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 10px 28px rgba(0, 0, 0, 0.28);
-  --glass-modal-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 20px 52px rgba(0, 0, 0, 0.54);
-  --nav-active-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 4px 16px rgba(0, 0, 0, 0.22);
-  --icon-tile-bg: rgba(46, 46, 46, 0.48);
-  --icon-tile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
-  --icon-tile-warm-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
-  --glass-skeleton-bg: rgba(42, 42, 42, 0.42);
-  --btn-glass-hover-bg: rgba(74, 74, 74, 0.56);
-  --btn-champagne-border: rgba(255, 255, 255, 0.14);
-  --focus-ring: rgba(212, 163, 115, 0.22);
-  --progress-track: rgba(255, 255, 255, 0.10);
-  --scrim-bg: rgba(9, 9, 9, 0.52);
-  --scrim-drawer-bg: rgba(0, 0, 0, 0.75);
-  --kbd-bg: rgba(255, 255, 255, 0.06);
-  --search-row-bg: rgba(48, 48, 48, 0.28);
+  /* Theme-aware Glassmorphism & Visualization Tokens (Frosted-White Tinted Smoked Dark Mode) */
+  --divider-subtle: rgba(255, 255, 255, 0.11);
+  --table-divider: rgba(255, 255, 255, 0.08);
+  --glass-blur-saturate: blur(24px) saturate(120%);
+  --glass-sidebar-border: rgba(255, 255, 255, 0.13);
+  --glass-sidebar-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.07), 4px 0 22px rgba(0, 0, 0, 0.22);
+  --glass-surface-border: rgba(255, 255, 255, 0.14);
+  --glass-nested-border: rgba(255, 255, 255, 0.12);
+  --glass-floating-border: rgba(255, 255, 255, 0.18);
+  --glass-modal-border: rgba(255, 255, 255, 0.19);
+  --glass-floating-card-bg: rgba(245, 242, 236, 0.075);
+  --glass-floating-card-border: rgba(255, 255, 255, 0.13);
+  --glass-floating-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 4px 14px rgba(0, 0, 0, 0.18);
+  --glass-hover-bg: rgba(245, 242, 236, 0.085);
+  --glass-hover-border: rgba(212, 163, 115, 0.44);
+  --glass-hover-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 12px 28px rgba(0, 0, 0, 0.24);
+  --glass-panel-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 8px 24px rgba(0, 0, 0, 0.18);
+  --glass-card-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 4px 14px rgba(0, 0, 0, 0.16);
+  --glass-popover-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.13), 0 14px 38px rgba(0, 0, 0, 0.34);
+  --glass-tooltip-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 10px 28px rgba(0, 0, 0, 0.26);
+  --glass-modal-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 20px 52px rgba(0, 0, 0, 0.42);
+  --nav-active-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 4px 16px rgba(0, 0, 0, 0.20);
+  --icon-tile-bg: rgba(245, 242, 236, 0.08);
+  --icon-tile-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  --icon-tile-warm-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --glass-skeleton-bg: rgba(245, 242, 236, 0.06);
+  --btn-glass-hover-bg: rgba(245, 242, 236, 0.14);
+  --btn-champagne-border: rgba(255, 255, 255, 0.16);
+  --focus-ring: rgba(212, 163, 115, 0.24);
+  --progress-track: rgba(255, 255, 255, 0.11);
+  --scrim-bg: rgba(9, 9, 9, 0.46);
+  --scrim-drawer-bg: rgba(0, 0, 0, 0.72);
+  --kbd-bg: rgba(245, 242, 236, 0.08);
+  --search-row-bg: rgba(245, 242, 236, 0.07);
   --search-highlight-bg: rgba(212, 163, 115, 0.26);
-  --chart-grid-line: rgba(220, 220, 220, 0.06);
-  --chart-axis-line: rgba(220, 220, 220, 0.14);
-  --chart-cursor: rgba(212, 163, 115, 0.07);
-  --chart-bar-stroke: rgba(255, 255, 255, 0.14);
+  --chart-grid-line: rgba(255, 255, 255, 0.07);
+  --chart-axis-line: rgba(255, 255, 255, 0.15);
+  --chart-cursor: rgba(212, 163, 115, 0.08);
+  --chart-bar-stroke: rgba(255, 255, 255, 0.15);
   --chart-donut-stroke: rgba(16, 16, 18, 0.92);
-  --chart-bar-track: rgba(255, 255, 255, 0.04);
-  --graph-canvas-bg: rgba(13, 13, 15, 0.65);
-  --graph-canvas-border: rgba(220, 220, 220, 0.10);
-  --graph-canvas-shadow: none;
-  --graph-toolbar-bg: rgba(28, 28, 28, 0.42);
-  --graph-dot-color: rgba(220, 220, 220, 0.06);
-  --graph-edge-default: rgba(180, 180, 190, 0.52);
+  --chart-bar-track: rgba(245, 242, 236, 0.05);
+  --graph-canvas-bg: rgba(245, 242, 236, 0.025);
+  --graph-canvas-border: rgba(255, 255, 255, 0.11);
+  --graph-canvas-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --graph-toolbar-bg: rgba(245, 242, 236, 0.04);
+  --graph-dot-color: rgba(255, 255, 255, 0.07);
+  --graph-edge-default: rgba(210, 210, 218, 0.52);
   --graph-edge-assoc: #C8C8C8;
-  --graph-label-bg: rgba(20, 20, 20, 0.78);
-  --graph-node-bg: rgba(38, 38, 38, 0.68);
-  --graph-node-hub-bg: rgba(42, 34, 26, 0.72);
-  --graph-node-gap-bg: rgba(54, 26, 28, 0.72);
-  --graph-node-border: rgba(220, 220, 220, 0.24);
-  --graph-node-icon: #D8D8DE;
-  --graph-node-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 6px 18px rgba(0, 0, 0, 0.36);
-  --graph-node-selected-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 0 0 4px rgba(212, 163, 115, 0.22);
-  --graph-panel-bg: rgba(30, 30, 30, 0.64);
-  --graph-preview-bg: rgba(28, 28, 28, 0.42);
+  --graph-label-bg: rgba(24, 24, 24, 0.76);
+  --graph-node-bg: rgba(245, 242, 236, 0.085);
+  --graph-node-hub-bg: rgba(212, 163, 115, 0.14);
+  --graph-node-gap-bg: rgba(224, 82, 82, 0.15);
+  --graph-node-border: rgba(255, 255, 255, 0.20);
+  --graph-node-icon: #E6E6EA;
+  --graph-node-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 6px 18px rgba(0, 0, 0, 0.28);
+  --graph-node-selected-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 0 0 4px rgba(212, 163, 115, 0.24);
+  --graph-panel-bg: rgba(245, 242, 236, 0.10);
+  --graph-preview-bg: rgba(245, 242, 236, 0.09);
 
-  --grid-line: rgba(255, 255, 255, 0.07);
-  --shadow-sm: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 4px 16px rgba(0, 0, 0, 0.28);
-  --shadow-md: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 10px 30px rgba(0, 0, 0, 0.34);
-  --shadow-lg: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 18px 46px rgba(0, 0, 0, 0.50);
+  --grid-line: rgba(255, 255, 255, 0.08);
+  --shadow-sm: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 4px 16px rgba(0, 0, 0, 0.22);
+  --shadow-md: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 10px 30px rgba(0, 0, 0, 0.28);
+  --shadow-lg: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 18px 46px rgba(0, 0, 0, 0.42);
 }
 
 /* Smoky Mauve Stone + Frosted Ivory Glassmorphism Light Theme (No Gradients) */

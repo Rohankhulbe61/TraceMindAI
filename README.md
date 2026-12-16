@@ -31,7 +31,7 @@ During digital investigations, critical evidence is fragmented across heterogene
 - **Evidence Provenance & History:** Application-level log tracking upload, SHA-256 recording, isolated working-copy creation, extraction, analysis, human review, on-demand SHA-256 re-verification, and report generation (with explicit non-custody disclaimer).
 - **Investigation Narrative Builder & Readiness Assessment:** Source-cited, editable investigative summary separating Observed Facts, Algorithmic Correlations, Hypotheses, and Unresolved Gaps, paired with a quantitative readiness score (`Ready for review`, `Review recommended`, `Significant evidence gaps`).
 - **Finding Deduplication Groups:** Reversible clustering of overlapping ECVE and EvidenceX findings while preserving all original finding IDs.
-- **Burgundy & Copper Responsive UI:** Desktop, laptop, tablet, and mobile layouts (`320px` to `1440px+`) with Dark/Light/System themes, collapsible mobile navigation drawer, horizontal ChronoTrace sequence strip, command palette (`Ctrl+K`), and ReportLab PDF dossier export.
+- **Responsive Glassmorphism UI:** Desktop, laptop, tablet, and mobile layouts (`320px` to `1440px+`) with Dark (frosted-white smoked glass over obsidian `#090909`), Light (Smoky Mauve Stone `#B9ADAC` canvas, plum-taupe frosted sidebar `#817373`, and frosted ivory glass panels), and System themes, collapsible mobile navigation drawer, horizontal ChronoTrace sequence strip, global frosted search palette (`Ctrl+K`), interactive graph hover bubbles/tooltips, and ReportLab PDF dossier export.
 
 ---
 
@@ -39,8 +39,8 @@ During digital investigations, critical evidence is fragmented across heterogene
 
 TraceMind AI follows a decoupled client-server architecture:
 
-1. **Frontend (`frontend/`):** React 19 + TypeScript + Vite SPA styled with a centralized CSS-variable design system (`theme.css`), interactive React Flow + Dagre graph visualization, Recharts analytics, and responsive Tailwind CSS layouts. Communicates with the backend via `/api/*` REST endpoints (proxied through Vite during local development).
-2. **Backend (`backend/`):** FastAPI application powered by SQLAlchemy ORM + SQLite (`tracemind.db`), multi-format parsing (`PyMuPDF`, `python-docx`, RFC-822 email parser, CSV/TXT), hybrid spaCy + regex NER, Sentence Transformers / TF-IDF semantic similarity, NetworkX graph serialization, and ReportLab PDF generation.
+1. **Frontend (`frontend/`):** React 19 + TypeScript + Vite SPA styled with a centralized CSS-variable glassmorphism design system (`theme.css` + `index.css`), interactive React Flow + Dagre graph visualization, Recharts analytics, Framer Motion route transitions, and responsive Tailwind CSS layouts. Communicates with the backend via `/api/*` REST endpoints (proxied through Vite during local development, routed via `vercel.json` in production).
+2. **Backend (`backend/`):** FastAPI application powered by SQLAlchemy ORM + SQLite (`tracemind.db` in WAL mode locally; `/tmp/tracemind/tracemind.db` or configured Postgres via `TRACEMIND_DB_URL` / `DATABASE_URL` / `POSTGRES_URL` in production), multi-format parsing (`PyMuPDF`, `python-docx`, RFC-822 email parser, CSV/TXT), hybrid spaCy + regex NER, Sentence Transformers / pure-Python TF-IDF semantic similarity, NetworkX graph serialization, and ReportLab PDF generation.
 3. **Immutable Evidence Handling:** Uploaded bytes are hashed (SHA-256) and stored separately in `uploads/originals/` while extraction and analysis run solely against `uploads/working/`.
 
 ---
@@ -76,9 +76,9 @@ Investigators review items as `ACCEPTED`, `REJECTED`, or `INCONCLUSIVE` with not
 
 ## 7. Technology Stack
 
-- **Backend:** Python 3.12, FastAPI, Uvicorn, SQLAlchemy 2, Pydantic v2, PyMuPDF (`fitz`), python-docx, pandas, NetworkX, scikit-learn, NumPy, spaCy (`en_core_web_sm`), sentence-transformers (`all-MiniLM-L6-v2`), ReportLab, Pytest.
-- **Frontend:** React 19, TypeScript, Vite 8, React Router 7, Tailwind CSS v4, `@xyflow/react`, `@dagrejs/dagre`, Recharts, Framer Motion, Lucide React, Vitest + Testing Library.
-- **Database & Rules:** SQLite (local workspace persistence) with optional `firestore.rules` / `storage.rules` templates for Firebase extensions.
+- **Backend:** Python 3.12, FastAPI, Uvicorn, SQLAlchemy 2, Pydantic v2, PyMuPDF (`fitz`), python-docx, NetworkX, python-dateutil, ReportLab. Full local AI/testing environment adds scikit-learn, NumPy, spaCy (`en_core_web_sm`), sentence-transformers (`all-MiniLM-L6-v2`), Pytest, and HTTPX.
+- **Frontend:** React 19, TypeScript, Vite 8, React Router 7, Tailwind CSS v4, `@xyflow/react`, `@dagrejs/dagre`, Recharts, Framer Motion, Lucide React, `@vercel/analytics`, Vitest + Testing Library.
+- **Database & Deployment:** SQLite (local WAL workspace persistence, or Postgres via `TRACEMIND_DB_URL` / `DATABASE_URL` / `POSTGRES_URL`) deployed via Vercel Multi-Service (`vercel.json`: `/api/(.*)` -> `backend`, `/(.*)` -> `frontend`).
 
 ---
 
@@ -88,35 +88,37 @@ Investigators review items as `ACCEPTED`, `REJECTED`, or `INCONCLUSIVE` with not
 TraceMindAI/
 ├── backend/
 │   ├── app/
-│   │   ├── api/                 # REST endpoints (analysis, evidence, gaps/ER/narrative, timeline, reports, etc.)
+│   │   ├── api/                 # REST endpoints (analysis, consistency, evidence, intelligence, investigations, reports, system, timeline, verification)
 │   │   ├── auth/                # Local workspace provider & ownership helpers
 │   │   ├── models/              # SQLAlchemy ORM models
 │   │   ├── schemas/             # Pydantic v2 request/response schemas
-│   │   ├── services/            # Core engines (TraceMind Core, ChronoTrace, EvidenceX, ECVE, Gaps, ER, Narrative, PDF)
+│   │   ├── services/            # Core engines, AI models/fallbacks, provenance, ingestion, PDF reports
 │   │   ├── utils/               # Security, ID generation, path sanitization
 │   │   ├── config.py
 │   │   ├── database.py
 │   │   └── main.py
 │   ├── sample_data/             # Synthetic multi-source demonstration files
-│   ├── tests/                   # Pytest API, engine, and quantitative evaluation tests
+│   ├── tests/                   # Pytest API, engine, AI module, and advanced intelligence tests
 │   ├── .env.example
-│   └── requirements.txt
+│   ├── .vercelignore
+│   ├── requirements.txt         # Lean production runtime (Vercel)
+│   └── requirements-full.txt    # Full local ML & test stack
 ├── frontend/
 │   ├── src/
-│   │   ├── api/                 # Typed API client
-│   │   ├── components/          # Layout, EvidenceGraphCanvas, CommandPalette, EvidenceViewerModal, StatusBadge
-│   │   ├── context/             # Workspace & Theme state providers
-│   │   ├── pages/               # Dashboard, Investigations, Evidence, Intelligence, ChronoTrace, EvidenceX, Gaps, Verification, Narrative, Provenance, Reports, Settings
-│   │   ├── styles/              # Burgundy & Copper CSS variables (theme.css)
+│   │   ├── api/                 # Typed REST API client
+│   │   ├── components/          # Layout, EvidenceGraphCanvas, GlassSearchPalette, analytics/, graph/, GlassUI, StatusBadge
+│   │   ├── context/             # Workspace state provider
+│   │   ├── contexts/            # Theme state provider (Dark / Light / System)
+│   │   ├── pages/               # Dashboard, Investigations, Evidence, Intelligence, ChronoTrace, EvidenceX, Verification, Gaps, Narrative, Provenance, Reports, Settings
+│   │   ├── styles/              # Centralized theme CSS variables (theme.css)
 │   │   ├── test/                # Vitest integration tests
 │   │   ├── types/               # TypeScript API definitions
 │   │   └── App.tsx
 │   ├── .env.example
 │   ├── package.json
 │   └── vite.config.ts
-├── firestore.rules
-├── storage.rules
 ├── .gitignore
+├── vercel.json
 └── README.md
 ```
 
@@ -137,7 +139,7 @@ Copy-Item frontend\.env.example frontend\.env
 ```
 
 - **Backend (`backend/.env`):** `TRACEMIND_DB_URL`, `TRACEMIND_UPLOAD_DIR`, `TRACEMIND_MAX_FILE_SIZE_MB`, `TRACEMIND_CORS_ORIGINS`, `TRACEMIND_EMBEDDING_MODEL`, `TRACEMIND_SPACY_MODEL`, `TRACEMIND_WEIGHT_SEMANTIC`, `TRACEMIND_WEIGHT_ENTITY`, `TRACEMIND_WEIGHT_TEMPORAL`, `TRACEMIND_CORRELATION_THRESHOLD`.
-- **Frontend (`frontend/.env`):** `VITE_API_BASE` (optional; blank uses Vite's `/api` proxy to `http://127.0.0.1:8000`) and optional `VITE_FIREBASE_*` keys if cloud sync is enabled.
+- **Frontend (`frontend/.env`):** `VITE_API_BASE` (optional; blank uses Vite's `/api` proxy to `http://127.0.0.1:8000` locally and same-origin `/api` routes on Vercel).
 
 ### Backend Setup & Run
 ```powershell

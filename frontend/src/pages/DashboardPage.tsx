@@ -88,8 +88,6 @@ export const DashboardPage: React.FC = () => {
     activeInvestigation,
     setActiveInvestigationId,
     refreshInvestigations,
-    syncInvestigationToCloud,
-    syncAnalysisToCloud,
     openEvidenceViewer,
     notify,
   } = useWorkspace();
@@ -155,11 +153,8 @@ export const DashboardPage: React.FC = () => {
     setLoadingDemo(true);
     try {
       const res = await api.loadDemo();
-      const list = await refreshInvestigations();
+      await refreshInvestigations();
       setActiveInvestigationId(res.investigation_id);
-      const created = list.find((i) => i.id === res.investigation_id);
-      if (created) await syncInvestigationToCloud(created);
-      await syncAnalysisToCloud(res.investigation_id);
       notify('success', 'Loaded synthetic demonstration investigation and ran full AI analysis.');
       await loadMetrics();
     } catch (err) {

@@ -11,7 +11,6 @@ export const InvestigationsPage: React.FC = () => {
     activeInvestigationId,
     setActiveInvestigationId,
     refreshInvestigations,
-    syncInvestigationToCloud,
     notify,
   } = useWorkspace();
   const navigate = useNavigate();
@@ -38,13 +37,12 @@ export const InvestigationsPage: React.FC = () => {
         notes: notes.trim(),
       });
       await refreshInvestigations();
-      await syncInvestigationToCloud(created);
       setActiveInvestigationId(created.id);
       setCustomId('');
       setTitle('');
       setDescription('');
       setNotes('');
-      notify('success', `Investigation ${created.id} created and synced.`);
+      notify('success', `Investigation ${created.id} created.`);
     } catch (err) {
       notify('error', `Create failed: ${err instanceof Error ? err.message : 'Error'}`);
     } finally {
@@ -55,9 +53,8 @@ export const InvestigationsPage: React.FC = () => {
   const handleArchiveToggle = async (id: string, currentStatus: 'ACTIVE' | 'ARCHIVED') => {
     const next = currentStatus === 'ACTIVE' ? 'ARCHIVED' : 'ACTIVE';
     try {
-      const updated = await api.updateInvestigation(id, { status: next });
+      await api.updateInvestigation(id, { status: next });
       await refreshInvestigations();
-      await syncInvestigationToCloud(updated);
       notify('info', `Investigation ${id} marked ${next}.`);
     } catch (err) {
       notify('error', `Update failed: ${err instanceof Error ? err.message : 'Error'}`);

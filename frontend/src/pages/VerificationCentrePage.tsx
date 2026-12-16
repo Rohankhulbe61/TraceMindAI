@@ -8,7 +8,7 @@ import { StatusBadge } from '../components/StatusBadge';
 import type { ECVEFinding, FindingGroup, VerificationOverview } from '../types/api';
 
 export const VerificationCentrePage: React.FC = () => {
-  const { userProfile, activeInvestigationId, refreshInvestigations, syncAnalysisToCloud, openEvidenceViewer, notify } = useWorkspace();
+  const { userProfile, activeInvestigationId, refreshInvestigations, openEvidenceViewer, notify } = useWorkspace();
   const [searchParams] = useSearchParams();
   const [data, setData] = useState<VerificationOverview | null>(null);
   const [groups, setGroups] = useState<FindingGroup[]>([]);
@@ -69,9 +69,6 @@ export const VerificationCentrePage: React.FC = () => {
       notify('success', `Finding ${findingId} marked ${reviewStatus} and logged to audit trail.`);
       await loadVerification();
       await refreshInvestigations();
-      if (activeInvestigationId) {
-        await syncAnalysisToCloud(activeInvestigationId);
-      }
     } catch (err) {
       notify('error', `Review failed: ${err instanceof Error ? err.message : 'Error'}`);
     }
