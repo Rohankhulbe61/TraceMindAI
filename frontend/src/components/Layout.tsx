@@ -355,7 +355,7 @@ export const Layout: React.FC = () => {
           {enginesOpen && (
             <div
               className="ml-5 pl-3 mt-0.5 mb-1 space-y-0.5 border-l"
-              style={{ borderColor: 'rgba(255, 255, 255, 0.14)' }}
+              style={{ borderColor: 'var(--divider-subtle)' }}
             >
               {ENGINE_SUB_NAV.map((item) => renderNavLink(item, true))}
             </div>
@@ -395,7 +395,7 @@ export const Layout: React.FC = () => {
           {workflowsOpen && (
             <div
               className="ml-5 pl-3 mt-0.5 mb-1 space-y-0.5 border-l"
-              style={{ borderColor: 'rgba(255, 255, 255, 0.14)' }}
+              style={{ borderColor: 'var(--divider-subtle)' }}
             >
               {WORKFLOW_SUB_NAV.map((item) => renderNavLink(item, true))}
             </div>
@@ -418,7 +418,7 @@ export const Layout: React.FC = () => {
                 ? 'AI pipeline is running'
                 : `Run AI Analysis on ${activeInvestigationId}`
           }
-          className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-[13px] font-medium glass-card hover:border-[var(--accent-primary-border)] hover:bg-[var(--bg-hover)] hover:-translate-y-[1px] transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:transform-none tm-touch"
+          className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-[13px] font-medium tm-sidebar-cta hover:-translate-y-[1px] transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:transform-none tm-touch"
           style={{ color: 'var(--text-primary)' }}
         >
           {runningAction === 'analyze' ? (
@@ -432,8 +432,7 @@ export const Layout: React.FC = () => {
         </button>
 
         <div
-          className="rounded-2xl p-3.5 glass-card space-y-2"
-          style={{ borderColor: 'var(--border-subtle)' }}
+          className="rounded-2xl p-3.5 glass-floating-card space-y-2"
         >
           <div className="text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
             Active Workspace
@@ -487,7 +486,7 @@ export const Layout: React.FC = () => {
       {mobileOpen && (
         <div className="fixed inset-0 z-40 lg:hidden flex">
           <div className="w-72 max-w-[85vw] h-full">{renderSidebar(true)}</div>
-          <div className="flex-1 bg-black/75 backdrop-blur-xs" onClick={() => setMobileOpen(false)} />
+          <div className="flex-1 backdrop-blur-xs" style={{ backgroundColor: 'var(--scrim-drawer-bg)' }} onClick={() => setMobileOpen(false)} />
         </div>
       )}
 
@@ -537,7 +536,7 @@ export const Layout: React.FC = () => {
               <kbd
                 className="hidden md:inline-flex items-center px-1.5 py-0.5 rounded text-[10.5px] font-mono shrink-0"
                 style={{
-                  backgroundColor: 'rgba(255, 255, 255, 0.06)',
+                  backgroundColor: 'var(--kbd-bg)',
                   border: '1px solid var(--border-subtle)',
                   color: 'var(--text-muted)',
                 }}
@@ -617,9 +616,9 @@ export const Layout: React.FC = () => {
                 }}
                 className="w-10 h-10 rounded-full flex items-center justify-center text-xs font-semibold cursor-pointer transition-colors"
                 style={{
-                  backgroundColor: '#C99862',
-                  color: '#17110A',
-                  border: '1px solid rgba(255, 224, 185, 0.35)',
+                  backgroundColor: 'var(--accent-primary)',
+                  color: 'var(--accent-primary-contrast)',
+                  border: '1px solid var(--accent-primary-border)',
                 }}
                 aria-label="Workspace profile and quick actions"
                 title={userProfile?.display_name || 'Lead Investigator'}

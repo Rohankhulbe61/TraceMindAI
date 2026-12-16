@@ -70,10 +70,10 @@ export const GraphNodePreview: React.FC<GraphNodePreviewProps> = ({
       style={{
         left,
         top,
-        backgroundColor: 'rgba(28, 28, 28, 0.42)',
-        backdropFilter: 'blur(26px) saturate(112%)',
-        WebkitBackdropFilter: 'blur(26px) saturate(112%)',
-        borderColor: isGap ? 'rgba(224, 82, 82, 0.45)' : 'rgba(220, 220, 220, 0.18)',
+        backgroundColor: 'var(--graph-preview-bg)',
+        backdropFilter: 'blur(28px) saturate(118%)',
+        WebkitBackdropFilter: 'blur(28px) saturate(118%)',
+        borderColor: isGap ? 'var(--status-critical-border)' : 'var(--glass-floating-border)',
       }}
     >
       {/* Translucent pointer notch toward hovered node */}
@@ -82,12 +82,12 @@ export const GraphNodePreview: React.FC<GraphNodePreviewProps> = ({
         style={{
           left: pointerLeft,
           ...(placeBelow ? { top: -5 } : { bottom: -5 }),
-          backgroundColor: 'rgba(28, 28, 28, 0.44)',
-          backdropFilter: 'blur(26px)',
-          borderLeft: placeBelow ? '1px solid rgba(220, 220, 220, 0.18)' : 'none',
-          borderTop: placeBelow ? '1px solid rgba(220, 220, 220, 0.18)' : 'none',
-          borderRight: !placeBelow ? '1px solid rgba(220, 220, 220, 0.18)' : 'none',
-          borderBottom: !placeBelow ? '1px solid rgba(220, 220, 220, 0.18)' : 'none',
+          backgroundColor: 'var(--graph-preview-bg)',
+          backdropFilter: 'blur(28px)',
+          borderLeft: placeBelow ? '1px solid var(--glass-floating-border)' : 'none',
+          borderTop: placeBelow ? '1px solid var(--glass-floating-border)' : 'none',
+          borderRight: !placeBelow ? '1px solid var(--glass-floating-border)' : 'none',
+          borderBottom: !placeBelow ? '1px solid var(--glass-floating-border)' : 'none',
         }}
       />
 
@@ -109,7 +109,7 @@ export const GraphNodePreview: React.FC<GraphNodePreviewProps> = ({
           <button
             type="button"
             onClick={onOpenDetails}
-            className="p-1 rounded hover:bg-white/10 cursor-pointer shrink-0"
+            className="p-1 rounded hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
             style={{ color: 'var(--text-secondary)' }}
             title="Inspect node details"
             aria-label="Inspect node details"
@@ -119,7 +119,7 @@ export const GraphNodePreview: React.FC<GraphNodePreviewProps> = ({
         )}
       </div>
 
-      <div className="mt-2.5 pt-2 border-t space-y-1 text-[11px]" style={{ borderColor: 'rgba(220,220,220,0.12)', color: 'var(--text-secondary)' }}>
+      <div className="mt-2.5 pt-2 border-t space-y-1 text-[11px]" style={{ borderColor: 'var(--divider-subtle)', color: 'var(--text-secondary)' }}>
         {node.category === 'Evidence file' && (
           <>
             {d.file_format && (

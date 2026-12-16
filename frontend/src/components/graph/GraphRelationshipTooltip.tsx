@@ -36,12 +36,12 @@ export const GraphRelationshipTooltip: React.FC<GraphRelationshipTooltipProps> =
       style={{
         left,
         top,
-        backgroundColor: 'rgba(28, 28, 28, 0.42)',
-        backdropFilter: 'blur(26px) saturate(112%)',
-        WebkitBackdropFilter: 'blur(26px) saturate(112%)',
+        backgroundColor: 'var(--graph-preview-bg)',
+        backdropFilter: 'blur(28px) saturate(118%)',
+        WebkitBackdropFilter: 'blur(28px) saturate(118%)',
         borderColor: edge.data?.is_placeholder_edge
-          ? 'rgba(224, 82, 82, 0.45)'
-          : 'rgba(220, 220, 220, 0.18)',
+          ? 'var(--status-critical-border)'
+          : 'var(--glass-floating-border)',
       }}
     >
       <div className="flex items-center justify-between gap-2">
@@ -62,7 +62,7 @@ export const GraphRelationshipTooltip: React.FC<GraphRelationshipTooltipProps> =
         <span className="truncate max-w-[105px]">{targetNode?.label || edge.target}</span>
       </div>
 
-      <div className="mt-2 pt-1.5 border-t space-y-0.5 text-[11px]" style={{ borderColor: 'rgba(220,220,220,0.12)', color: 'var(--text-secondary)' }}>
+      <div className="mt-2 pt-1.5 border-t space-y-0.5 text-[11px]" style={{ borderColor: 'var(--divider-subtle)', color: 'var(--text-secondary)' }}>
         {edge.data?.matching_method && (
           <div className="truncate" title={edge.data.matching_method}>
             <span style={{ color: 'var(--text-muted)' }}>Method: </span>

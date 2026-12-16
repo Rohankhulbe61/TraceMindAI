@@ -69,7 +69,7 @@ export const GraphNodeDetailPanel: React.FC<GraphNodeDetailPanelProps> = ({
         {/* Header */}
         <div
           className="px-4 py-3.5 border-b flex items-start justify-between gap-3"
-          style={{ borderColor: 'rgba(220, 220, 220, 0.14)' }}
+          style={{ borderColor: 'var(--divider-subtle)' }}
         >
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -86,7 +86,7 @@ export const GraphNodeDetailPanel: React.FC<GraphNodeDetailPanelProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close contextual panel"
-            className="p-1.5 rounded-lg hover:bg-white/10 cursor-pointer shrink-0"
+            className="p-1.5 rounded-lg hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
             style={{ color: 'var(--text-secondary)' }}
           >
             <X className="w-4 h-4" />
@@ -208,7 +208,14 @@ export const GraphNodeDetailPanel: React.FC<GraphNodeDetailPanelProps> = ({
                   <div className="flex flex-wrap items-center gap-1 pt-1">
                     {shortestPathIds.map((pid, idx) => (
                       <React.Fragment key={pid}>
-                        <span className="px-1.5 py-0.5 rounded bg-white/5 font-medium">
+                        <span
+                          className="px-1.5 py-0.5 rounded font-medium border"
+                          style={{
+                            backgroundColor: 'var(--bg-elevated)',
+                            borderColor: 'var(--border-subtle)',
+                            color: 'var(--text-primary)',
+                          }}
+                        >
                           {nodeById.get(pid)?.label || pid}
                         </span>
                         {idx < shortestPathIds.length - 1 && (
@@ -258,7 +265,7 @@ export const GraphNodeDetailPanel: React.FC<GraphNodeDetailPanelProps> = ({
                     <button
                       type="button"
                       onClick={() => onSelectEdge(edge)}
-                      className="p-1.5 rounded-lg hover:bg-white/10 cursor-pointer shrink-0"
+                      className="p-1.5 rounded-lg hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
                       style={{ color: 'var(--text-muted)' }}
                       title="Inspect relationship edge"
                       aria-label={`Inspect relationship with ${otherNode.label}`}
@@ -316,7 +323,7 @@ export const GraphNodeDetailPanel: React.FC<GraphNodeDetailPanelProps> = ({
         {/* Sticky Footer Actions */}
         <div
           className="px-4 py-3 border-t flex flex-wrap gap-2"
-          style={{ borderColor: 'rgba(220, 220, 220, 0.14)' }}
+          style={{ borderColor: 'var(--divider-subtle)' }}
         >
           {directEvidenceId && (
             <button
@@ -358,7 +365,7 @@ export const GraphNodeDetailPanel: React.FC<GraphNodeDetailPanelProps> = ({
       <div className="flex flex-col h-full">
         <div
           className="px-4 py-3.5 border-b flex items-start justify-between gap-3"
-          style={{ borderColor: 'rgba(220, 220, 220, 0.14)' }}
+          style={{ borderColor: 'var(--divider-subtle)' }}
         >
           <div className="min-w-0 space-y-1">
             <div className="text-[10.5px] uppercase tracking-wider font-semibold" style={{ color: 'var(--accent-primary)' }}>
@@ -372,7 +379,7 @@ export const GraphNodeDetailPanel: React.FC<GraphNodeDetailPanelProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close relationship panel"
-            className="p-1.5 rounded-lg hover:bg-white/10 cursor-pointer shrink-0"
+            className="p-1.5 rounded-lg hover:bg-[var(--bg-hover)] cursor-pointer shrink-0"
             style={{ color: 'var(--text-secondary)' }}
           >
             <X className="w-4 h-4" />
@@ -452,7 +459,7 @@ export const GraphNodeDetailPanel: React.FC<GraphNodeDetailPanelProps> = ({
           )}
         </div>
 
-        <div className="px-4 py-3 border-t flex gap-2" style={{ borderColor: 'rgba(220, 220, 220, 0.14)' }}>
+        <div className="px-4 py-3 border-t flex gap-2" style={{ borderColor: 'var(--divider-subtle)' }}>
           <button
             type="button"
             onClick={() => onNavigateRoute(edge.data?.gap_id ? '/gaps' : '/verification')}
@@ -471,7 +478,7 @@ export const GraphNodeDetailPanel: React.FC<GraphNodeDetailPanelProps> = ({
       {/* Mobile / Tablet backdrop scrim */}
       <div
         className="lg:hidden fixed inset-0 z-40"
-        style={{ backgroundColor: 'rgba(9, 9, 9, 0.52)' }}
+        style={{ backgroundColor: 'var(--scrim-bg)' }}
         onClick={onClose}
         aria-hidden="true"
       />
@@ -482,14 +489,14 @@ export const GraphNodeDetailPanel: React.FC<GraphNodeDetailPanelProps> = ({
         onClick={(e) => e.stopPropagation()}
         className="fixed inset-x-0 bottom-0 z-50 max-h-[78vh] rounded-t-2xl border-t overflow-hidden flex flex-col safe-pb lg:static lg:inset-auto lg:z-auto lg:w-[42%] lg:max-w-[460px] lg:min-w-[300px] lg:max-h-none lg:h-full lg:rounded-none lg:border-t-0 lg:border-l shrink-0"
         style={{
-          backgroundColor: 'rgba(30, 30, 30, 0.64)',
-          backdropFilter: 'blur(24px) saturate(112%)',
-          WebkitBackdropFilter: 'blur(24px) saturate(112%)',
-          borderColor: 'rgba(220, 220, 220, 0.17)',
-          boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 12px 36px rgba(0, 0, 0, 0.42)',
+          backgroundColor: 'var(--graph-panel-bg)',
+          backdropFilter: 'blur(28px) saturate(118%)',
+          WebkitBackdropFilter: 'blur(28px) saturate(118%)',
+          borderColor: 'var(--glass-floating-border)',
+          boxShadow: 'var(--glass-popover-shadow)',
         }}
       >
-        <div className="lg:hidden w-10 h-1 rounded-full mx-auto my-2 bg-white/25 shrink-0" />
+        <div className="lg:hidden w-10 h-1 rounded-full mx-auto my-2 shrink-0" style={{ backgroundColor: 'var(--border-strong)' }} />
         <div className="flex-1 overflow-hidden flex flex-col">
           {selectedNode ? renderNodePanel(selectedNode) : selectedEdge ? renderEdgePanel(selectedEdge) : null}
         </div>

@@ -149,18 +149,19 @@ export const ChronoTracePage: React.FC = () => {
                 <XAxis dataKey="hour" tick={{ fontSize: 10, fill: 'var(--text-secondary)' }} />
                 <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'var(--text-secondary)' }} />
                 <Tooltip
-                  cursor={{ fill: 'rgba(212, 163, 115, 0.08)' }}
+                  cursor={{ fill: 'var(--chart-cursor)' }}
                   contentStyle={{
-                    backgroundColor: 'rgba(26, 26, 26, 0.56)',
+                    backgroundColor: 'var(--bg-popover)',
                     backdropFilter: 'blur(24px)',
-                    border: '1px solid rgba(212, 163, 115, 0.30)',
+                    border: '1px solid var(--accent-primary-border)',
                     borderRadius: '10px',
-                    color: '#F2F2F2',
+                    color: 'var(--text-primary)',
+                    boxShadow: 'var(--glass-tooltip-shadow)',
                     fontSize: '12px',
                   }}
                 />
-                <Bar dataKey="valid" name="Valid Events" stackId="a" fill="#36B37E" radius={[0, 0, 0, 0]} />
-                <Bar dataKey="flagged" name="Flagged / Missing" stackId="a" fill="#D9A441" radius={[3, 3, 0, 0]} />
+                <Bar dataKey="valid" name="Valid Events" stackId="a" fill="var(--status-verified)" radius={[0, 0, 0, 0]} />
+                <Bar dataKey="flagged" name="Flagged / Missing" stackId="a" fill="var(--status-warning)" radius={[3, 3, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>

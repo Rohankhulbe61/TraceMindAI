@@ -342,15 +342,15 @@ export const DashboardPage: React.FC = () => {
 
   const resolveEngineHealth = (hasOutput: boolean) => {
     if (backendHealthy === null) {
-      return { status: 'Not Checked', dotColor: '#929292', tone: 'neutral' as const };
+      return { status: 'Not Checked', dotColor: 'var(--status-neutral)', tone: 'neutral' as const };
     }
     if (backendHealthy === false) {
-      return { status: 'Offline', dotColor: '#E05252', tone: 'critical' as const };
+      return { status: 'Offline', dotColor: 'var(--status-critical)', tone: 'critical' as const };
     }
     if (hasOutput || Boolean(activeInvestigation?.last_analyzed_at)) {
-      return { status: 'Operational', dotColor: '#36B37E', tone: 'verified' as const };
+      return { status: 'Operational', dotColor: 'var(--status-verified)', tone: 'verified' as const };
     }
-    return { status: 'Standby', dotColor: '#D9A441', tone: 'warning' as const };
+    return { status: 'Standby', dotColor: 'var(--status-warning)', tone: 'warning' as const };
   };
 
   const systemEngines = [
@@ -449,7 +449,7 @@ export const DashboardPage: React.FC = () => {
                         }`}
                         style={
                           isCompleted && !isHighlighted
-                            ? { borderColor: 'rgba(212, 163, 115, 0.28)' }
+                            ? { borderColor: 'var(--accent-primary-border)' }
                             : undefined
                         }
                       >
@@ -466,7 +466,7 @@ export const DashboardPage: React.FC = () => {
                         {isCompleted && (
                           <span
                             className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full flex items-center justify-center"
-                            style={{ backgroundColor: '#36B37E', color: '#090909' }}
+                            style={{ backgroundColor: 'var(--status-verified)', color: '#FFFFFF' }}
                             title="Completed"
                           >
                             <Check className="w-2.5 h-2.5" />
@@ -485,7 +485,7 @@ export const DashboardPage: React.FC = () => {
                   {idx < pipelineStages.length - 1 && (
                     <ArrowRight
                       className="w-4 h-4 shrink-0 -mt-5"
-                      style={{ color: 'rgba(255, 255, 255, 0.28)' }}
+                      style={{ color: 'var(--text-muted)' }}
                     />
                   )}
                 </React.Fragment>
@@ -521,7 +521,7 @@ export const DashboardPage: React.FC = () => {
           <div className="space-y-2">
             <div
               className="h-2.5 rounded-full overflow-hidden"
-              style={{ backgroundColor: 'rgba(255, 255, 255, 0.10)' }}
+              style={{ backgroundColor: 'var(--progress-track)' }}
             >
               <div
                 className="h-full rounded-full transition-all duration-300 tm-progress-fill"

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
-import { ThemeProvider } from '../contexts/ThemeContext';
+import { ThemeProvider, useTheme } from '../contexts/ThemeContext';
 import { WorkspaceProvider } from '../context/WorkspaceContext';
 import { AppRoutes } from '../App';
 import { GraphNodePreview } from '../components/graph/GraphNodePreview';
@@ -765,5 +765,51 @@ describe('TraceMind AI Direct Local Workspace Tests', () => {
 
     await user.click(screen.getAllByText('email_001.eml')[0]);
     expect(onOpenEv).toHaveBeenCalledWith('EV-001');
+  });
+
+  it('switches between dark and light themes and persists preference', async () => {
+    localStorage.clear();
+    const ThemeHarness = () => {
+      const { resolvedTheme, setThemePreference } = useTheme();
+      return (
+        <div>
+          <span data-testid="resolved-theme">{resolvedTheme}</span>
+          <button type="button" onClick={() => setThemePreference('light')}>
+            Enable Light
+          </button>
+          <button type="button" onClick={() => setThemePreference('dark')}>
+            Enable Dark
+          </button>
+        </div>
+      );
+    };
+
+    const { unmount } = render(
+      <ThemeProvider>
+        <ThemeHarness />
+      </ThemeProvider>
+    );
+
+    expect(screen.getByTestId('resolved-theme').textContent).toBe('dark');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Enable Light' }));
+    expect(screen.getByTestId('resolved-theme').textContent).toBe('light');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+    expect(localStorage.getItem('tracemind_theme_preference')).toBe('light');
+
+    unmount();
+    render(
+      <ThemeProvider>
+        <ThemeHarness />
+      </ThemeProvider>
+    );
+    expect(screen.getByTestId('resolved-theme').textContent).toBe('light');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+
+    await user.click(screen.getByRole('button', { name: 'Enable Dark' }));
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    expect(localStorage.getItem('tracemind_theme_preference')).toBe('dark');
   });
 });

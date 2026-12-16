@@ -57,52 +57,52 @@ interface EvidenceGraphCanvasProps {
   onExpand?: () => void;
 }
 
-/* Monochrome Graphite + Champagne Node Tokens (Red reserved strictly for Missing Evidence gaps) */
+/* Theme-aware Frosted Node Tokens (Red reserved strictly for Missing Evidence gaps) */
 const NODE_COLORS: Record<string, { bg: string; border: string; text: string }> = {
   'Evidence file': {
-    bg: 'rgba(38, 38, 38, 0.72)',
-    border: 'rgba(212, 163, 115, 0.54)',
-    text: '#F2F2F2',
+    bg: 'var(--graph-node-hub-bg)',
+    border: 'var(--accent-primary-border)',
+    text: 'var(--text-primary)',
   },
   Person: {
-    bg: 'rgba(48, 48, 48, 0.68)',
-    border: 'rgba(220, 220, 220, 0.25)',
-    text: '#F2F2F2',
+    bg: 'var(--graph-node-bg)',
+    border: 'var(--border-strong)',
+    text: 'var(--text-primary)',
   },
   Email: {
-    bg: 'rgba(42, 42, 42, 0.66)',
-    border: 'rgba(220, 220, 220, 0.22)',
-    text: '#F2F2F2',
+    bg: 'var(--graph-node-bg)',
+    border: 'var(--border-subtle)',
+    text: 'var(--text-primary)',
   },
   Account: {
-    bg: 'rgba(38, 38, 38, 0.68)',
-    border: 'rgba(220, 220, 220, 0.22)',
-    text: '#F2F2F2',
+    bg: 'var(--graph-node-bg)',
+    border: 'var(--border-subtle)',
+    text: 'var(--text-primary)',
   },
   Transaction: {
-    bg: 'rgba(46, 40, 34, 0.70)',
-    border: 'rgba(212, 163, 115, 0.50)',
-    text: '#F2F2F2',
+    bg: 'var(--graph-node-hub-bg)',
+    border: 'var(--accent-primary-border)',
+    text: 'var(--text-primary)',
   },
   'IP address': {
-    bg: 'rgba(32, 32, 32, 0.66)',
-    border: 'rgba(165, 165, 165, 0.22)',
-    text: '#A5A5A5',
+    bg: 'var(--graph-node-bg)',
+    border: 'var(--border-subtle)',
+    text: 'var(--text-secondary)',
   },
   Event: {
-    bg: 'rgba(44, 44, 44, 0.68)',
-    border: 'rgba(212, 163, 115, 0.36)',
-    text: '#F2F2F2',
+    bg: 'var(--graph-node-bg)',
+    border: 'var(--accent-primary-border)',
+    text: 'var(--text-primary)',
   },
   'Missing evidence': {
-    bg: 'rgba(54, 26, 26, 0.68)',
-    border: 'rgba(224, 82, 82, 0.72)',
-    text: '#F2F2F2',
+    bg: 'var(--graph-node-gap-bg)',
+    border: 'var(--status-critical-border)',
+    text: 'var(--text-primary)',
   },
   Cluster: {
-    bg: 'rgba(38, 38, 38, 0.74)',
-    border: 'rgba(212, 163, 115, 0.48)',
-    text: '#F2F2F2',
+    bg: 'var(--graph-node-hub-bg)',
+    border: 'var(--accent-primary-border)',
+    text: 'var(--text-primary)',
   },
 };
 
@@ -665,7 +665,7 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
                 <Icon
                   className={item.isHub ? 'w-6 h-6' : 'w-4 h-4'}
                   style={{
-                    color: item.isHub || isSelected || isHovered || isPathNode ? '#D4A373' : isGap ? '#E05252' : '#D8D8DE',
+                    color: item.isHub || isSelected || isHovered || isPathNode ? 'var(--accent-primary)' : isGap ? 'var(--status-critical)' : 'var(--graph-node-icon)',
                   }}
                 />
               </div>
@@ -676,23 +676,23 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
             height: item.size,
             borderRadius: '9999px',
             backgroundColor: item.isHub
-              ? 'rgba(42, 34, 26, 0.72)'
+              ? 'var(--graph-node-hub-bg)'
               : isGap
-                ? 'rgba(54, 26, 28, 0.72)'
-                : 'rgba(34, 34, 38, 0.68)',
+                ? 'var(--graph-node-gap-bg)'
+                : 'var(--graph-node-bg)',
             backdropFilter: 'blur(16px)',
             border: `${isSelected || isHovered || isPathNode ? '2px' : '1.5px'} ${isGap ? 'dashed' : 'solid'} ${
               isSelected || isHovered || isPathNode
-                ? '#D4A373'
+                ? 'var(--accent-primary)'
                 : item.isHub
-                  ? 'rgba(212, 163, 115, 0.72)'
+                  ? 'var(--accent-primary-border)'
                   : isGap
-                    ? 'rgba(224, 82, 82, 0.72)'
-                    : 'rgba(220, 220, 220, 0.24)'
+                    ? 'var(--status-critical-border)'
+                    : 'var(--graph-node-border)'
             }`,
             boxShadow: isSelected
-              ? 'inset 0 1px 0 rgba(255,255,255,0.16), 0 0 0 4px rgba(212, 163, 115, 0.22)'
-              : 'inset 0 1px 0 rgba(255,255,255,0.10), 0 6px 18px rgba(0,0,0,0.36)',
+              ? 'var(--graph-node-selected-shadow)'
+              : 'var(--graph-node-shadow)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -709,9 +709,9 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
     return dagreBase.map((item) => {
       const n = item.raw;
       const cfg = NODE_COLORS[item.isCluster ? 'Cluster' : n.category] || {
-        bg: 'rgba(38, 38, 38, 0.68)',
-        border: 'rgba(220, 220, 220, 0.22)',
-        text: '#F2F2F2',
+        bg: 'var(--graph-node-bg)',
+        border: 'var(--graph-node-border)',
+        text: 'var(--text-primary)',
       };
       const isSelected = effectiveSelectedNodeId === n.id;
       const isHovered = hoveredNode?.id === n.id;
@@ -733,7 +733,7 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
           background: cfg.bg,
           backdropFilter: 'blur(16px)',
           border: `${isSelected || isHovered || isPathNode ? '2px' : '1px'} ${item.isPlaceholder || item.isCluster ? 'dashed' : 'solid'} ${
-            isSelected || isHovered || isPathNode ? '#D4A373' : cfg.border
+            isSelected || isHovered || isPathNode ? 'var(--accent-primary)' : cfg.border
           }`,
           color: cfg.text,
           borderRadius: item.isCluster ? '12px' : '10px',
@@ -743,8 +743,8 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
           width: item.width,
           opacity: isDimmed ? 0.34 : 1,
           boxShadow: isSelected
-            ? 'inset 0 1px 0 rgba(255,255,255,0.12), 0 0 0 3px rgba(212, 163, 115, 0.24)'
-            : 'inset 0 1px 0 rgba(255,255,255,0.07), 0 4px 14px rgba(0,0,0,0.32)',
+            ? 'var(--graph-node-selected-shadow)'
+            : 'var(--graph-node-shadow)',
           transition: 'opacity 150ms ease, box-shadow 150ms ease',
         },
       };
@@ -779,12 +779,12 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
       }
 
       const stroke = isGapEdge
-        ? '#E05252'
+        ? 'var(--status-critical)'
         : isEdgeHovered || isConnectedToHover || isSelected || isPathEdge || isConnectedToSel || isCandidate || e.category === 'Semantically related' || e.category === 'Extracted from'
-          ? '#D4A373'
+          ? 'var(--accent-primary)'
           : e.category === 'Associated with'
-            ? '#C8C8C8'
-            : 'rgba(180, 180, 190, 0.52)';
+            ? 'var(--graph-edge-assoc)'
+            : 'var(--graph-edge-default)';
 
       return {
         id: e.id,
@@ -802,7 +802,7 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
           transition: 'opacity 140ms ease, stroke-width 140ms ease',
         },
         labelStyle: { fontSize: 10, fill: 'var(--text-secondary)', fontWeight: 600 },
-        labelBgStyle: { fill: 'rgba(20, 20, 20, 0.78)' },
+        labelBgStyle: { fill: 'var(--graph-label-bg)' },
         data: { rawEdge: e },
       };
     });
@@ -946,11 +946,11 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
       else if (n.category === 'Event' || n.category === 'Missing evidence') counts.Event += 1;
     });
     return [
-      { label: 'Person', catKey: 'Person', count: counts.Person, color: '#D4A373' },
-      { label: 'Account / Org', catKey: 'Account', count: counts.Account, color: '#A5A5A5' },
-      { label: 'Document', catKey: 'Evidence file', count: counts['Evidence file'], color: '#A5A5A5' },
-      { label: 'System', catKey: 'IP address', count: counts.System, color: '#777777' },
-      { label: 'Event', catKey: 'Event', count: counts.Event, color: '#777777' },
+      { label: 'Person', catKey: 'Person', count: counts.Person, color: 'var(--accent-primary)' },
+      { label: 'Account / Org', catKey: 'Account', count: counts.Account, color: 'var(--text-secondary)' },
+      { label: 'Document', catKey: 'Evidence file', count: counts['Evidence file'], color: 'var(--text-secondary)' },
+      { label: 'System', catKey: 'IP address', count: counts.System, color: 'var(--text-muted)' },
+      { label: 'Event', catKey: 'Event', count: counts.Event, color: 'var(--text-muted)' },
     ];
   }, [rawNodes]);
 
@@ -1072,7 +1072,16 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
 
         {/* Body: Interactive Radial Canvas + Optional Contextual Detail Panel + Right Legend */}
         <div className="px-4 pb-4 pt-1 flex-1 flex flex-col sm:flex-row items-stretch gap-3 min-h-[205px]">
-          <div className="flex-1 rounded-xl overflow-hidden flex relative min-h-[200px]" style={{ backgroundColor: 'rgba(13, 13, 15, 0.65)', border: '1px solid rgba(220, 220, 220, 0.10)' }}>
+          <div
+            className="flex-1 rounded-xl overflow-hidden flex relative min-h-[200px]"
+            style={{
+              backgroundColor: 'var(--graph-canvas-bg)',
+              backdropFilter: 'blur(18px)',
+              WebkitBackdropFilter: 'blur(18px)',
+              border: '1px solid var(--graph-canvas-border)',
+              boxShadow: 'var(--graph-canvas-shadow)',
+            }}
+          >
             <div ref={canvasWrapRef} className="flex-1 relative min-w-0">
               {loading ? (
                 <div className="h-full flex items-center justify-center text-xs" style={{ color: 'var(--text-secondary)' }}>
@@ -1100,7 +1109,7 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
                   panOnDrag
                   proOptions={{ hideAttribution: true }}
                 >
-                  <Background gap={22} size={1} color="rgba(220, 220, 220, 0.05)" />
+                  <Background gap={22} size={1} color="var(--graph-dot-color)" />
                 </ReactFlow>
               )}
 
@@ -1181,7 +1190,7 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
       {/* Top Toolbar */}
       <div
         className="px-4 py-3 border-b space-y-2.5"
-        style={{ backgroundColor: 'rgba(28, 28, 28, 0.42)', borderColor: 'var(--border-subtle)' }}
+        style={{ backgroundColor: 'var(--graph-toolbar-bg)', borderColor: 'var(--border-subtle)' }}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
@@ -1363,7 +1372,7 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
               step={0.05}
               value={minConfidence}
               onChange={(e) => setMinConfidence(parseFloat(e.target.value))}
-              className="w-16 accent-[#D4A373]"
+              className="w-16 accent-[var(--accent-primary)]"
             />
           </label>
         </div>
@@ -1406,7 +1415,10 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
         <div
           ref={canvasWrapRef}
           className="flex-1 h-full relative min-w-0 touch-pan-y"
-          style={{ backgroundColor: '#0D0D0D' }}
+          style={{
+            backgroundColor: 'var(--graph-canvas-bg)',
+            boxShadow: 'var(--graph-canvas-shadow)',
+          }}
         >
           {loading ? (
             <div className="h-full flex items-center justify-center text-sm" style={{ color: 'var(--text-secondary)' }}>
@@ -1434,7 +1446,7 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
               maxZoom={2}
               attributionPosition="bottom-left"
             >
-              <Background gap={20} size={1} color="rgba(220, 220, 220, 0.06)" />
+              <Background gap={20} size={1} color="var(--graph-dot-color)" />
               <Controls />
               <MiniMap zoomable pannable className="hidden sm:block" />
             </ReactFlow>
@@ -1489,7 +1501,7 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
       {/* Legend & Disclaimer Footer */}
       <div
         className="px-4 py-2 border-t flex flex-wrap items-center justify-between gap-2 text-[11px]"
-        style={{ backgroundColor: 'rgba(28, 28, 28, 0.42)', borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
+        style={{ backgroundColor: 'var(--graph-toolbar-bg)', borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
       >
         <div className="flex flex-wrap items-center gap-3">
           <span style={{ color: 'var(--text-secondary)' }}>Solid Glass Node: Observed Entity / File</span>

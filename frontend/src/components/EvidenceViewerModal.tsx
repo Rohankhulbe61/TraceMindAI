@@ -68,7 +68,8 @@ export const EvidenceViewerModal: React.FC = () => {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-[3px]"
+      className="fixed inset-0 z-50 flex justify-end backdrop-blur-[3px]"
+      style={{ backgroundColor: 'var(--scrim-bg)' }}
       onClick={closeEvidenceViewer}
     >
       <div
@@ -79,7 +80,7 @@ export const EvidenceViewerModal: React.FC = () => {
         {/* Header */}
         <div
           className="px-4 sm:px-6 py-4 flex items-start justify-between gap-4 border-b"
-          style={{ backgroundColor: 'rgba(32, 32, 32, 0.45)', borderColor: 'var(--border-subtle)' }}
+          style={{ backgroundColor: 'var(--glass-secondary)', borderColor: 'var(--border-subtle)' }}
         >
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider" style={{ color: 'var(--accent-primary)' }}>

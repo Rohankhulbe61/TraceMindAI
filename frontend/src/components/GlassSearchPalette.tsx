@@ -80,7 +80,7 @@ function HighlightMatch({ text, query }: { text: string; query: string }) {
             key={idx}
             className="rounded px-0.5"
             style={{
-              backgroundColor: 'rgba(212, 163, 115, 0.26)',
+              backgroundColor: 'var(--search-highlight-bg)',
               color: 'var(--text-primary)',
             }}
           >
@@ -265,7 +265,7 @@ export const GlassSearchPalette: React.FC = () => {
     <div
       className="fixed inset-0 z-50 flex items-start justify-center pt-14 sm:pt-20 px-4"
       style={{
-        backgroundColor: 'rgba(9, 9, 9, 0.42)',
+        backgroundColor: 'var(--scrim-bg)',
         backdropFilter: 'blur(3px)',
         WebkitBackdropFilter: 'blur(3px)',
       }}
@@ -277,18 +277,18 @@ export const GlassSearchPalette: React.FC = () => {
       <div
         className="w-full max-w-2xl rounded-2xl overflow-hidden flex flex-col max-h-[76vh]"
         style={{
-          backgroundColor: 'rgba(32, 32, 32, 0.56)',
-          backdropFilter: 'blur(24px) saturate(112%)',
-          WebkitBackdropFilter: 'blur(24px) saturate(112%)',
-          border: '1px solid rgba(220, 220, 220, 0.17)',
-          boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 18px 46px rgba(0, 0, 0, 0.45)',
+          backgroundColor: 'var(--bg-modal)',
+          backdropFilter: 'blur(28px) saturate(118%)',
+          WebkitBackdropFilter: 'blur(28px) saturate(118%)',
+          border: '1px solid var(--glass-floating-border)',
+          boxShadow: 'var(--glass-modal-shadow)',
         }}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Unified Search Input inside the same frosted glass layer */}
         <div
           className="px-4 py-3.5 border-b flex items-center gap-3"
-          style={{ borderColor: 'rgba(220, 220, 220, 0.13)' }}
+          style={{ borderColor: 'var(--divider-subtle)' }}
         >
           <Search className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-primary)' }} />
           <input
@@ -306,7 +306,7 @@ export const GlassSearchPalette: React.FC = () => {
             <button
               type="button"
               onClick={() => setQuery('')}
-              className="text-[11px] px-2 py-0.5 rounded-md cursor-pointer hover:bg-white/10"
+              className="text-[11px] px-2 py-0.5 rounded-md cursor-pointer hover:bg-[var(--bg-hover)]"
               style={{ color: 'var(--text-secondary)' }}
             >
               Clear
@@ -315,7 +315,7 @@ export const GlassSearchPalette: React.FC = () => {
           <button
             type="button"
             onClick={() => setCommandPaletteOpen(false)}
-            className="p-1.5 rounded-lg hover:bg-white/10 cursor-pointer"
+            className="p-1.5 rounded-lg hover:bg-[var(--bg-hover)] cursor-pointer"
             style={{ color: 'var(--text-secondary)' }}
             aria-label="Close global search"
           >
@@ -367,8 +367,8 @@ export const GlassSearchPalette: React.FC = () => {
                     onClick={() => setQuery(rq)}
                     className="w-full text-left px-3 py-2 rounded-xl flex items-center justify-between gap-3 text-xs cursor-pointer transition-colors"
                     style={{
-                      backgroundColor: isSel ? 'rgba(212, 163, 115, 0.16)' : 'transparent',
-                      border: isSel ? '1px solid rgba(212, 163, 115, 0.34)' : '1px solid transparent',
+                      backgroundColor: isSel ? 'var(--accent-primary-soft)' : 'transparent',
+                      border: isSel ? '1px solid var(--accent-primary-border)' : '1px solid transparent',
                       color: 'var(--text-primary)',
                     }}
                   >
@@ -410,10 +410,10 @@ export const GlassSearchPalette: React.FC = () => {
                       }}
                       className="w-full text-left px-3 py-2.5 rounded-xl flex items-center justify-between gap-3 text-xs cursor-pointer transition-colors"
                       style={{
-                        backgroundColor: isSel ? 'rgba(212, 163, 115, 0.16)' : 'rgba(48, 48, 48, 0.28)',
+                        backgroundColor: isSel ? 'var(--accent-primary-soft)' : 'var(--search-row-bg)',
                         border: isSel
-                          ? '1px solid rgba(212, 163, 115, 0.38)'
-                          : '1px solid rgba(220, 220, 220, 0.08)',
+                          ? '1px solid var(--accent-primary-border)'
+                          : '1px solid var(--divider-subtle)',
                       }}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -440,7 +440,7 @@ export const GlassSearchPalette: React.FC = () => {
           })}
 
           {query.trim().length >= 2 && !searching && hits.length === 0 && !searchError && (
-            <div className="px-3 py-3 text-xs text-center rounded-xl" style={{ color: 'var(--text-muted)', backgroundColor: 'rgba(255,255,255,0.03)' }}>
+            <div className="px-3 py-3 text-xs text-center rounded-xl" style={{ color: 'var(--text-muted)', backgroundColor: 'var(--search-row-bg)' }}>
               No matching records found for “{query.trim()}”.
             </div>
           )}
@@ -466,8 +466,8 @@ export const GlassSearchPalette: React.FC = () => {
                     }}
                     className="w-full text-left px-3 py-2 rounded-xl flex items-center justify-between gap-2.5 text-xs font-medium cursor-pointer transition-colors"
                     style={{
-                      backgroundColor: isSel ? 'rgba(212, 163, 115, 0.16)' : 'transparent',
-                      border: isSel ? '1px solid rgba(212, 163, 115, 0.34)' : '1px solid transparent',
+                      backgroundColor: isSel ? 'var(--accent-primary-soft)' : 'transparent',
+                      border: isSel ? '1px solid var(--accent-primary-border)' : '1px solid transparent',
                       color: 'var(--text-primary)',
                     }}
                   >
@@ -486,7 +486,7 @@ export const GlassSearchPalette: React.FC = () => {
         {/* Footer Keyboard Hints */}
         <div
           className="px-4 py-2 border-t flex flex-wrap items-center justify-between gap-2 text-[10.5px]"
-          style={{ borderColor: 'rgba(220, 220, 220, 0.12)', color: 'var(--text-muted)' }}
+          style={{ borderColor: 'var(--divider-subtle)', color: 'var(--text-muted)' }}
         >
           <div className="flex items-center gap-3">
             <span>↑↓ Navigate</span>
