@@ -55,3 +55,4 @@ tmp/
 .idea/
 .DS_Store
 Thumbs.db
+backend/sample_data/incident_report.pdf
