@@ -6,7 +6,7 @@ import { StatusBadge } from '../components/StatusBadge';
 import type { ConsistencyResponse } from '../types/api';
 
 export const EvidenceXPage: React.FC = () => {
-  const { activeInvestigationId, openEvidenceViewer, notify } = useWorkspace();
+  const { activeInvestigationId, userProfile, openEvidenceViewer, notify } = useWorkspace();
   const [data, setData] = useState<ConsistencyResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [typeFilter, setTypeFilter] = useState('');
@@ -43,7 +43,7 @@ export const EvidenceXPage: React.FC = () => {
       await api.reviewFinding(findingId, {
         review_status: status,
         reviewer_notes: `Reviewed from EvidenceX comparison view as ${status}`,
-        reviewer: 'Lead Investigator',
+        reviewer: userProfile?.display_name || 'Lead Investigator',
         target_type: 'CONSISTENCY_FINDING',
       });
       notify('success', `Marked inconsistency ${findingId} as ${status}.`);
@@ -78,6 +78,7 @@ export const EvidenceXPage: React.FC = () => {
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value)}
             className="px-3 py-1.5 text-sm rounded-md tm-input"
+            aria-label="Filter inconsistency category"
           >
             <option value="">All Categories</option>
             <option value="TRANSACTION_MISMATCH">Transaction Mismatch</option>
@@ -92,6 +93,7 @@ export const EvidenceXPage: React.FC = () => {
             value={severityFilter}
             onChange={(e) => setSeverityFilter(e.target.value)}
             className="px-3 py-1.5 text-sm rounded-md tm-input"
+            aria-label="Filter review priority"
           >
             <option value="">All Review Priorities</option>
             <option value="HIGH">High Priority</option>
@@ -115,7 +117,17 @@ export const EvidenceXPage: React.FC = () => {
                     <StatusBadge value={cf.review_status} />
                   </div>
                   <h2 className="text-base font-semibold mt-1.5 flex items-center gap-2">
-                    <Scale className="w-4 h-4 shrink-0" style={{ color: 'var(--status-warning)' }} />
+                    <Scale
+                      className="w-4 h-4 shrink-0"
+                      style={{
+                        color:
+                          cf.severity === 'HIGH'
+                            ? 'var(--status-critical)'
+                            : cf.severity === 'MEDIUM'
+                              ? 'var(--status-warning)'
+                              : 'var(--status-verified)',
+                      }}
+                    />
                     {cf.title}
                   </h2>
                 </div>

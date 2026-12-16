@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.local_workspace import WorkspaceUser, get_current_user
 from app.auth.ownership import ensure_vercel_demo_if_empty, get_owned_evidence, get_owned_investigation
-from app.database import get_db
+from app.database import db_write_lock, get_db
 from app.models.entities import (
     ConsistencyFinding,
     ECVEFinding,
@@ -403,11 +403,12 @@ def get_investigation_readiness(
     db: Session = Depends(get_db),
     current_user: WorkspaceUser = Depends(get_current_user),
 ):
-    get_owned_investigation(db, investigation_id, current_user.uid)
-    readiness = _recompute_readiness_for_inv(db, investigation_id)
-    db.commit()
-    db.refresh(readiness)
-    return ReadinessAssessmentResponse.model_validate(readiness)
+    with db_write_lock:
+        get_owned_investigation(db, investigation_id, current_user.uid)
+        readiness = _recompute_readiness_for_inv(db, investigation_id)
+        db.commit()
+        db.refresh(readiness)
+        return ReadinessAssessmentResponse.model_validate(readiness)
 
 
 # --- 6. Natural Language Investigation Search ---

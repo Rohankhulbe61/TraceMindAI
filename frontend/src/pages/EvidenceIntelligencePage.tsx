@@ -225,8 +225,7 @@ export const EvidenceIntelligencePage: React.FC = () => {
           <button
             type="submit"
             disabled={!activeInvestigationId || searching || !query.trim()}
-            className="px-4 py-2 rounded-md text-sm font-semibold tm-touch cursor-pointer disabled:opacity-50"
-            style={{ backgroundColor: 'var(--accent-secondary)', color: 'var(--accent-secondary-contrast)' }}
+            className="px-4 py-2 rounded-md text-sm font-semibold tm-touch cursor-pointer disabled:opacity-50 tm-btn-champagne"
           >
             {searching ? 'Searching...' : 'Search Investigation'}
           </button>
@@ -327,158 +326,20 @@ export const EvidenceIntelligencePage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 1: Redesigned Hierarchical Graph + Inspector */}
+      {/* TAB 1: Interactive Hierarchical Graph with Contextual 42% Detail Side Panel */}
       {activeTab === 'graph' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-8">
-            <EvidenceGraphCanvas
-              investigationId={activeInvestigationId || ''}
-              rawNodes={graphNodes}
-              rawEdges={graphEdges}
-              clusters={graphClusters}
-              syntheticNotice={syntheticNotice}
-              loading={loading}
-              selectedNodeId={selectedNode?.id}
-              selectedEdgeId={selectedEdge?.id}
-              onSelectNode={setSelectedNode}
-              onSelectEdge={setSelectedEdge}
-            />
-          </div>
-
-          <div className="lg:col-span-4 rounded-lg p-4 flex flex-col max-h-[650px] overflow-y-auto tm-surface">
-            <h2 className="text-sm font-semibold border-b pb-2 mb-3" style={{ borderColor: 'var(--border-subtle)' }}>
-              Graph Selection Inspector
-            </h2>
-
-            {!selectedNode && !selectedEdge && (
-              <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                Click any <strong>node</strong> (Evidence file, Person, Email, Account, Transaction, IP, Event, or{' '}
-                <strong>Missing evidence gap placeholder</strong>) or <strong>edge</strong> to inspect source records,
-                matching methodology, and verification status. Use <strong>Focused Core</strong> or{' '}
-                <strong>Clustered</strong> view to keep dense evidence readable.
-              </p>
-            )}
-
-            {selectedNode && (
-              <div className="space-y-3 text-xs">
-                <div>
-                  <span className="text-[11px] uppercase tracking-wider font-semibold" style={{ color: 'var(--accent-secondary)' }}>
-                    {selectedNode.category}
-                  </span>
-                  <h3 className="text-base font-bold break-all mt-0.5">{selectedNode.label}</h3>
-                </div>
-
-                {selectedNode.category === 'Missing evidence' && (
-                  <div
-                    className="p-3 rounded space-y-1.5"
-                    style={{
-                      backgroundColor: 'var(--status-danger-bg)',
-                      border: '1px dashed var(--status-danger-border)',
-                    }}
-                  >
-                    <div className="font-semibold">Placeholder Node (Not an uploaded file)</div>
-                    <div><strong>Gap ID:</strong> {String(selectedNode.data.gap_id || '')}</div>
-                    <div><strong>Category:</strong> {String(selectedNode.data.gap_category || '')}</div>
-                    <div><strong>Status:</strong> {String(selectedNode.data.resolution_status || '')}</div>
-                    <p style={{ color: 'var(--text-secondary)' }}>{String(selectedNode.data.description || '')}</p>
-                  </div>
-                )}
-
-                {Boolean(selectedNode.data.evidence_id) && (
-                  <button
-                    onClick={() => openEvidenceViewer(String(selectedNode.data.evidence_id))}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded font-medium cursor-pointer"
-                    style={{ backgroundColor: 'var(--accent-primary)', color: 'var(--accent-primary-contrast)' }}
-                  >
-                    <Eye className="w-3.5 h-3.5" />
-                    Open Original Evidence
-                  </button>
-                )}
-
-                {Array.isArray(selectedNode.data.mentions) && (
-                  <div className="space-y-2">
-                    <div className="font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                      Supporting Mentions ({(selectedNode.data.mentions as unknown[]).length})
-                    </div>
-                    {(selectedNode.data.mentions as Array<Record<string, string>>).map((m, idx) => (
-                      <div key={idx} className="p-2.5 rounded tm-elevated space-y-1">
-                        <div className="flex items-center justify-between font-semibold">
-                          <span>{m.source_filename} ({m.location})</span>
-                          <button
-                            onClick={() => openEvidenceViewer(m.evidence_id, m.location, m.record_id)}
-                            className="hover:underline cursor-pointer"
-                            style={{ color: 'var(--accent-secondary)' }}
-                          >
-                            Inspect
-                          </button>
-                        </div>
-                        <p style={{ color: 'var(--text-secondary)' }}>{m.excerpt}</p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {selectedNode.category === 'Event' && Boolean(selectedNode.data.description) && (
-                  <div className="p-2.5 rounded tm-elevated space-y-1">
-                    <div className="font-semibold">
-                      {String(selectedNode.data.source_filename)} ({String(selectedNode.data.location)})
-                    </div>
-                    <p style={{ color: 'var(--text-secondary)' }}>{String(selectedNode.data.description)}</p>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {selectedEdge && (
-              <div className="space-y-3 text-xs">
-                <div>
-                  <span className="text-[11px] uppercase tracking-wider font-semibold" style={{ color: 'var(--accent-primary)' }}>
-                    Relationship Edge
-                  </span>
-                  <h3 className="text-base font-bold mt-0.5">
-                    {selectedEdge.data.relationship_type || selectedEdge.category}
-                  </h3>
-                </div>
-                <div className="p-2.5 rounded tm-elevated space-y-1">
-                  <div><strong>Matching Method:</strong> {selectedEdge.data.matching_method || 'N/A'}</div>
-                  {selectedEdge.data.similarity_score !== undefined && selectedEdge.data.similarity_score !== null && (
-                    <div>
-                      <strong>Algorithmic Similarity:</strong>{' '}
-                      <span className="font-mono">{selectedEdge.data.similarity_score.toFixed(3)}</span>
-                      <span className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                        (Measures cross-record signal overlap, not probability of truth.)
-                      </span>
-                    </div>
-                  )}
-                  <div className="pt-1 flex items-center gap-2">
-                    <strong>Status:</strong> <StatusBadge value={selectedEdge.data.review_status || 'PENDING'} />
-                  </div>
-                </div>
-
-                {selectedEdge.data.supporting_evidence && selectedEdge.data.supporting_evidence.length > 0 && (
-                  <div className="space-y-2">
-                    <div className="font-semibold" style={{ color: 'var(--text-secondary)' }}>Supporting Evidence Sources</div>
-                    {selectedEdge.data.supporting_evidence.map((sr, i) => (
-                      <div key={i} className="p-2.5 rounded tm-elevated space-y-1">
-                        <div className="flex items-center justify-between font-semibold">
-                          <span>{sr.source_filename} ({sr.location})</span>
-                          <button
-                            onClick={() => openEvidenceViewer(sr.evidence_id, sr.location, sr.record_id)}
-                            className="hover:underline cursor-pointer"
-                            style={{ color: 'var(--accent-secondary)' }}
-                          >
-                            Open Source
-                          </button>
-                        </div>
-                        <p style={{ color: 'var(--text-secondary)' }}>{sr.excerpt}</p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
+        <EvidenceGraphCanvas
+          investigationId={activeInvestigationId || ''}
+          rawNodes={graphNodes}
+          rawEdges={graphEdges}
+          clusters={graphClusters}
+          syntheticNotice={syntheticNotice}
+          loading={loading}
+          selectedNodeId={selectedNode?.id}
+          selectedEdgeId={selectedEdge?.id}
+          onSelectNode={setSelectedNode}
+          onSelectEdge={setSelectedEdge}
+        />
       )}
 
       {/* TAB 2: Intelligent Cross-Source Entity Resolution */}
@@ -676,9 +537,9 @@ export const EvidenceIntelligencePage: React.FC = () => {
                     <span
                       className="text-xs font-mono px-2 py-0.5 rounded"
                       style={{
-                        backgroundColor: 'var(--status-info-bg)',
-                        color: 'var(--status-info)',
-                        border: '1px solid var(--status-info-border)',
+                        backgroundColor: 'var(--accent-primary-soft)',
+                        color: 'var(--accent-primary)',
+                        border: '1px solid var(--accent-primary-border)',
                       }}
                     >
                       S = {f.algorithmic_score.toFixed(2)}

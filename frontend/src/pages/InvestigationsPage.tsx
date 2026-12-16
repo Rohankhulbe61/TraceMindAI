@@ -65,6 +65,9 @@ export const InvestigationsPage: React.FC = () => {
   };
 
   const handleDelete = async (id: string) => {
+    if (typeof window !== 'undefined' && !window.confirm(`Delete investigation ${id} and all its extracted records?`)) {
+      return;
+    }
     try {
       await api.deleteInvestigation(id);
       await refreshInvestigations();
@@ -167,8 +170,7 @@ export const InvestigationsPage: React.FC = () => {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full py-2 px-4 rounded-md text-sm font-semibold cursor-pointer disabled:opacity-50"
-            style={{ backgroundColor: 'var(--accent-secondary)', color: 'var(--accent-secondary-contrast)' }}
+            className="w-full py-2 px-4 rounded-md text-sm font-semibold cursor-pointer disabled:opacity-50 tm-btn-champagne"
           >
             {submitting ? 'Creating...' : 'Create Investigation'}
           </button>
@@ -235,15 +237,14 @@ export const InvestigationsPage: React.FC = () => {
                         setActiveInvestigationId(inv.id);
                         navigate('/evidence');
                       }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold cursor-pointer"
-                      style={{ backgroundColor: 'var(--accent-secondary)', color: 'var(--accent-secondary-contrast)' }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold cursor-pointer tm-btn-champagne"
                     >
                       <FolderOpen className="w-3.5 h-3.5" />
                       Open Case
                     </button>
                     <button
                       onClick={() => void handleArchiveToggle(inv.id, inv.status)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded text-xs font-medium tm-elevated cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded text-xs font-medium tm-btn-glass cursor-pointer"
                     >
                       <Archive className="w-3.5 h-3.5" />
                       {inv.status === 'ACTIVE' ? 'Archive' : 'Restore'}

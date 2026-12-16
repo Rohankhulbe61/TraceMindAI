@@ -111,9 +111,9 @@ export const VerificationCentrePage: React.FC = () => {
                     <span
                       className="text-[11px] font-mono px-2 py-0.5 rounded"
                       style={{
-                        backgroundColor: 'var(--status-info-bg)',
-                        color: 'var(--status-info)',
-                        border: '1px solid var(--status-info-border)',
+                        backgroundColor: 'var(--accent-primary-soft)',
+                        color: 'var(--accent-primary)',
+                        border: '1px solid var(--accent-primary-border)',
                       }}
                     >
                       Algorithmic Overlap S={f.algorithmic_score.toFixed(2)}
@@ -163,14 +163,13 @@ export const VerificationCentrePage: React.FC = () => {
               <div className="flex flex-wrap gap-1.5">
                 <button
                   onClick={() => void submitReview(f.id, 'ACCEPTED')}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded text-xs font-semibold tm-touch cursor-pointer"
-                  style={{ backgroundColor: 'var(--accent-secondary)', color: 'var(--accent-secondary-contrast)' }}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded text-xs font-semibold tm-touch cursor-pointer tm-btn-champagne"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" /> Accept
                 </button>
                 <button
                   onClick={() => void submitReview(f.id, 'INCONCLUSIVE')}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded text-xs font-semibold tm-elevated tm-touch cursor-pointer"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded text-xs font-semibold tm-btn-glass tm-touch cursor-pointer"
                 >
                   <HelpCircle className="w-3.5 h-3.5" /> Inconclusive
                 </button>
@@ -221,6 +220,7 @@ export const VerificationCentrePage: React.FC = () => {
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             className="px-3 py-1.5 text-xs rounded-md tm-input"
+            aria-label="Filter by review status"
           >
             <option value="">All Review Statuses</option>
             <option value="PENDING">Pending</option>

@@ -88,7 +88,7 @@ export const NarrativeBuilderPage: React.FC = () => {
             type="button"
             onClick={handleRegenerate}
             disabled={!activeInvestigationId || saving}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-medium tm-surface cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-medium tm-btn-glass cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             Regenerate Draft
@@ -97,8 +97,7 @@ export const NarrativeBuilderPage: React.FC = () => {
             type="button"
             onClick={handleSave}
             disabled={!activeInvestigationId || saving}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-semibold cursor-pointer disabled:opacity-50"
-            style={{ backgroundColor: 'var(--accent-secondary)', color: 'var(--accent-secondary-contrast)' }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-semibold cursor-pointer disabled:opacity-50 tm-btn-champagne"
           >
             <Save className="w-3.5 h-3.5" />
             Save Narrative & Notes
@@ -195,7 +194,7 @@ export const NarrativeBuilderPage: React.FC = () => {
               </div>
 
               <div className="space-y-1.5">
-                <div className="text-xs font-semibold" style={{ color: 'var(--status-info)' }}>
+                <div className="text-xs font-semibold" style={{ color: 'var(--accent-primary)' }}>
                   2. Algorithmic Correlations ({narrative.facts_vs_correlations_json.algorithmic_correlations?.length || 0})
                 </div>
                 {(narrative.facts_vs_correlations_json.algorithmic_correlations || []).slice(0, 5).map((item, i) => (

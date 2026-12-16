@@ -113,8 +113,7 @@ export const EvidenceGapAnalysisPage: React.FC = () => {
           type="button"
           onClick={handleRefreshDetection}
           disabled={!activeInvestigationId || refreshing}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold cursor-pointer disabled:opacity-50"
-          style={{ backgroundColor: 'var(--accent-primary)', color: 'var(--accent-primary-contrast)' }}
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-xs font-semibold cursor-pointer disabled:opacity-50 tm-btn-champagne"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
           {refreshing ? 'Analyzing Gaps...' : 'Re-run Gap Detection'}
@@ -124,7 +123,7 @@ export const EvidenceGapAnalysisPage: React.FC = () => {
       {/* Non-accusatory Forensic Notice & Readiness Summary */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="lg:col-span-2 rounded-lg p-4 tm-surface flex items-start gap-3">
-          <ShieldAlert className="w-5 h-5 shrink-0 mt-0.5" style={{ color: 'var(--status-info)' }} />
+          <ShieldAlert className="w-5 h-5 shrink-0 mt-0.5" style={{ color: 'var(--accent-primary)' }} />
           <div className="text-xs space-y-1">
             <div className="font-semibold">Non-Accusatory Forensic Interpretation</div>
             <p style={{ color: 'var(--text-secondary)' }}>
@@ -285,8 +284,7 @@ export const EvidenceGapAnalysisPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => handleSaveGapDecision(gap.id)}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded text-xs font-semibold cursor-pointer"
-                  style={{ backgroundColor: 'var(--accent-secondary)', color: 'var(--accent-secondary-contrast)' }}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded text-xs font-semibold cursor-pointer tm-btn-champagne"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   Save Gap Status

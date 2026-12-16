@@ -19,6 +19,7 @@ export const EvidenceViewerModal: React.FC = () => {
       setIntegrity(null);
       return;
     }
+    let cancelled = false;
     setLoading(true);
     setTab('records');
     Promise.all([
@@ -26,14 +27,30 @@ export const EvidenceViewerModal: React.FC = () => {
       api.checkIntegrity(evidencePreviewTarget.evidenceId),
     ])
       .then(([prevData, intData]) => {
+        if (cancelled) return;
         setPreview(prevData);
         setIntegrity(intData);
       })
       .catch((err) => {
+        if (cancelled) return;
         notify('error', `Could not load evidence preview: ${err instanceof Error ? err.message : 'Error'}`);
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [evidencePreviewTarget, notify]);
+
+  useEffect(() => {
+    if (!evidencePreviewTarget) return;
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeEvidenceViewer();
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [evidencePreviewTarget, closeEvidenceViewer]);
 
   if (!evidencePreviewTarget) return null;
 
@@ -50,23 +67,22 @@ export const EvidenceViewerModal: React.FC = () => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/55 backdrop-blur-xs">
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-[3px]"
+      onClick={closeEvidenceViewer}
+    >
       <div
-        className="w-full sm:max-w-3xl h-full flex flex-col border-l safe-pt safe-pb"
-        style={{
-          backgroundColor: 'var(--bg-surface)',
-          color: 'var(--text-primary)',
-          borderColor: 'var(--border-subtle)',
-          boxShadow: 'var(--shadow-lg)',
-        }}
+        className="w-full sm:max-w-3xl h-full flex flex-col border-l safe-pt safe-pb glass-modal"
+        style={{ color: 'var(--text-primary)' }}
+        onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div
           className="px-4 sm:px-6 py-4 flex items-start justify-between gap-4 border-b"
-          style={{ backgroundColor: 'var(--bg-secondary)', borderColor: 'var(--border-subtle)' }}
+          style={{ backgroundColor: 'rgba(32, 32, 32, 0.45)', borderColor: 'var(--border-subtle)' }}
         >
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider" style={{ color: 'var(--accent-secondary)' }}>
+            <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider" style={{ color: 'var(--accent-primary)' }}>
               <FileText className="w-3.5 h-3.5" />
               Source Evidence Inspector
             </div>
@@ -83,9 +99,9 @@ export const EvidenceViewerModal: React.FC = () => {
                   <span
                     className="px-2 py-0.5 rounded"
                     style={{
-                      backgroundColor: 'var(--status-warning-bg)',
-                      color: 'var(--status-warning)',
-                      border: '1px solid var(--status-warning-border)',
+                      backgroundColor: 'var(--accent-primary-soft)',
+                      color: 'var(--accent-primary)',
+                      border: '1px solid var(--accent-primary-border)',
                     }}
                   >
                     Focus: {evidencePreviewTarget.highlightLocation}
@@ -97,7 +113,7 @@ export const EvidenceViewerModal: React.FC = () => {
           <button
             onClick={closeEvidenceViewer}
             aria-label="Close evidence viewer"
-            className="p-1.5 rounded cursor-pointer"
+            className="p-1.5 rounded cursor-pointer hover:bg-[var(--bg-hover)]"
             style={{ color: 'var(--text-secondary)' }}
           >
             <X className="w-5 h-5" />
@@ -107,8 +123,8 @@ export const EvidenceViewerModal: React.FC = () => {
         {/* Integrity & Actions Bar */}
         {preview && (
           <div
-            className="px-6 py-3 border-b flex flex-wrap items-center justify-between gap-3"
-            style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-subtle)' }}
+            className="px-4 sm:px-6 py-3 border-b flex flex-wrap items-center justify-between gap-3"
+            style={{ backgroundColor: 'var(--glass-secondary)', borderColor: 'var(--border-subtle)' }}
           >
             <div className="flex items-center gap-2 text-xs min-w-0">
               {integrity?.integrity_verified ? (
@@ -144,11 +160,7 @@ export const EvidenceViewerModal: React.FC = () => {
               type="button"
               onClick={() => void handleDownload()}
               disabled={downloading}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium cursor-pointer disabled:opacity-50"
-              style={{
-                backgroundColor: 'var(--accent-primary)',
-                color: 'var(--accent-primary-contrast)',
-              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold cursor-pointer disabled:opacity-50 tm-btn-champagne"
             >
               <Download className="w-3.5 h-3.5" />
               {downloading ? 'Downloading...' : 'Download Original'}
@@ -164,8 +176,8 @@ export const EvidenceViewerModal: React.FC = () => {
               onClick={() => setTab(t)}
               className="py-2.5 font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               style={{
-                borderColor: tab === t ? 'var(--accent-secondary)' : 'transparent',
-                color: tab === t ? 'var(--accent-secondary)' : 'var(--text-secondary)',
+                borderColor: tab === t ? 'var(--accent-primary)' : 'transparent',
+                color: tab === t ? 'var(--accent-primary)' : 'var(--text-secondary)',
               }}
             >
               {t === 'records'
@@ -178,7 +190,7 @@ export const EvidenceViewerModal: React.FC = () => {
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-4">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
           {loading && <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>Loading original evidence working copy...</p>}
           {!loading && preview && tab === 'records' && (
             <div className="space-y-3">
@@ -192,8 +204,8 @@ export const EvidenceViewerModal: React.FC = () => {
                     key={rec.id}
                     className="p-3.5 rounded-lg text-sm"
                     style={{
-                      backgroundColor: isHighlighted ? 'var(--status-warning-bg)' : 'var(--bg-elevated)',
-                      border: `1px solid ${isHighlighted ? 'var(--status-warning-border)' : 'var(--border-subtle)'}`,
+                      backgroundColor: isHighlighted ? 'var(--accent-primary-soft)' : 'var(--glass-secondary)',
+                      border: `1px solid ${isHighlighted ? 'var(--accent-primary-border)' : 'var(--border-subtle)'}`,
                     }}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
@@ -203,8 +215,7 @@ export const EvidenceViewerModal: React.FC = () => {
                       </div>
                       {rec.timestamp_raw && (
                         <span
-                          className="text-xs font-mono px-2 py-0.5 rounded"
-                          style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}
+                          className="text-xs font-mono px-2 py-0.5 rounded glass-card"
                         >
                           {rec.timestamp_raw}
                         </span>
@@ -220,7 +231,7 @@ export const EvidenceViewerModal: React.FC = () => {
                             key={`${rec.id}-ent-${idx}`}
                             className="text-[11px] px-2 py-0.5 rounded"
                             style={{
-                              backgroundColor: 'var(--bg-surface)',
+                              backgroundColor: 'var(--bg-input)',
                               color: 'var(--text-secondary)',
                               border: '1px solid var(--border-subtle)',
                             }}
@@ -254,9 +265,9 @@ export const EvidenceViewerModal: React.FC = () => {
 
           {!loading && preview && tab === 'metadata' && (
             <div className="space-y-4">
-              <div className="p-4 rounded-lg tm-elevated space-y-2 text-xs">
+              <div className="p-4 rounded-lg glass-card space-y-2 text-xs">
                 <div className="flex items-center gap-2 font-semibold text-sm">
-                  <ShieldCheck className="w-4 h-4" style={{ color: 'var(--accent-secondary)' }} />
+                  <ShieldCheck className="w-4 h-4" style={{ color: 'var(--accent-primary)' }} />
                   Working-Copy & Integrity Verification
                 </div>
                 <p style={{ color: 'var(--text-secondary)' }}>{integrity?.disclaimer}</p>
@@ -272,7 +283,7 @@ export const EvidenceViewerModal: React.FC = () => {
               </div>
               <div className="rounded-lg overflow-hidden border" style={{ borderColor: 'var(--border-subtle)' }}>
                 <table className="w-full text-xs">
-                  <thead style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)' }}>
+                  <thead style={{ backgroundColor: 'var(--glass-secondary)', color: 'var(--text-secondary)' }}>
                     <tr>
                       <th className="text-left px-3 py-2 font-semibold">Metadata Key</th>
                       <th className="text-left px-3 py-2 font-semibold">Value</th>

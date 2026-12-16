@@ -76,8 +76,7 @@ export const ReportsPage: React.FC = () => {
             <button
               onClick={() => void handleDownloadPdf()}
               disabled={generating}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-md text-sm font-semibold cursor-pointer disabled:opacity-50"
-              style={{ backgroundColor: 'var(--accent-secondary)', color: 'var(--accent-secondary-contrast)' }}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-md text-sm font-semibold cursor-pointer disabled:opacity-50 tm-btn-champagne"
             >
               <FileDown className="w-4 h-4" />
               {generating ? 'Generating PDF...' : 'Generate & Download PDF Report'}

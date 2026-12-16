@@ -1,61 +1,91 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  BarChart,
-  Bar,
-  PieChart,
-  Pie,
-  Cell,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  CartesianGrid,
-  Legend,
-} from 'recharts';
-import {
+  FolderOpen,
   FolderPlus,
   Database,
   Upload,
+  CloudUpload,
   FileSearch,
-  AlertTriangle,
-  CheckCircle2,
+  Check,
   Clock,
-  Layers,
-  GitCompare,
+  Share2,
   ArrowRight,
   Activity,
   Sparkles,
   FileText,
-  ShieldAlert,
+  AlertTriangle,
+  ShieldCheck,
+  Info,
+  Crosshair,
+  ChevronRight,
+  ChevronDown,
+  ChevronUp,
+  ArrowUp,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { StatusBadge } from '../components/StatusBadge';
-import type { DashboardMetrics, ReadinessAssessment } from '../types/api';
+import { EvidenceGraphCanvas } from '../components/EvidenceGraphCanvas';
+import { GlassTooltip } from '../components/GlassUI';
+import { CaseAnalyticsSection } from '../components/analytics/CaseAnalyticsSection';
+import type {
+  DashboardMetrics,
+  GraphEdgeData,
+  GraphNodeData,
+  ReadinessAssessment,
+} from '../types/api';
 
-const PIE_COLORS = ['#7C96B2', '#6B9F82', '#D0A46F', '#C9686D'];
-const REVIEW_STATUS_COLORS: Record<string, string> = {
-  Pending: '#D0A46F',
-  Accepted: '#6B9F82',
-  Inconclusive: '#9D9399',
-  Rejected: '#C9686D',
-};
+function formatRelativeTime(iso: string): string {
+  const diffSec = Math.max(1, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+  if (diffSec < 60) return `${diffSec}s ago`;
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `${mins} min ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  return new Date(iso).toLocaleDateString();
+}
 
-function getActivityMeta(eventType: string) {
+function getActivityRoute(eventType: string): string {
   const t = eventType.toUpperCase();
-  if (t.includes('UPLOAD')) return { icon: Upload, tone: 'UPLOADED', color: 'var(--accent-primary)' };
-  if (t.includes('ANALYSIS')) return { icon: Sparkles, tone: 'PROCESSED', color: 'var(--accent-secondary)' };
-  if (t.includes('VERIF') || t.includes('REVIEW')) return { icon: CheckCircle2, tone: 'VERIFIED', color: 'var(--status-verified)' };
-  if (t.includes('GAP')) return { icon: ShieldAlert, tone: 'UNDER_REVIEW', color: 'var(--status-warning)' };
-  if (t.includes('REPORT')) return { icon: FileText, tone: 'PROCESSED', color: 'var(--status-info)' };
-  if (t.includes('INVESTIGATION')) return { icon: FolderPlus, tone: 'ACTIVE', color: 'var(--accent-secondary)' };
-  return { icon: Activity, tone: 'INFO', color: 'var(--text-secondary)' };
+  if (t.includes('UPLOAD')) return '/evidence';
+  if (t.includes('ANALYSIS') || t.includes('CORREL')) return '/intelligence';
+  if (t.includes('GAP')) return '/gaps';
+  if (t.includes('REPORT')) return '/reports';
+  if (t.includes('VERIF') || t.includes('REVIEW')) return '/verification';
+  return '/provenance';
+}
+
+function getActivityVisual(eventType: string) {
+  const t = eventType.toUpperCase();
+  if (t.includes('VERIF') || t.includes('UPLOAD') || t.includes('PROCESSED')) {
+    return { icon: Check, warm: true };
+  }
+  if (t.includes('ANALYSIS') || t.includes('CORREL')) {
+    return { icon: Share2, warm: false };
+  }
+  if (t.includes('GAP') || t.includes('INCONSIST') || t.includes('DISCREP')) {
+    return { icon: AlertTriangle, warm: true };
+  }
+  if (t.includes('REPORT')) return { icon: FileText, warm: false };
+  return { icon: Sparkles, warm: false };
+}
+
+function getEngineLabel(ecveLevel: string, method: string): string {
+  const m = (method || '').toLowerCase();
+  if (m.includes('consistency') || m.includes('evidencex') || m.includes('amount') || m.includes('numeric')) {
+    return 'EvidenceX';
+  }
+  if (m.includes('gap')) return 'Gap Detection';
+  if (m.includes('temporal') || m.includes('chronotrace')) return 'ChronoTrace';
+  if (ecveLevel === 'INVESTIGATIVE_HYPOTHESIS') return 'ECVE';
+  return 'TraceMind Core';
 }
 
 export const DashboardPage: React.FC = () => {
   const {
     activeInvestigationId,
+    activeInvestigation,
     setActiveInvestigationId,
     refreshInvestigations,
     syncInvestigationToCloud,
@@ -63,18 +93,30 @@ export const DashboardPage: React.FC = () => {
     openEvidenceViewer,
     notify,
   } = useWorkspace();
+
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
   const [readiness, setReadiness] = useState<ReadinessAssessment | null>(null);
+  const [graphNodes, setGraphNodes] = useState<GraphNodeData[]>([]);
+  const [graphEdges, setGraphEdges] = useState<GraphEdgeData[]>([]);
+  const [graphNotice, setGraphNotice] = useState('');
+  const [graphLoading, setGraphLoading] = useState(false);
+  const [backendHealthy, setBackendHealthy] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingDemo, setLoadingDemo] = useState(false);
+  const [showMoreAnalytics, setShowMoreAnalytics] = useState(false);
   const navigate = useNavigate();
 
   const loadMetrics = async () => {
     setLoading(true);
     try {
-      const data = await api.dashboard();
+      const [data, healthRes] = await Promise.all([
+        api.dashboard(),
+        api.health().then(() => true).catch(() => false),
+      ]);
       setMetrics(data);
+      setBackendHealthy(healthRes);
     } catch (err) {
+      setBackendHealthy(false);
       notify('error', `Dashboard error: ${err instanceof Error ? err.message : 'Unable to reach API'}`);
     } finally {
       setLoading(false);
@@ -89,9 +131,24 @@ export const DashboardPage: React.FC = () => {
   useEffect(() => {
     if (!activeInvestigationId) {
       setReadiness(null);
+      setGraphNodes([]);
+      setGraphEdges([]);
       return;
     }
     api.getReadiness(activeInvestigationId).then(setReadiness).catch(() => setReadiness(null));
+    setGraphLoading(true);
+    api
+      .getGraph(activeInvestigationId)
+      .then((g) => {
+        setGraphNodes(Array.isArray(g?.nodes) ? g.nodes : []);
+        setGraphEdges(Array.isArray(g?.edges) ? g.edges : []);
+        setGraphNotice(g?.synthetic_notice || '');
+      })
+      .catch(() => {
+        setGraphNodes([]);
+        setGraphEdges([]);
+      })
+      .finally(() => setGraphLoading(false));
   }, [activeInvestigationId]);
 
   const handleLoadDemo = async () => {
@@ -112,47 +169,55 @@ export const DashboardPage: React.FC = () => {
     }
   };
 
+  const extractedEntityCount = useMemo(() => {
+    if (graphNodes.length > 0) {
+      return graphNodes.filter(
+        (n) => n.category !== 'Evidence file' && n.category !== 'Missing evidence'
+      ).length;
+    }
+    return metrics?.potentially_correlated_records || 0;
+  }, [graphNodes, metrics]);
+
   if (loading) {
     return (
-      <div className="space-y-4">
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
-          {Array.from({ length: 6 }).map((_, idx) => (
-            <div key={idx} className="h-24 rounded-lg tm-surface animate-pulse" />
+      <div className="space-y-4 pt-1">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+          {Array.from({ length: 4 }).map((_, idx) => (
+            <div key={idx} className="h-[88px] rounded-2xl glass-skeleton" />
           ))}
         </div>
-        <div className="h-64 rounded-lg tm-surface animate-pulse" />
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
+          <div className="lg:col-span-8 h-36 rounded-2xl glass-skeleton" />
+          <div className="lg:col-span-4 h-36 rounded-2xl glass-skeleton" />
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
+          <div className="lg:col-span-8 h-64 rounded-2xl glass-skeleton" />
+          <div className="lg:col-span-4 h-64 rounded-2xl glass-skeleton" />
+        </div>
       </div>
     );
   }
 
   if (!metrics || metrics.total_investigations === 0) {
     return (
-      <div className="max-w-3xl mx-auto my-8 rounded-xl p-8 sm:p-10 text-center tm-surface">
-        <div
-          className="w-12 h-12 rounded-lg flex items-center justify-center mx-auto mb-4"
-          style={{
-            backgroundColor: 'var(--status-verified-bg)',
-            color: 'var(--accent-secondary)',
-            border: '1px solid var(--status-verified-border)',
-          }}
-        >
+      <div className="max-w-3xl mx-auto my-8 rounded-2xl p-8 sm:p-10 text-center tm-surface">
+        <div className="w-12 h-12 rounded-xl flex items-center justify-center mx-auto mb-4 tm-icon-tile-warm">
           <FileSearch className="w-6 h-6" />
         </div>
-        <h1 className="text-2xl font-semibold tracking-tight">Welcome to TraceMind AI</h1>
+        <h2 className="text-2xl font-semibold tracking-tight">Welcome to TraceMind AI</h2>
         <p className="text-sm mt-2 max-w-xl mx-auto leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
           An Integrated Explainable AI Framework for Cross-Source Digital Evidence Correlation,
           ChronoTrace Timeline Reconstruction, and EvidenceX Consistency Analysis.
         </p>
         <p className="text-xs mt-2.5 max-w-lg mx-auto" style={{ color: 'var(--text-muted)' }}>
-          Local Investigator Workspace is active. Create a case, upload PDF/EML/TXT/CSV/DOCX evidence, or explore the
-          synthetic demonstration investigation to see all three AI engines and ECVE verification in action.
+          Create a case workspace, upload PDF/EML/TXT/CSV/DOCX evidence, or explore the synthetic demo
+          investigation to populate all three intelligence engines and ECVE verification.
         </p>
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
           <button
             type="button"
             onClick={() => navigate('/investigations')}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-md text-sm font-semibold tm-touch cursor-pointer"
-            style={{ backgroundColor: 'var(--accent-primary)', color: 'var(--accent-primary-contrast)' }}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold tm-touch cursor-pointer tm-btn-champagne"
           >
             <FolderPlus className="w-4 h-4" />
             Create New Investigation
@@ -160,7 +225,7 @@ export const DashboardPage: React.FC = () => {
           <button
             type="button"
             onClick={() => navigate('/evidence')}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-md text-sm font-medium tm-elevated tm-touch cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium tm-btn-glass tm-touch cursor-pointer"
           >
             <Upload className="w-4 h-4" />
             Upload Evidence
@@ -169,8 +234,8 @@ export const DashboardPage: React.FC = () => {
             type="button"
             onClick={() => void handleLoadDemo()}
             disabled={loadingDemo}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-md text-sm font-semibold tm-touch cursor-pointer disabled:opacity-50"
-            style={{ backgroundColor: 'var(--accent-secondary)', color: 'var(--accent-secondary-contrast)' }}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold tm-touch cursor-pointer disabled:opacity-50 tm-btn-glass"
+            style={{ borderColor: 'var(--accent-primary-border)', color: 'var(--accent-primary)' }}
           >
             <Database className="w-4 h-4" />
             {loadingDemo ? 'Loading Synthetic Demo...' : 'Load Demo Investigation'}
@@ -182,128 +247,139 @@ export const DashboardPage: React.FC = () => {
 
   const statCards = [
     {
-      label: 'Investigations',
-      value: metrics.total_investigations,
-      icon: Layers,
-      color: 'var(--text-primary)',
+      label: 'Active Investigations',
+      value: metrics.total_investigations.toLocaleString(),
+      pill: `${metrics.recent_investigations.length} active`,
+      icon: FolderOpen,
+      warmIcon: false,
       to: '/investigations',
-      hint: 'View all cases',
     },
     {
-      label: 'Evidence Files',
-      value: metrics.uploaded_evidence_files,
-      icon: Upload,
-      color: 'var(--accent-primary)',
+      label: 'Evidence Records',
+      value: metrics.processed_evidence_records.toLocaleString(),
+      pill: `+${metrics.uploaded_evidence_files} files`,
+      icon: FileText,
+      warmIcon: false,
       to: '/evidence',
-      hint: 'Open repository',
     },
     {
-      label: 'Correlated Records',
-      value: metrics.potentially_correlated_records,
-      icon: GitCompare,
-      color: 'var(--accent-secondary)',
+      label: 'Entities Extracted',
+      value: extractedEntityCount.toLocaleString(),
+      pill: `+${metrics.potentially_correlated_records} links`,
+      icon: Share2,
+      warmIcon: false,
       to: '/intelligence',
-      hint: 'Inspect graph & links',
     },
     {
-      label: 'Timeline Events',
-      value: metrics.timeline_events,
-      icon: Clock,
-      color: 'var(--status-info)',
-      to: '/chronotrace',
-      hint: 'Open ChronoTrace',
-    },
-    {
-      label: 'Pending Reviews',
-      value: metrics.pending_reviews,
+      label: 'Inconsistencies',
+      value: metrics.inconsistencies_requiring_review.toLocaleString(),
+      pill: `${metrics.pending_reviews} pending`,
       icon: AlertTriangle,
-      color: 'var(--status-warning)',
-      to: '/verification?status=PENDING',
-      hint: 'Filter pending queue',
-    },
-    {
-      label: 'Verified Findings',
-      value: metrics.verified_findings,
-      icon: CheckCircle2,
-      color: 'var(--status-verified)',
-      to: '/verification?status=ACCEPTED',
-      hint: 'View accepted items',
+      warmIcon: metrics.inconsistencies_requiring_review > 0,
+      isAlert: metrics.inconsistencies_requiring_review > 0,
+      to: '/evidencex',
     },
   ];
 
-  const tooltipStyle = {
-    backgroundColor: 'var(--bg-surface)',
-    border: '1px solid var(--border-subtle)',
-    borderRadius: '8px',
-    color: 'var(--text-primary)',
-    fontSize: '12px',
+  const pipelineStages = [
+    {
+      label: 'Ingest Evidence',
+      icon: CloudUpload,
+      status: metrics.uploaded_evidence_files > 0 ? 'completed' : 'pending',
+      detail: `${metrics.uploaded_evidence_files} source file(s) hashed & ingested`,
+      to: '/evidence',
+    },
+    {
+      label: 'Extract Entities',
+      icon: FileSearch,
+      status: metrics.processed_evidence_records > 0 ? 'completed' : 'pending',
+      detail: `${metrics.processed_evidence_records} evidence record(s) indexed`,
+      to: '/intelligence',
+    },
+    {
+      label: 'Correlate Sources',
+      icon: Share2,
+      status: metrics.potentially_correlated_records > 0 ? 'completed' : metrics.processed_evidence_records > 0 ? 'active' : 'pending',
+      detail: `${metrics.potentially_correlated_records} cross-source link(s)`,
+      to: '/intelligence',
+    },
+    {
+      label: 'Reconstruct Timeline',
+      icon: Clock,
+      status: metrics.timeline_events > 0 ? 'completed' : metrics.processed_evidence_records > 0 ? 'active' : 'pending',
+      detail: `${metrics.timeline_events} chronological event(s)`,
+      to: '/chronotrace',
+    },
+    {
+      label: 'Verify (ECVE)',
+      icon: ShieldCheck,
+      status:
+        metrics.verified_findings > 0 && metrics.pending_reviews === 0
+          ? 'completed'
+          : metrics.pending_reviews > 0 || metrics.verified_findings > 0
+            ? 'active'
+            : 'pending',
+      detail: `${metrics.verified_findings} verified, ${metrics.pending_reviews} awaiting review`,
+      to: '/verification',
+    },
+  ];
+
+  const totalCaseFindings = activeInvestigation?.finding_count || 0;
+  const pendingCaseReviews = activeInvestigation?.pending_review_count || 0;
+  const reviewedCaseFindings = Math.max(0, totalCaseFindings - pendingCaseReviews);
+  const totalSteps = 10;
+  const completedSteps = Math.min(
+    totalSteps,
+    (metrics.uploaded_evidence_files > 0 ? 2 : 0) +
+      (metrics.processed_evidence_records > 0 ? 2 : 0) +
+      (metrics.potentially_correlated_records > 0 ? 2 : 0) +
+      (metrics.timeline_events > 0 ? 2 : 0) +
+      (totalCaseFindings > 0
+        ? Math.round((reviewedCaseFindings / totalCaseFindings) * 2)
+        : 0)
+  );
+  const progressPct = Math.round((completedSteps / totalSteps) * 100);
+
+  const resolveEngineHealth = (hasOutput: boolean) => {
+    if (backendHealthy === null) {
+      return { status: 'Not Checked', dotColor: '#929292', tone: 'neutral' as const };
+    }
+    if (backendHealthy === false) {
+      return { status: 'Offline', dotColor: '#E05252', tone: 'critical' as const };
+    }
+    if (hasOutput || Boolean(activeInvestigation?.last_analyzed_at)) {
+      return { status: 'Operational', dotColor: '#36B37E', tone: 'verified' as const };
+    }
+    return { status: 'Standby', dotColor: '#D9A441', tone: 'warning' as const };
   };
 
+  const systemEngines = [
+    {
+      name: 'TraceMind Core',
+      ...resolveEngineHealth(metrics.potentially_correlated_records > 0),
+      to: '/intelligence',
+    },
+    {
+      name: 'ChronoTrace',
+      ...resolveEngineHealth(metrics.timeline_events > 0),
+      to: '/chronotrace',
+    },
+    {
+      name: 'EvidenceX',
+      ...resolveEngineHealth(metrics.inconsistencies_requiring_review > 0 || Boolean(activeInvestigation?.last_analyzed_at)),
+      to: '/evidencex',
+    },
+    {
+      name: 'ECVE',
+      ...resolveEngineHealth(metrics.verified_findings > 0 || metrics.pending_reviews > 0),
+      to: '/verification',
+    },
+  ];
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">Investigation Intelligence Overview</h1>
-          <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-            Live metrics scoped strictly to your workspace. Algorithmic findings require human verification.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => navigate('/investigations')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium tm-elevated cursor-pointer"
-          >
-            <FolderPlus className="w-3.5 h-3.5" />
-            New Investigation
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate('/evidence')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer"
-            style={{ backgroundColor: 'var(--accent-secondary)', color: 'var(--accent-secondary-contrast)' }}
-          >
-            <Upload className="w-3.5 h-3.5" />
-            Upload Evidence
-          </button>
-        </div>
-      </div>
-
-      {/* Active Investigation Readiness Assessment */}
-      {readiness && (
-        <div className="rounded-lg p-4 tm-surface flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-1 flex-1 min-w-[240px]">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                Active Investigation Readiness:
-              </span>
-              <StatusBadge value={readiness.readiness_level} />
-              <span className="font-semibold text-sm">{readiness.readiness_label}</span>
-              <span className="font-mono text-xs px-2 py-0.5 rounded tm-elevated">{readiness.readiness_score}/100</span>
-            </div>
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{readiness.explanation}</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => navigate('/gaps')}
-              className="px-3 py-1.5 rounded text-xs font-medium tm-elevated cursor-pointer"
-            >
-              Inspect Evidence Gaps
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('/narrative')}
-              className="px-3 py-1.5 rounded text-xs font-medium tm-elevated cursor-pointer"
-            >
-              Narrative Builder
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* 6 Primary Clickable Metric Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+    <div className="space-y-4 pt-1">
+      {/* ROW 1: 4 Frosted KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
         {statCards.map((card) => {
           const Icon = card.icon;
           return (
@@ -311,191 +387,218 @@ export const DashboardPage: React.FC = () => {
               key={card.label}
               type="button"
               onClick={() => navigate(card.to)}
-              title={card.hint}
-              className="rounded-lg p-3.5 text-left tm-surface-interactive cursor-pointer group"
+              className="rounded-2xl p-4 text-left tm-surface-interactive cursor-pointer flex items-center gap-3.5"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] uppercase tracking-wider font-medium truncate" style={{ color: 'var(--text-secondary)' }}>
+              <div
+                className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
+                  'isAlert' in card && card.isAlert ? '' : card.warmIcon ? 'tm-icon-tile-warm' : 'tm-icon-tile'
+                }`}
+                style={
+                  'isAlert' in card && card.isAlert
+                    ? {
+                        backgroundColor: 'var(--status-critical-bg)',
+                        border: '1px solid var(--status-critical-border)',
+                        color: 'var(--status-critical)',
+                      }
+                    : undefined
+                }
+              >
+                <Icon className="w-5 h-5" />
+              </div>
+
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-2xl sm:text-[26px] font-semibold tabular-nums tracking-tight leading-none">
+                    {card.value}
+                  </div>
+                  <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10.5px] font-medium shrink-0 tm-pill-warm whitespace-nowrap">
+                    <ArrowUp className="w-2.5 h-2.5" />
+                    {card.pill}
+                  </span>
+                </div>
+                <div className="text-xs mt-1.5 whitespace-nowrap truncate" style={{ color: 'var(--text-secondary)' }}>
                   {card.label}
-                </span>
-                <Icon className="w-3.5 h-3.5 shrink-0 opacity-80 group-hover:opacity-100" style={{ color: card.color }} />
-              </div>
-              <div className="text-xl font-semibold mt-1.5 tabular-nums tracking-tight" style={{ color: card.color }}>
-                {card.value}
-              </div>
-              <div className="text-[10px] mt-1 flex items-center justify-between" style={{ color: 'var(--text-muted)' }}>
-                <span>{card.hint}</span>
-                <ArrowRight className="w-3 h-3 opacity-0 group-hover:opacity-100 transition-opacity" style={{ color: 'var(--accent-secondary)' }} />
+                </div>
               </div>
             </button>
           );
         })}
       </div>
 
-      {/* Charts Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-6 rounded-lg p-5 tm-surface">
-          <h2 className="text-sm font-semibold">Evidence Processing & Case Activity</h2>
-          <p className="text-xs mb-3.5" style={{ color: 'var(--text-secondary)' }}>
-            Evidence files, ChronoTrace events, and EvidenceX flags across recent investigations.
-          </p>
-          <div className="h-60 w-full">
-            <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={240}>
-              <BarChart data={metrics.activity_timeline} margin={{ top: 6, right: 8, left: -14, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--grid-line)" />
-                <XAxis dataKey="name" tick={{ fontSize: 11, fill: 'var(--text-secondary)' }} axisLine={{ stroke: 'var(--border-subtle)' }} />
-                <YAxis tick={{ fontSize: 11, fill: 'var(--text-secondary)' }} axisLine={{ stroke: 'var(--border-subtle)' }} allowDecimals={false} />
-                <Tooltip contentStyle={tooltipStyle} />
-                <Legend wrapperStyle={{ fontSize: 11, color: 'var(--text-secondary)' }} />
-                <Bar dataKey="evidence_files" name="Evidence Files" fill="#B77966" radius={[3, 3, 0, 0]} />
-                <Bar dataKey="timeline_events" name="Timeline Events" fill="#D0A46F" radius={[3, 3, 0, 0]} />
-                <Bar dataKey="inconsistencies" name="Inconsistencies" fill="#7C96B2" radius={[3, 3, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+      {/* ROW 2: Investigation Pipeline (8 cols) + Case Progress (4 cols) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
+        <div className="lg:col-span-8 rounded-2xl px-5 py-4 tm-surface flex flex-col justify-between">
+          <h2 className="text-[15px] font-semibold tracking-tight">Investigation Pipeline</h2>
+
+          <div className="flex items-center justify-between gap-2 sm:gap-3 pt-3 pb-0.5 overflow-x-auto no-scrollbar">
+            {pipelineStages.map((stage, idx) => {
+              const Icon = stage.icon;
+              const isHighlighted = stage.status === 'active';
+              const isCompleted = stage.status === 'completed';
+              return (
+                <React.Fragment key={stage.label}>
+                  <GlassTooltip label={`${stage.status.toUpperCase()}: ${stage.detail}`} className="min-w-[78px] flex-1 justify-center">
+                    <button
+                      type="button"
+                      onClick={() => navigate(stage.to)}
+                      className="flex flex-col items-center gap-2 w-full group cursor-pointer"
+                    >
+                      <div
+                        className={`w-12 h-12 rounded-xl flex items-center justify-center relative transition-colors ${
+                          isHighlighted ? 'tm-icon-tile-warm' : 'tm-icon-tile'
+                        }`}
+                        style={
+                          isCompleted && !isHighlighted
+                            ? { borderColor: 'rgba(212, 163, 115, 0.28)' }
+                            : undefined
+                        }
+                      >
+                        <Icon
+                          className="w-5 h-5"
+                          style={{
+                            color: isHighlighted
+                              ? 'var(--accent-primary)'
+                              : isCompleted
+                                ? 'var(--text-primary)'
+                                : 'var(--text-muted)',
+                          }}
+                        />
+                        {isCompleted && (
+                          <span
+                            className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full flex items-center justify-center"
+                            style={{ backgroundColor: '#36B37E', color: '#090909' }}
+                            title="Completed"
+                          >
+                            <Check className="w-2.5 h-2.5" />
+                          </span>
+                        )}
+                      </div>
+                      <span
+                        className="text-[11.5px] font-medium text-center leading-tight"
+                        style={{ color: isHighlighted || isCompleted ? 'var(--text-primary)' : 'var(--text-secondary)' }}
+                      >
+                        {stage.label}
+                      </span>
+                    </button>
+                  </GlassTooltip>
+
+                  {idx < pipelineStages.length - 1 && (
+                    <ArrowRight
+                      className="w-4 h-4 shrink-0 -mt-5"
+                      style={{ color: 'rgba(255, 255, 255, 0.28)' }}
+                    />
+                  )}
+                </React.Fragment>
+              );
+            })}
           </div>
         </div>
 
-        <div className="lg:col-span-3 rounded-lg p-5 tm-surface">
-          <h2 className="text-sm font-semibold">Finding Distribution</h2>
-          <p className="text-xs mb-3" style={{ color: 'var(--text-secondary)' }}>
-            ECVE tiers & EvidenceX flags.
-          </p>
-          <div className="h-60 w-full">
-            <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={220}>
-              <PieChart>
-                <Pie
-                  data={metrics.finding_distribution}
-                  dataKey="value"
-                  nameKey="name"
-                  cx="50%"
-                  cy="44%"
-                  innerRadius={44}
-                  outerRadius={68}
-                  paddingAngle={2}
-                >
-                  {metrics.finding_distribution.map((_, idx) => (
-                    <Cell key={idx} fill={PIE_COLORS[idx % PIE_COLORS.length]} />
-                  ))}
-                </Pie>
-                <Tooltip contentStyle={tooltipStyle} />
-                <Legend
-                  verticalAlign="bottom"
-                  align="center"
-                  iconSize={9}
-                  wrapperStyle={{ fontSize: 11, lineHeight: '16px', paddingTop: 4 }}
-                />
-              </PieChart>
-            </ResponsiveContainer>
+        <div className="lg:col-span-4 rounded-2xl px-5 py-4 tm-surface flex flex-col justify-between space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-[15px] font-semibold tracking-tight">Case Progress</h2>
+            <span
+              className="px-2.5 py-0.5 rounded-full text-[11px] font-mono glass-card truncate max-w-[140px]"
+              style={{ color: 'var(--text-secondary)' }}
+              title={activeInvestigation?.id || ''}
+            >
+              {activeInvestigation?.id || 'NO CASE'}
+            </span>
           </div>
-        </div>
 
-        <div className="lg:col-span-3 rounded-lg p-5 tm-surface">
-          <h2 className="text-sm font-semibold">Review Status</h2>
-          <p className="text-xs mb-3" style={{ color: 'var(--text-secondary)' }}>
-            Human verification progress.
-          </p>
-          <div className="h-60 w-full">
-            <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={220}>
-              <BarChart data={metrics.review_status_breakdown} layout="vertical" margin={{ top: 6, right: 16, left: 4, bottom: 6 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--grid-line)" />
-                <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: 'var(--text-secondary)' }} axisLine={{ stroke: 'var(--border-subtle)' }} />
-                <YAxis type="category" dataKey="name" width={86} tick={{ fontSize: 11, fill: 'var(--text-secondary)' }} axisLine={{ stroke: 'var(--border-subtle)' }} />
-                <Tooltip contentStyle={tooltipStyle} />
-                <Bar dataKey="value" name="Findings" radius={[0, 4, 4, 0]} barSize={20}>
-                  {metrics.review_status_breakdown.map((entry, idx) => (
-                    <Cell key={idx} fill={REVIEW_STATUS_COLORS[entry.name] || '#B77966'} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 tm-icon-tile">
+              <FolderOpen className="w-4 h-4" />
+            </div>
+            <div
+              className="text-[13.5px] font-medium leading-snug line-clamp-2"
+              title={activeInvestigation?.title || 'Select an investigation'}
+            >
+              {activeInvestigation?.title || 'Select an active investigation'}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div
+              className="h-2.5 rounded-full overflow-hidden"
+              style={{ backgroundColor: 'rgba(255, 255, 255, 0.10)' }}
+            >
+              <div
+                className="h-full rounded-full transition-all duration-300 tm-progress-fill"
+                style={{ width: `${Math.max(6, Math.min(100, progressPct))}%` }}
+              />
+            </div>
+
+            <div className="flex items-center justify-between text-xs">
+              <span style={{ color: 'var(--text-secondary)' }} title={readiness ? `Readiness Score: ${readiness.readiness_score}/100` : undefined}>
+                {completedSteps} / {totalSteps} analysis steps completed
+              </span>
+              <span className="font-semibold tabular-nums text-[13px]">{progressPct}%</span>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Attention Queue & Recent Activity */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-7 rounded-lg p-5 tm-surface flex flex-col">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-semibold">Findings Requiring Attention</h2>
-            <button
-              type="button"
-              onClick={() => navigate('/verification')}
-              className="text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
-              style={{ color: 'var(--accent-secondary)' }}
-            >
-              Verification Centre <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-          <div className="space-y-2.5 overflow-y-auto max-h-64 pr-1">
-            {metrics.findings_requiring_attention.map((f) => (
-              <div
-                key={f.id}
-                onClick={() => {
-                  setActiveInvestigationId(f.investigation_id);
-                  navigate('/verification');
-                }}
-                className="p-3 rounded-md tm-elevated cursor-pointer hover:opacity-90"
-              >
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <StatusBadge value={f.ecve_level} />
-                  <StatusBadge value={f.review_status} />
-                </div>
-                <div className="text-xs font-semibold line-clamp-1">{f.title}</div>
-                <div className="text-[11px] line-clamp-2 mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-                  {f.extracted_information}
-                </div>
-              </div>
-            ))}
-            {metrics.findings_requiring_attention.length === 0 && (
-              <p className="text-xs py-8 text-center" style={{ color: 'var(--text-muted)' }}>
-                No pending findings requiring attention.
-              </p>
-            )}
-          </div>
+      {/* ROW 3: Evidence Relationship Graph (8 cols) + Recent Activity (4 cols) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
+        <div className="lg:col-span-8 min-h-[265px]">
+          {activeInvestigationId ? (
+            <EvidenceGraphCanvas
+              investigationId={activeInvestigationId}
+              rawNodes={graphNodes}
+              rawEdges={graphEdges}
+              syntheticNotice={graphNotice}
+              loading={graphLoading}
+              compact
+              onExpand={() => navigate('/intelligence')}
+            />
+          ) : (
+            <div className="h-full rounded-2xl p-6 tm-surface flex items-center justify-center text-xs" style={{ color: 'var(--text-muted)' }}>
+              Select an investigation to view the Evidence Relationship Graph.
+            </div>
+          )}
         </div>
 
-        <div className="lg:col-span-5 rounded-lg p-5 tm-surface flex flex-col">
-          <h2 className="text-sm font-semibold flex items-center gap-2 mb-3">
-            <Activity className="w-4 h-4" style={{ color: 'var(--accent-secondary)' }} />
-            Workspace Activity & Audit Trail
-          </h2>
-          <div className="space-y-2 overflow-y-auto max-h-64 pr-1 text-xs">
-            {metrics.recent_activity.map((act) => {
-              const meta = getActivityMeta(act.event_type);
-              const EvIcon = meta.icon;
+        <div className="lg:col-span-4 rounded-2xl p-5 tm-surface flex flex-col">
+          <h2 className="text-[15px] font-semibold tracking-tight mb-3.5">Recent Activity</h2>
+
+          <div className="space-y-2.5 flex-1">
+            {metrics.recent_activity.slice(0, 3).map((act) => {
+              const vis = getActivityVisual(act.event_type);
+              const Icon = vis.icon;
               return (
-                <div key={act.id} className="p-2.5 rounded-md tm-elevated flex items-start gap-2.5">
-                  <div
-                    className="w-7 h-7 rounded-md flex items-center justify-center shrink-0 mt-0.5"
-                    style={{
-                      backgroundColor: 'var(--bg-surface)',
-                      border: '1px solid var(--border-subtle)',
-                      color: meta.color,
-                    }}
-                  >
-                    <EvIcon className="w-3.5 h-3.5" />
-                  </div>
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="font-medium leading-snug line-clamp-2">{act.title}</div>
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                      <span>{new Date(act.created_at).toLocaleString()}</span>
-                      {act.investigation_id && (
-                        <span className="font-mono px-1.5 py-0.5 rounded tm-surface" style={{ color: 'var(--text-secondary)' }}>
-                          {act.investigation_id}
-                        </span>
-                      )}
-                      <StatusBadge value={meta.tone} label={act.event_type.replace(/_/g, ' ')} />
+                <button
+                  key={act.id}
+                  type="button"
+                  onClick={() => navigate(getActivityRoute(act.event_type))}
+                  className="w-full rounded-xl px-3.5 py-3 glass-card hover:border-[var(--border-strong)] transition-colors flex items-center justify-between gap-3 text-left cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                        vis.warm ? 'tm-icon-tile-warm' : 'tm-icon-tile'
+                      }`}
+                    >
+                      <Icon className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-medium truncate">{act.title}</div>
+                      <div className="text-[11px] truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                        {act.investigation_id || 'Workspace'} · {formatRelativeTime(act.created_at)}
+                      </div>
                     </div>
                   </div>
-                </div>
+                  <ChevronRight className="w-4 h-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
+                </button>
               );
             })}
+
             {metrics.recent_activity.length === 0 && (
-              <div className="rounded-md p-6 text-center tm-elevated space-y-1.5">
-                <Activity className="w-5 h-5 mx-auto opacity-70" style={{ color: 'var(--accent-secondary)' }} />
-                <div className="font-medium text-xs">No workspace activity recorded yet</div>
+              <div className="rounded-xl p-6 text-center glass-card space-y-1.5">
+                <Activity className="w-5 h-5 mx-auto opacity-70" style={{ color: 'var(--accent-primary)' }} />
+                <div className="font-medium text-xs">No workspace activity yet</div>
                 <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  Upload evidence, run AI analysis, verify findings, or generate a PDF dossier to populate your persisted audit trail.
+                  Upload evidence or run analysis to record activity events.
                 </p>
               </div>
             )}
@@ -503,118 +606,165 @@ export const DashboardPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Recent Investigations & Evidence Tables (Desktop) + Card Lists (Mobile) */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="rounded-lg p-4 sm:p-5 tm-surface">
-          <h2 className="text-sm font-semibold mb-3">Recent Investigations</h2>
-          <div className="md:hidden space-y-2.5">
-            {metrics.recent_investigations.map((inv) => (
-              <div
-                key={inv.id}
-                onClick={() => {
-                  setActiveInvestigationId(inv.id);
-                  navigate('/intelligence');
-                }}
-                className="p-3 rounded-md tm-elevated cursor-pointer space-y-1.5"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[11px]" style={{ color: 'var(--text-secondary)' }}>{inv.id}</span>
-                  <StatusBadge value={inv.status} />
-                </div>
-                <div className="text-xs font-semibold line-clamp-2">{inv.title}</div>
-                <div className="flex gap-4 text-[11px] tabular-nums" style={{ color: 'var(--text-secondary)' }}>
-                  <span>Files: {inv.evidence_count}</span>
-                  <span>Pending: {inv.pending_review_count}</span>
-                </div>
-              </div>
-            ))}
+      {/* ROW 4: Recent Findings (7 cols) + System Status (5 cols) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        <div className="lg:col-span-7 rounded-2xl p-5 tm-surface flex flex-col">
+          <div className="flex items-center justify-between gap-2 mb-3.5">
+            <h2 className="text-[15px] font-semibold tracking-tight flex items-center gap-2">
+              <Crosshair className="w-4 h-4" style={{ color: 'var(--accent-primary)' }} />
+              Recent Findings
+            </h2>
+            <button
+              type="button"
+              onClick={() => navigate('/verification')}
+              className="inline-flex items-center gap-1 text-xs font-medium cursor-pointer hover:underline"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              View All <ArrowRight className="w-3.5 h-3.5" />
+            </button>
           </div>
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead style={{ color: 'var(--text-muted)', borderBottom: '1px solid var(--border-subtle)' }}>
-                <tr>
-                  <th className="text-left py-2 font-medium">ID</th>
-                  <th className="text-left py-2 font-medium">Title</th>
-                  <th className="text-right py-2 font-medium">Files</th>
-                  <th className="text-right py-2 font-medium">Pending</th>
-                  <th className="text-right py-2 font-medium">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
-                {metrics.recent_investigations.map((inv) => (
-                  <tr
-                    key={inv.id}
-                    onClick={() => {
-                      setActiveInvestigationId(inv.id);
-                      navigate('/intelligence');
-                    }}
-                    className="cursor-pointer hover:opacity-85"
-                  >
-                    <td className="py-2.5 font-mono" style={{ color: 'var(--text-secondary)' }}>{inv.id}</td>
-                    <td className="py-2.5 font-medium max-w-[200px] truncate">{inv.title}</td>
-                    <td className="py-2.5 text-right tabular-nums">{inv.evidence_count}</td>
-                    <td className="py-2.5 text-right tabular-nums">{inv.pending_review_count}</td>
-                    <td className="py-2.5 text-right">
-                      <StatusBadge value={inv.status} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+
+          <div className="space-y-2.5 flex-1">
+            {metrics.findings_requiring_attention.slice(0, 2).map((f) => {
+              const engineLabel = getEngineLabel(f.ecve_level, f.matching_methodology);
+              const titleLow = f.title.toLowerCase();
+              const severity: 'HIGH' | 'MEDIUM' | 'LOW' =
+                f.ecve_level === 'INVESTIGATIVE_HYPOTHESIS' ||
+                titleLow.includes('mismatch') ||
+                titleLow.includes('conflict') ||
+                titleLow.includes('discrepancy') ||
+                (f.algorithmic_score !== null && f.algorithmic_score >= 0.72)
+                  ? 'HIGH'
+                  : f.ecve_level === 'OBSERVED_FACT'
+                    ? 'LOW'
+                    : 'MEDIUM';
+              const sevColor =
+                severity === 'HIGH'
+                  ? 'var(--status-critical)'
+                  : severity === 'MEDIUM'
+                    ? 'var(--status-warning)'
+                    : 'var(--status-verified)';
+              const sevBg =
+                severity === 'HIGH'
+                  ? 'var(--status-critical-bg)'
+                  : severity === 'MEDIUM'
+                    ? 'var(--status-warning-bg)'
+                    : 'var(--status-verified-bg)';
+              const sevBorder =
+                severity === 'HIGH'
+                  ? 'var(--status-critical-border)'
+                  : severity === 'MEDIUM'
+                    ? 'var(--status-warning-border)'
+                    : 'var(--status-verified-border)';
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveInvestigationId(f.investigation_id);
+                    navigate(engineLabel === 'EvidenceX' ? '/evidencex' : engineLabel === 'Gap Detection' ? '/gaps' : '/verification');
+                  }}
+                  className="w-full rounded-xl px-3.5 py-3 glass-card hover:border-[var(--border-strong)] transition-colors flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 text-left cursor-pointer"
+                >
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <div
+                      className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                      style={{
+                        backgroundColor: sevBg,
+                        border: `1px solid ${sevBorder}`,
+                        color: sevColor,
+                      }}
+                    >
+                      {severity === 'HIGH' ? <AlertTriangle className="w-4 h-4" /> : <Info className="w-4 h-4" />}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-medium truncate">{f.title}</div>
+                      <div className="text-[11px] truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                        {f.extracted_information}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span
+                      className="px-2.5 py-1 rounded-lg text-[11px] font-medium glass-card"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      {engineLabel}
+                    </span>
+                    <StatusBadge
+                      value={severity}
+                      label={severity === 'HIGH' ? 'High' : severity === 'MEDIUM' ? 'Medium' : 'Low'}
+                    />
+                  </div>
+                </button>
+              );
+            })}
+
+            {metrics.findings_requiring_attention.length === 0 && (
+              <div className="rounded-xl p-6 text-center glass-card text-xs" style={{ color: 'var(--text-muted)' }}>
+                No pending findings requiring attention.
+              </div>
+            )}
           </div>
         </div>
 
-        <div className="rounded-lg p-4 sm:p-5 tm-surface">
-          <h2 className="text-sm font-semibold mb-3">Recent Evidence Uploads</h2>
-          <div className="md:hidden space-y-2.5">
-            {metrics.recent_evidence.map((ev) => (
-              <div
-                key={ev.id}
-                onClick={() => openEvidenceViewer(ev.id)}
-                className="p-3 rounded-md tm-elevated cursor-pointer space-y-1.5"
+        <div className="lg:col-span-5 rounded-2xl p-5 tm-surface flex flex-col justify-between">
+          <div className="flex items-center justify-between gap-2 mb-3.5">
+            <h2 className="text-[15px] font-semibold tracking-tight flex items-center gap-2">
+              <Activity className="w-4 h-4" style={{ color: 'var(--accent-primary)' }} />
+              System Status
+            </h2>
+            <StatusBadge
+              value={backendHealthy === true ? 'HEALTHY' : backendHealthy === false ? 'OFFLINE' : 'NOT_CHECKED'}
+              label={backendHealthy === true ? 'Healthy' : backendHealthy === false ? 'Offline' : 'Not Checked'}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 flex-1">
+            {systemEngines.map((eng) => (
+              <button
+                key={eng.name}
+                type="button"
+                onClick={() => navigate(eng.to)}
+                className="rounded-xl px-2.5 py-4 glass-card hover:border-[var(--border-strong)] transition-colors flex flex-col items-center justify-center gap-2 cursor-pointer text-center"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold truncate">{ev.original_filename}</span>
-                  <span className="font-mono text-[11px] shrink-0" style={{ color: 'var(--text-muted)' }}>{ev.file_format}</span>
+                <div className="text-xs font-semibold leading-tight">{eng.name}</div>
+                <div className="inline-flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: eng.dotColor }}
+                  />
+                  <span>{eng.status}</span>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  <StatusBadge value={ev.storage_mode} />
-                  <StatusBadge value={ev.extraction_status} />
-                </div>
-              </div>
+              </button>
             ))}
           </div>
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead style={{ color: 'var(--text-muted)', borderBottom: '1px solid var(--border-subtle)' }}>
-                <tr>
-                  <th className="text-left py-2 font-medium">Filename</th>
-                  <th className="text-left py-2 font-medium">Format</th>
-                  <th className="text-left py-2 font-medium">Mode</th>
-                  <th className="text-right py-2 font-medium">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
-                {metrics.recent_evidence.map((ev) => (
-                  <tr
-                    key={ev.id}
-                    onClick={() => openEvidenceViewer(ev.id)}
-                    className="cursor-pointer hover:opacity-85"
-                  >
-                    <td className="py-2.5 font-medium">{ev.original_filename}</td>
-                    <td className="py-2.5 font-mono" style={{ color: 'var(--text-secondary)' }}>{ev.file_format}</td>
-                    <td className="py-2.5">
-                      <StatusBadge value={ev.storage_mode} />
-                    </td>
-                    <td className="py-2.5 text-right">
-                      <StatusBadge value={ev.extraction_status} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
         </div>
+      </div>
+
+      {/* Expandable Secondary Analytics & Tables Drawer (Preserves Full Metrics Without Cluttering Above-the-Fold) */}
+      <div className="pt-1">
+        <button
+          type="button"
+          onClick={() => setShowMoreAnalytics((v) => !v)}
+          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium glass-card hover:border-[var(--border-strong)] cursor-pointer"
+          style={{ color: 'var(--text-secondary)' }}
+        >
+          {showMoreAnalytics ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          <span>{showMoreAnalytics ? 'Hide Case Analytics & Tables' : 'View Case Analytics, Charts & Evidence Tables'}</span>
+        </button>
+
+        {showMoreAnalytics && (
+          <CaseAnalyticsSection
+            metrics={metrics}
+            onSelectInvestigation={(invId) => {
+              setActiveInvestigationId(invId);
+              navigate('/intelligence');
+            }}
+            onOpenEvidence={(evId) => openEvidenceViewer(evId)}
+          />
+        )}
       </div>
     </div>
   );

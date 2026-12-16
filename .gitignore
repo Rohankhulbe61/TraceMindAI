@@ -33,9 +33,14 @@ credentials*.json
 
 # Local databases & runtime evidence / report artifacts
 *.db
+*.db-wal
+*.db-shm
+*.db-journal
 *.sqlite
 *.sqlite3
 backend/tracemind.db
+backend/tracemind.db-wal
+backend/tracemind.db-shm
 backend/uploads/
 backend/reports_output/
 

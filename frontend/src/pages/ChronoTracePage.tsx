@@ -8,7 +8,7 @@ import {
   ResponsiveContainer,
   CartesianGrid,
 } from 'recharts';
-import { Clock, AlertTriangle, HelpCircle, Eye, ArrowUpDown } from 'lucide-react';
+import { Clock, AlertTriangle, HelpCircle, Eye, ArrowUpDown, Check } from 'lucide-react';
 import { api } from '../api/client';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { PaginationBar } from '../components/PaginationBar';
@@ -103,8 +103,9 @@ export const ChronoTracePage: React.FC = () => {
           </p>
         </div>
         <button
+          type="button"
           onClick={() => setAscending((v) => !v)}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium tm-surface cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium tm-btn-glass cursor-pointer"
         >
           <ArrowUpDown className="w-3.5 h-3.5" />
           Order: {ascending ? 'Earliest First' : 'Latest First'}
@@ -148,16 +149,18 @@ export const ChronoTracePage: React.FC = () => {
                 <XAxis dataKey="hour" tick={{ fontSize: 10, fill: 'var(--text-secondary)' }} />
                 <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'var(--text-secondary)' }} />
                 <Tooltip
+                  cursor={{ fill: 'rgba(212, 163, 115, 0.08)' }}
                   contentStyle={{
-                    backgroundColor: 'var(--bg-surface)',
-                    border: '1px solid var(--border-subtle)',
-                    borderRadius: '8px',
-                    color: 'var(--text-primary)',
+                    backgroundColor: 'rgba(26, 26, 26, 0.56)',
+                    backdropFilter: 'blur(24px)',
+                    border: '1px solid rgba(212, 163, 115, 0.30)',
+                    borderRadius: '10px',
+                    color: '#F2F2F2',
                     fontSize: '12px',
                   }}
                 />
-                <Bar dataKey="valid" name="Valid Events" stackId="a" fill="#6B9F82" />
-                <Bar dataKey="flagged" name="Flagged / Missing" stackId="a" fill="#D0A46F" />
+                <Bar dataKey="valid" name="Valid Events" stackId="a" fill="#36B37E" radius={[0, 0, 0, 0]} />
+                <Bar dataKey="flagged" name="Flagged / Missing" stackId="a" fill="#D9A441" radius={[3, 3, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -191,6 +194,7 @@ export const ChronoTracePage: React.FC = () => {
           value={sourceFilter}
           onChange={(e) => setSourceFilter(e.target.value)}
           className="w-full px-3 py-2 text-sm rounded-md tm-input"
+          aria-label="Filter by evidence source"
         >
           <option value="">All Evidence Sources</option>
           {uniqueSources.map((s) => (
@@ -203,6 +207,7 @@ export const ChronoTracePage: React.FC = () => {
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
           className="w-full px-3 py-2 text-sm rounded-md tm-input"
+          aria-label="Filter by timestamp status"
         >
           <option value="">All Timestamp Statuses</option>
           <option value="VALID">Valid</option>
@@ -229,8 +234,8 @@ export const ChronoTracePage: React.FC = () => {
             </div>
             <div className="flex flex-wrap gap-1.5 text-[11px]">
               {timeline.insights.sequence_completeness.present_stages.map((s) => (
-                <span key={s} className="px-2 py-0.5 rounded" style={{ backgroundColor: 'var(--status-verified-bg)', color: 'var(--status-verified)' }}>
-                  ✓ {s}
+                <span key={s} className="inline-flex items-center gap-1 px-2 py-0.5 rounded" style={{ backgroundColor: 'var(--status-verified-bg)', color: 'var(--status-verified)', border: '1px solid var(--status-verified-border)' }}>
+                  <Check className="w-3 h-3" /> {s}
                 </span>
               ))}
               {timeline.insights.sequence_completeness.missing_stages.map((s) => (
@@ -315,8 +320,16 @@ export const ChronoTracePage: React.FC = () => {
           filteredEvents.slice((page - 1) * pageSize, page * pageSize).map((evt) => (
             <div
               key={evt.id}
+              role="button"
+              tabIndex={0}
               onClick={() => openEvidenceViewer(evt.evidence_id, evt.source_location, evt.record_id)}
-              className="rounded-lg p-4 cursor-pointer tm-surface"
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  openEvidenceViewer(evt.evidence_id, evt.source_location, evt.record_id);
+                }
+              }}
+              className="rounded-lg p-4 cursor-pointer tm-surface-interactive"
               style={{
                 borderColor:
                   evt.timestamp_status === 'DISCREPANCY_FLAGGED'

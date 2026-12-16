@@ -55,7 +55,7 @@ export const EvidenceHistoryPage: React.FC = () => {
       </div>
 
       <div className="rounded-lg p-4 tm-surface flex items-start gap-3">
-        <Info className="w-5 h-5 shrink-0 mt-0.5" style={{ color: 'var(--status-info)' }} />
+        <Info className="w-5 h-5 shrink-0 mt-0.5" style={{ color: 'var(--accent-primary)' }} />
         <div className="text-xs space-y-1">
           <div className="font-semibold">Application-Level Working Log Notice</div>
           <p style={{ color: 'var(--text-secondary)' }}>
@@ -91,7 +91,7 @@ export const EvidenceHistoryPage: React.FC = () => {
                   type="button"
                   onClick={() => handleReverify(item.evidence_id)}
                   disabled={verifyingId === item.evidence_id}
-                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded text-xs font-semibold tm-surface tm-touch cursor-pointer"
+                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded text-xs font-semibold tm-btn-glass tm-touch cursor-pointer"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${verifyingId === item.evidence_id ? 'animate-spin' : ''}`} />
                   Re-verify SHA-256
@@ -126,7 +126,7 @@ export const EvidenceHistoryPage: React.FC = () => {
                         type="button"
                         onClick={() => handleReverify(item.evidence_id)}
                         disabled={verifyingId === item.evidence_id}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-semibold tm-elevated cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-semibold tm-btn-glass cursor-pointer"
                       >
                         <RefreshCw className={`w-3 h-3 ${verifyingId === item.evidence_id ? 'animate-spin' : ''}`} />
                         Re-verify SHA-256

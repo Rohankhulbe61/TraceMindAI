@@ -1,39 +1,39 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  LayoutDashboard,
-  FolderKanban,
-  Archive,
-  Network,
+  Home,
+  FolderOpen,
+  FileCheck2,
+  Share2,
+  Layers,
   Clock,
   Scale,
-  CheckSquare,
-  FileSpreadsheet,
-  FileWarning,
-  BookOpen,
+  ShieldCheck,
+  GitBranch,
+  Search,
+  FileText,
   History,
   Settings,
   Menu,
   X,
   Play,
   Database,
-  ShieldAlert,
   CheckCircle2,
   AlertTriangle,
   Info,
-  Search,
   Bell,
   Sun,
   Moon,
   Monitor,
-  ChevronLeft,
-  ChevronRight,
+  ChevronDown,
+  ChevronUp,
+  Fingerprint,
   Cloud,
   CloudOff,
   RefreshCw,
   HardDrive,
-  User as UserIcon,
+  Sparkles,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useTheme } from '../contexts/ThemeContext';
@@ -41,34 +41,94 @@ import { useWorkspace } from '../context/WorkspaceContext';
 import { CommandPalette } from './CommandPalette';
 import { EvidenceViewerModal } from './EvidenceViewerModal';
 
-const NAV_ITEMS = [
-  { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
-  { to: '/investigations', label: 'Investigations', icon: FolderKanban },
-  { to: '/evidence', label: 'Evidence Repository', icon: Archive },
-  { to: '/intelligence', label: 'Evidence Intelligence', icon: Network },
-  { to: '/chronotrace', label: 'ChronoTrace', icon: Clock },
-  { to: '/evidencex', label: 'EvidenceX', icon: Scale },
-  { to: '/gaps', label: 'Evidence Gaps', icon: FileWarning },
-  { to: '/verification', label: 'Verification Centre', icon: CheckSquare },
-  { to: '/narrative', label: 'Narrative & Readiness', icon: BookOpen },
-  { to: '/provenance', label: 'Evidence History', icon: History },
-  { to: '/reports', label: 'Reports', icon: FileSpreadsheet },
+interface NavEntry {
+  to: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string; style?: React.CSSProperties }>;
+  end?: boolean;
+}
+
+const TOP_NAV: NavEntry[] = [
+  { to: '/', label: 'Dashboard', icon: Home, end: true },
+  { to: '/investigations', label: 'Investigations', icon: FolderOpen },
+  { to: '/evidence', label: 'Evidence Vault', icon: FileCheck2 },
 ];
 
-const ROUTE_TITLES: Record<string, string> = {
-  '/': 'Workspace Overview',
-  '/investigations': 'Investigations',
-  '/evidence': 'Evidence Repository',
-  '/intelligence': 'TraceMind Core — Evidence Intelligence',
-  '/chronotrace': 'ChronoTrace — Incident Timeline',
-  '/evidencex': 'EvidenceX — Consistency Analysis',
-  '/gaps': 'Evidence Gap Analysis',
-  '/verification': 'ECVE — Verification Centre',
-  '/narrative': 'Investigation Narrative & Readiness',
-  '/provenance': 'Evidence History & Provenance Log',
-  '/reports': 'Investigation Reports',
-  '/settings': 'Workspace & Preferences',
+const ENGINE_SUB_NAV: NavEntry[] = [
+  { to: '/intelligence', label: 'TraceMind Core', icon: Layers },
+  { to: '/chronotrace', label: 'ChronoTrace', icon: Clock },
+  { to: '/evidencex', label: 'EvidenceX', icon: Scale },
+  { to: '/verification', label: 'ECVE', icon: ShieldCheck },
+];
+
+const WORKFLOW_SUB_NAV: NavEntry[] = [
+  { to: '/gaps', label: 'Evidence Gaps', icon: AlertTriangle },
+  { to: '/narrative', label: 'Narrative & Readiness', icon: FileText },
+];
+
+const BOTTOM_NAV: NavEntry[] = [
+  { to: '/reports', label: 'Reports', icon: FileText },
+  { to: '/provenance', label: 'Audit & Provenance', icon: History },
+  { to: '/settings', label: 'Settings', icon: Settings },
+];
+
+const ROUTE_META: Record<string, { title: string; subtitle: string }> = {
+  '/': {
+    title: 'Investigation Dashboard',
+    subtitle: 'AI-powered digital evidence analysis, correlation and verification',
+  },
+  '/investigations': {
+    title: 'Investigations',
+    subtitle: 'Manage local cybercrime case workspaces, scopes, and archival state',
+  },
+  '/evidence': {
+    title: 'Evidence Vault',
+    subtitle: 'Immutable original evidence intake, SHA-256 hashing, and working-copy extraction',
+  },
+  '/intelligence': {
+    title: 'TraceMind Core',
+    subtitle: 'Hybrid semantic correlation, relationship graph, and cross-source entity resolution',
+  },
+  '/chronotrace': {
+    title: 'ChronoTrace',
+    subtitle: 'UTC-normalized event reconstruction, timezone alignment, and discrepancy flagging',
+  },
+  '/evidencex': {
+    title: 'EvidenceX',
+    subtitle: 'Side-by-side record comparisons for numeric, temporal, entity, and metadata conflicts',
+  },
+  '/verification': {
+    title: 'ECVE Verification Centre',
+    subtitle: 'Three-tier epistemic separation and human review decisions with audit history',
+  },
+  '/gaps': {
+    title: 'Evidence Gap Analysis',
+    subtitle: 'Reproducible detection of missing references, confirmations, and incomplete sequences',
+  },
+  '/narrative': {
+    title: 'Narrative & Readiness',
+    subtitle: 'Evidence-linked case narrative builder and quantitative readiness breakdown',
+  },
+  '/provenance': {
+    title: 'Audit & Provenance',
+    subtitle: 'Application-level handling trail and on-demand SHA-256 digest re-verification',
+  },
+  '/reports': {
+    title: 'Investigation Reports',
+    subtitle: 'Structured PDF forensic dossier export separating AI suggestions from human reviews',
+  },
+  '/settings': {
+    title: 'Settings & Preferences',
+    subtitle: 'Configure investigator profile, appearance, storage mode, and hybrid weights',
+  },
 };
+
+function getInitials(name?: string): string {
+  const parts = (name || 'Lead Investigator').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'TM';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
 
 export const Layout: React.FC = () => {
   const { preference, resolvedTheme, setThemePreference } = useTheme();
@@ -93,17 +153,51 @@ export const Layout: React.FC = () => {
   } = useWorkspace();
 
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
+  const [enginesOpen, setEnginesOpen] = useState(true);
+  const [workflowsOpen, setWorkflowsOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [runningAction, setRunningAction] = useState<string | null>(null);
   const navigate = useNavigate();
   const location = useLocation();
+  const headerActionsRef = useRef<HTMLDivElement>(null);
 
-  const pageTitle = ROUTE_TITLES[location.pathname] || 'TraceMind AI';
+  const routeInfo = ROUTE_META[location.pathname] || {
+    title: 'TraceMind AI',
+    subtitle: 'Digital Evidence Intelligence Platform',
+  };
+
+  useEffect(() => {
+    if (location.pathname === '/gaps' || location.pathname === '/narrative') {
+      setWorkflowsOpen(true);
+    }
+  }, [location.pathname]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setNotifOpen(false);
+        setProfileOpen(false);
+        setMobileOpen(false);
+      }
+    };
+    const onOutsideClick = (e: MouseEvent) => {
+      if (headerActionsRef.current && !headerActionsRef.current.contains(e.target as Node)) {
+        setNotifOpen(false);
+        setProfileOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('mousedown', onOutsideClick);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('mousedown', onOutsideClick);
+    };
+  }, []);
 
   const handleLoadDemo = async () => {
     setRunningAction('demo');
+    setProfileOpen(false);
     try {
       const res = await api.loadDemo();
       const list = await refreshInvestigations();
@@ -125,11 +219,13 @@ export const Layout: React.FC = () => {
   };
 
   const handleRunAnalysis = async () => {
+    if (runningAction !== null) return;
     if (!activeInvestigationId) {
       notify('warning', 'Select or create an investigation first.');
       return;
     }
     setRunningAction('analyze');
+    setProfileOpen(false);
     try {
       const res = await api.runAnalysis(activeInvestigationId);
       const list = await refreshInvestigations();
@@ -154,316 +250,303 @@ export const Layout: React.FC = () => {
     await updateWorkspaceProfile({ theme_preference: next }).catch(() => {});
   };
 
-  const renderSidebar = (isMobile = false) => {
-    const isMini = collapsed && !isMobile;
+  const isEngineRoute = ENGINE_SUB_NAV.some((item) => item.to === location.pathname);
+  const isWorkflowRoute = WORKFLOW_SUB_NAV.some((item) => item.to === location.pathname);
+
+  const renderNavLink = (item: NavEntry, compactSub = false) => {
+    const Icon = item.icon;
     return (
-      <div
-        className={`flex flex-col h-full border-r transition-all duration-200 ${isMobile ? 'safe-pt safe-pb' : ''}`}
-        style={{
-          backgroundColor: 'var(--bg-sidebar)',
-          borderColor: 'var(--border-subtle)',
-          color: 'var(--text-primary)',
-        }}
+      <NavLink
+        key={item.to}
+        to={item.to}
+        end={item.end}
+        onClick={() => setMobileOpen(false)}
+        className={({ isActive }) =>
+          `flex items-center gap-3 rounded-xl transition-all tm-touch ${
+            compactSub ? 'px-3 py-2 text-[12.5px]' : 'px-3.5 py-2.5 text-[13px]'
+          } ${isActive ? 'tm-nav-active font-medium' : 'font-normal hover:bg-[var(--bg-hover)]'}`
+        }
+        style={({ isActive }) => ({
+          color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
+        })}
       >
-        {/* Brand */}
-        <div className="px-4 py-3.5 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div
-                className="w-8 h-8 rounded-md flex items-center justify-center font-bold text-xs shrink-0"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  border: '1px solid var(--border-strong)',
-                  color: 'var(--accent-secondary)',
-                }}
-              >
-                TM
-              </div>
-              {!isMini && (
-                <div className="min-w-0">
-                  <div className="text-sm font-semibold tracking-tight truncate">TRACEMIND AI</div>
-                  <div className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
-                    {userProfile?.workspace_name || 'Forensics Suite'}
-                  </div>
-                </div>
-              )}
-            </div>
-            {!isMobile ? (
-              <button
-                type="button"
-                onClick={() => setCollapsed((c) => !c)}
-                className="p-1.5 rounded hover:opacity-80 cursor-pointer"
-                style={{ color: 'var(--text-muted)' }}
-                aria-label={isMini ? 'Expand sidebar' : 'Collapse sidebar'}
-              >
-                {isMini ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setMobileOpen(false)}
-                className="p-2 rounded cursor-pointer tm-touch"
-                style={{ color: 'var(--text-muted)' }}
-                aria-label="Close navigation"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            )}
-          </div>
-
-          {!isMini && (
-            <div className="mt-3.5">
-              <div className="flex items-center justify-between mb-1">
-                <label
-                  htmlFor={isMobile ? 'active-inv-select-mobile' : 'active-inv-select'}
-                  className="text-[10px] uppercase tracking-wider font-medium"
-                  style={{ color: 'var(--text-muted)' }}
-                >
-                  Active Case
-                </label>
-                {activeInvestigation && (
-                  <span
-                    className="text-[10px] font-mono px-1.5 py-0.5 rounded"
-                    style={{
-                      backgroundColor: activeInvestigation.status === 'ACTIVE' ? 'var(--status-verified-bg)' : 'var(--status-neutral-bg)',
-                      color: activeInvestigation.status === 'ACTIVE' ? 'var(--status-verified)' : 'var(--status-neutral)',
-                    }}
-                  >
-                    {activeInvestigation.status}
-                  </span>
-                )}
-              </div>
-              <select
-                id={isMobile ? 'active-inv-select-mobile' : 'active-inv-select'}
-                value={activeInvestigationId}
-                title={activeInvestigation ? `${activeInvestigation.id} — ${activeInvestigation.title} (${activeInvestigation.status})` : 'Select active investigation'}
-                onChange={(e) => setActiveInvestigationId(e.target.value)}
-                className="w-full rounded-md px-2.5 py-2 text-xs font-medium tm-input cursor-pointer"
-              >
-                {investigations.length === 0 && <option value="">No investigations yet</option>}
-                {investigations.map((inv) => (
-                  <option key={inv.id} value={inv.id} title={`${inv.id} — ${inv.title} [${inv.status}]`}>
-                    {inv.id} [{inv.status}] — {inv.title.length > 36 ? `${inv.title.slice(0, 36)}…` : inv.title}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-        </div>
-
-        {/* Navigation Links */}
-        <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-1">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                title={isMini ? item.label : undefined}
-                onClick={() => setMobileOpen(false)}
-                className="flex items-center gap-3 px-3 py-2 rounded-md text-xs font-medium transition-colors tm-touch hover:bg-[var(--bg-hover)]"
-                style={({ isActive }) => ({
-                  backgroundColor: isActive ? 'var(--bg-elevated)' : 'transparent',
-                  color: isActive ? 'var(--accent-secondary)' : 'var(--text-secondary)',
-                  borderLeft: isActive ? '2.5px solid var(--accent-secondary)' : '2.5px solid transparent',
-                })}
-              >
-                <Icon className="w-4 h-4 shrink-0" />
-                {!isMini && <span className="truncate">{item.label}</span>}
-              </NavLink>
-            );
-          })}
-        </nav>
-
-        {/* Actions */}
-        {!isMini && (
-          <div className="px-3 py-3 border-t space-y-2" style={{ borderColor: 'var(--border-subtle)' }}>
-            <button
-              type="button"
-              onClick={() => void handleRunAnalysis()}
-              disabled={!activeInvestigationId || runningAction !== null}
-              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-md text-xs font-semibold tm-touch cursor-pointer disabled:opacity-50 transition-opacity hover:opacity-90"
-              style={{
-                backgroundColor: 'var(--accent-primary)',
-                color: 'var(--accent-primary-contrast)',
-              }}
-            >
-              <Play className="w-3.5 h-3.5" />
-              {runningAction === 'analyze' ? 'Running AI Pipeline...' : 'Run AI Analysis'}
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleLoadDemo()}
-              disabled={runningAction !== null}
-              className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-md text-xs font-medium tm-elevated tm-touch cursor-pointer disabled:opacity-50"
-            >
-              <Database className="w-3.5 h-3.5" />
-              {runningAction === 'demo' ? 'Loading Demo...' : 'Explore Demo Investigation'}
-            </button>
-          </div>
+        {({ isActive }) => (
+          <>
+            <Icon
+              className="w-4 h-4 shrink-0"
+              style={{ color: isActive ? 'var(--accent-primary)' : 'var(--text-muted)' }}
+            />
+            <span className="truncate">{item.label}</span>
+          </>
         )}
-
-        {/* Bottom Utility Footer */}
-        <div className="px-2.5 py-3 border-t space-y-1" style={{ borderColor: 'var(--border-subtle)' }}>
-          <NavLink
-            to="/settings"
-            onClick={() => setMobileOpen(false)}
-            className="flex items-center gap-3 px-3 py-2 rounded-md text-xs font-medium tm-touch"
-            style={({ isActive }) => ({
-              backgroundColor: isActive ? 'var(--bg-elevated)' : 'transparent',
-              color: isActive ? 'var(--accent-secondary)' : 'var(--text-secondary)',
-            })}
-          >
-            <Settings className="w-4 h-4 shrink-0" />
-            {!isMini && <span>Settings</span>}
-          </NavLink>
-
-          <button
-            type="button"
-            onClick={() => void cycleTheme()}
-            className="w-full flex items-center gap-3 px-3 py-2 rounded-md text-xs font-medium tm-touch cursor-pointer"
-            style={{ color: 'var(--text-secondary)' }}
-            title={`Theme: ${preference}`}
-          >
-            {preference === 'system' ? (
-              <Monitor className="w-4 h-4 shrink-0" />
-            ) : resolvedTheme === 'dark' ? (
-              <Moon className="w-4 h-4 shrink-0" />
-            ) : (
-              <Sun className="w-4 h-4 shrink-0" />
-            )}
-            {!isMini && <span className="capitalize">Theme: {preference}</span>}
-          </button>
-
-          {!isMini && (
-            <div className="mt-2 px-2.5 py-2 rounded-md tm-elevated flex items-center gap-2.5">
-              <div
-                className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-semibold shrink-0"
-                style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--accent-secondary)' }}
-              >
-                {(userProfile?.display_name || 'L')[0]}
-              </div>
-              <div className="min-w-0">
-                <div className="text-xs font-medium truncate">
-                  {userProfile?.display_name || 'Lead Investigator'}
-                </div>
-                <div className="text-[10px] truncate" style={{ color: 'var(--text-muted)' }}>
-                  {userProfile?.role || 'Local Investigator Workspace'}
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
+      </NavLink>
     );
   };
+
+  const renderSidebar = (isMobile = false) => (
+    <div
+      className={`flex flex-col h-full border-r glass-sidebar ${isMobile ? 'safe-pt safe-pb' : ''}`}
+      style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
+    >
+      {/* Top Brand Header with Champagne Fingerprint Emblem */}
+      <div className="px-4 pt-5 pb-4 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            setMobileOpen(false);
+            navigate('/');
+          }}
+          className="flex items-center gap-3 text-left min-w-0 cursor-pointer"
+        >
+          <div
+            className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 tm-icon-tile-warm"
+          >
+            <Fingerprint className="w-5 h-5" style={{ color: 'var(--accent-primary)' }} />
+          </div>
+          <div className="min-w-0">
+            <div className="text-[17px] font-semibold tracking-tight leading-tight truncate">
+              TraceMind <span style={{ color: 'var(--accent-primary)' }}>AI</span>
+            </div>
+            <div className="text-[10.5px] leading-tight truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>
+              Digital Evidence Intelligence
+            </div>
+          </div>
+        </button>
+
+        {isMobile && (
+          <button
+            type="button"
+            onClick={() => setMobileOpen(false)}
+            className="p-2 rounded-lg cursor-pointer tm-touch"
+            style={{ color: 'var(--text-muted)' }}
+            aria-label="Close navigation"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        )}
+      </div>
+
+      {/* Primary Sidebar Navigation */}
+      <nav className="flex-1 overflow-y-auto px-3 py-1 space-y-1" aria-label="Primary Navigation">
+        {TOP_NAV.map((item) => renderNavLink(item))}
+
+        {/* Expandable Analysis Engines Group */}
+        <div className="pt-0.5">
+          <button
+            type="button"
+            onClick={() => setEnginesOpen((o) => !o)}
+            className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-[13px] transition-colors hover:bg-[var(--bg-hover)] cursor-pointer tm-touch"
+            style={{ color: isEngineRoute ? 'var(--text-primary)' : 'var(--text-secondary)' }}
+          >
+            <span className="flex items-center gap-3 min-w-0">
+              <Share2
+                className="w-4 h-4 shrink-0"
+                style={{ color: isEngineRoute ? 'var(--accent-primary)' : 'var(--text-muted)' }}
+              />
+              <span className="truncate font-normal">Analysis Engines</span>
+            </span>
+            {enginesOpen ? (
+              <ChevronUp className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
+            )}
+          </button>
+
+          {enginesOpen && (
+            <div
+              className="ml-5 pl-3 mt-0.5 mb-1 space-y-0.5 border-l"
+              style={{ borderColor: 'rgba(255, 255, 255, 0.14)' }}
+            >
+              {ENGINE_SUB_NAV.map((item) => renderNavLink(item, true))}
+            </div>
+          )}
+        </div>
+
+        {/* Workflows (Evidence Gaps & Narrative Builder) */}
+        <div>
+          <button
+            type="button"
+            onClick={() => {
+              if (!workflowsOpen) {
+                setWorkflowsOpen(true);
+              } else {
+                setWorkflowsOpen(false);
+              }
+            }}
+            className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-[13px] transition-colors cursor-pointer tm-touch ${
+              isWorkflowRoute && !workflowsOpen ? 'tm-nav-active' : 'hover:bg-[var(--bg-hover)]'
+            }`}
+            style={{ color: isWorkflowRoute ? 'var(--text-primary)' : 'var(--text-secondary)' }}
+          >
+            <span className="flex items-center gap-3 min-w-0">
+              <GitBranch
+                className="w-4 h-4 shrink-0"
+                style={{ color: isWorkflowRoute ? 'var(--accent-primary)' : 'var(--text-muted)' }}
+              />
+              <span className="truncate">Workflows</span>
+            </span>
+            {workflowsOpen ? (
+              <ChevronUp className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} />
+            )}
+          </button>
+
+          {workflowsOpen && (
+            <div
+              className="ml-5 pl-3 mt-0.5 mb-1 space-y-0.5 border-l"
+              style={{ borderColor: 'rgba(255, 255, 255, 0.14)' }}
+            >
+              {WORKFLOW_SUB_NAV.map((item) => renderNavLink(item, true))}
+            </div>
+          )}
+        </div>
+
+        {BOTTOM_NAV.map((item) => renderNavLink(item))}
+      </nav>
+
+      {/* Bottom Run AI Analysis + Active Workspace Selector */}
+      <div className="p-3 mt-auto space-y-2.5">
+        <button
+          type="button"
+          onClick={() => void handleRunAnalysis()}
+          disabled={!activeInvestigationId || runningAction !== null}
+          title={
+            !activeInvestigationId
+              ? 'Select or create an investigation first'
+              : runningAction === 'analyze'
+                ? 'AI pipeline is running'
+                : `Run AI Analysis on ${activeInvestigationId}`
+          }
+          className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-[13px] font-medium glass-card hover:border-[var(--accent-primary-border)] hover:bg-[var(--bg-hover)] hover:-translate-y-[1px] transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:transform-none tm-touch"
+          style={{ color: 'var(--text-primary)' }}
+        >
+          {runningAction === 'analyze' ? (
+            <RefreshCw className="w-4 h-4 shrink-0 animate-spin" style={{ color: 'var(--accent-primary)' }} />
+          ) : (
+            <Sparkles className="w-4 h-4 shrink-0" style={{ color: 'var(--accent-primary)' }} />
+          )}
+          <span className="truncate">
+            {runningAction === 'analyze' ? 'Running AI Analysis...' : 'Run AI Analysis'}
+          </span>
+        </button>
+
+        <div
+          className="rounded-2xl p-3.5 glass-card space-y-2"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
+          <div className="text-[11px] font-medium" style={{ color: 'var(--text-secondary)' }}>
+            Active Workspace
+          </div>
+
+          <div className="relative flex items-center gap-2.5">
+            <span
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{ backgroundColor: 'var(--accent-primary)' }}
+            />
+            <select
+              id={isMobile ? 'active-inv-select-mobile' : 'active-inv-select'}
+              value={activeInvestigationId}
+              title={
+                activeInvestigation
+                  ? `${activeInvestigation.id} — ${activeInvestigation.title} (${activeInvestigation.status})`
+                  : 'Select active investigation'
+              }
+              onChange={(e) => setActiveInvestigationId(e.target.value)}
+              className="w-full appearance-none bg-transparent pr-5 py-0.5 text-[12.5px] font-medium focus:outline-none cursor-pointer truncate"
+              style={{ color: 'var(--text-primary)' }}
+            >
+              {investigations.length === 0 && <option value="">case-workspace</option>}
+              {investigations.map((inv) => (
+                <option key={inv.id} value={inv.id} title={`${inv.id} — ${inv.title}`}>
+                  {inv.id.toLowerCase()}
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              className="w-3.5 h-3.5 shrink-0 pointer-events-none absolute right-0"
+              style={{ color: 'var(--text-muted)' }}
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 
   return (
     <div
       className="min-h-screen flex overflow-x-clip"
       style={{ backgroundColor: 'var(--bg-primary)', color: 'var(--text-primary)' }}
     >
-      {/* Desktop & Landscape Tablet Sidebar */}
-      <aside className={`hidden lg:block shrink-0 sticky top-0 h-screen transition-all duration-200 ${collapsed ? 'w-[72px]' : 'w-64'}`}>
+      {/* Fixed Desktop Sidebar */}
+      <aside className="hidden lg:block w-[248px] shrink-0 sticky top-0 h-screen">
         {renderSidebar(false)}
       </aside>
 
-      {/* Mobile & Portrait Tablet Navigation Drawer */}
+      {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-40 lg:hidden flex">
           <div className="w-72 max-w-[85vw] h-full">{renderSidebar(true)}</div>
-          <div className="flex-1 bg-black/50" onClick={() => setMobileOpen(false)} />
+          <div className="flex-1 bg-black/75 backdrop-blur-xs" onClick={() => setMobileOpen(false)} />
         </div>
       )}
 
-      {/* Main Column */}
+      {/* Main Content Shell */}
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Glass Sticky Header */}
-        <header
-          className="px-3 sm:px-6 py-2.5 sm:py-3 border-b flex items-center justify-between gap-2 sm:gap-3 sticky top-0 z-20 safe-pt"
-          style={{
-            backgroundColor: 'var(--bg-glass)',
-            backdropFilter: 'blur(10px)',
-            borderColor: 'var(--border-subtle)',
-          }}
-        >
-          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+        {/* Single Unified Top Header Matching Reference */}
+        <header className="px-4 sm:px-7 pt-3.5 sm:pt-4 pb-2 flex items-center justify-between gap-3 safe-pt">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="lg:hidden p-2 rounded tm-elevated shrink-0 cursor-pointer"
+              className="lg:hidden p-2.5 rounded-xl glass-card shrink-0 cursor-pointer"
               aria-label="Open navigation"
             >
-              <Menu className="w-4 h-4 sm:w-5 sm:h-5" />
+              <Menu className="w-5 h-5" />
             </button>
             <div className="min-w-0">
-              <div className="text-xs sm:text-sm font-semibold truncate">{pageTitle}</div>
-              <div
-                className="text-[10px] sm:text-[11px] truncate"
-                style={{ color: 'var(--text-secondary)' }}
-                title={activeInvestigation ? `${activeInvestigation.id} [${activeInvestigation.status}] • ${activeInvestigation.title}` : undefined}
-              >
-                {activeInvestigation
-                  ? `${activeInvestigation.id} (${activeInvestigation.status}) • ${activeInvestigation.title}`
-                  : 'No active investigation selected'}
-              </div>
+              {location.pathname === '/' ? (
+                <h1 className="text-xl sm:text-[26px] font-semibold tracking-tight leading-tight truncate">
+                  {routeInfo.title}
+                </h1>
+              ) : (
+                <div className="text-xl sm:text-[26px] font-semibold tracking-tight leading-tight truncate">
+                  {routeInfo.title}
+                </div>
+              )}
+              <p className="text-xs sm:text-[13px] truncate mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                {routeInfo.subtitle}
+              </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-            {activeInvestigation?.is_demo && (
-              <span
-                className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-semibold"
-                style={{
-                  backgroundColor: 'var(--status-warning-bg)',
-                  color: 'var(--status-warning)',
-                  border: '1px solid var(--status-warning-border)',
-                }}
-              >
-                <ShieldAlert className="w-3.5 h-3.5" />
-                SYNTHETIC DEMO
-              </span>
-            )}
-
-            {/* Global Search / Command Palette */}
+          <div ref={headerActionsRef} className="flex items-center gap-2.5 shrink-0">
+            {/* Search Pill */}
             <button
               type="button"
               onClick={() => setCommandPaletteOpen(true)}
-              className="inline-flex items-center gap-2 p-2 sm:px-3 sm:py-1.5 rounded-md text-xs tm-elevated cursor-pointer"
-              aria-label="Global search"
+              className="inline-flex items-center justify-between gap-3 p-2.5 sm:px-3.5 sm:py-2 rounded-xl text-xs glass-card cursor-pointer hover:border-[var(--border-strong)] transition-colors sm:w-64 md:w-72"
+              aria-label="Search investigations, evidence, entities"
             >
-              <Search className="w-4 h-4 sm:w-3.5 sm:h-3.5" style={{ color: 'var(--text-muted)' }} />
-              <span className="hidden md:inline" style={{ color: 'var(--text-secondary)' }}>
-                Search workspace...
+              <span className="flex items-center gap-2 min-w-0">
+                <Search className="w-4 h-4 shrink-0" style={{ color: 'var(--text-muted)' }} />
+                <span className="hidden sm:inline truncate" style={{ color: 'var(--text-secondary)' }}>
+                  Search investigations, evidence, entities...
+                </span>
               </span>
               <kbd
-                className="hidden lg:inline px-1.5 py-0.5 rounded text-[10px] font-mono"
-                style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--text-muted)' }}
+                className="hidden md:inline-flex items-center px-1.5 py-0.5 rounded text-[10.5px] font-mono shrink-0"
+                style={{
+                  backgroundColor: 'rgba(255, 255, 255, 0.06)',
+                  border: '1px solid var(--border-subtle)',
+                  color: 'var(--text-muted)',
+                }}
               >
-                Ctrl K
+                ⌘K
               </kbd>
             </button>
 
-            {/* Workspace Sync Status */}
-            <span
-              className="hidden md:inline-flex items-center gap-1 px-2 py-1 rounded text-[11px]"
-              style={{ color: 'var(--text-secondary)' }}
-              title={`Workspace sync status: ${syncState}`}
-            >
-              {syncState === 'syncing' ? (
-                <RefreshCw className="w-3.5 h-3.5 animate-spin" style={{ color: 'var(--accent-primary)' }} />
-              ) : syncState === 'offline' ? (
-                <CloudOff className="w-3.5 h-3.5" style={{ color: 'var(--status-warning)' }} />
-              ) : syncState === 'synced' ? (
-                <Cloud className="w-3.5 h-3.5" style={{ color: 'var(--accent-secondary)' }} />
-              ) : (
-                <HardDrive className="w-3.5 h-3.5" style={{ color: 'var(--accent-secondary)' }} />
-              )}
-              <span className="capitalize">{syncState}</span>
-            </span>
-
-            {/* Notification Centre Popover */}
+            {/* Notifications Bell */}
             <div className="relative">
               <button
                 type="button"
@@ -471,22 +554,20 @@ export const Layout: React.FC = () => {
                   setProfileOpen(false);
                   setNotifOpen((o) => !o);
                 }}
-                className="p-2 rounded-md tm-elevated relative cursor-pointer"
+                className="w-10 h-10 rounded-full glass-card relative flex items-center justify-center cursor-pointer hover:border-[var(--border-strong)] transition-colors"
                 aria-label="Notifications"
               >
-                <Bell className="w-4 h-4" />
+                <Bell className="w-4 h-4" style={{ color: 'var(--text-secondary)' }} />
                 {unreadNotificationCount > 0 && (
                   <span
-                    className="absolute -top-1 -right-1 w-4 h-4 rounded-full text-[10px] font-bold flex items-center justify-center"
-                    style={{ backgroundColor: 'var(--status-warning)', color: 'var(--accent-secondary-contrast)' }}
-                  >
-                    {unreadNotificationCount}
-                  </span>
+                    className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full"
+                    style={{ backgroundColor: 'var(--accent-primary)' }}
+                  />
                 )}
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-72 sm:w-80 max-w-[calc(100vw-1.5rem)] rounded-xl p-3 tm-glass z-40 space-y-2">
+                <div className="absolute right-0 mt-2 w-72 sm:w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl p-3.5 glass-popover z-40 space-y-2">
                   <div className="flex items-center justify-between pb-2 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
                     <span className="text-xs font-semibold">Notifications</span>
                     {unreadNotificationCount > 0 && (
@@ -494,7 +575,7 @@ export const Layout: React.FC = () => {
                         type="button"
                         onClick={() => void markAllNotificationsRead()}
                         className="text-[11px] hover:underline cursor-pointer"
-                        style={{ color: 'var(--accent-secondary)' }}
+                        style={{ color: 'var(--accent-primary)' }}
                       >
                         Mark all read
                       </button>
@@ -504,10 +585,10 @@ export const Layout: React.FC = () => {
                     {notifications.map((n) => (
                       <div
                         key={n.id}
-                        className="p-2.5 rounded-md text-xs"
+                        className="p-2.5 rounded-xl text-xs"
                         style={{
-                          backgroundColor: n.is_read ? 'var(--bg-elevated)' : 'var(--status-info-bg)',
-                          border: '1px solid var(--border-subtle)',
+                          backgroundColor: n.is_read ? 'var(--glass-secondary)' : 'var(--accent-primary-soft)',
+                          border: `1px solid ${n.is_read ? 'var(--border-subtle)' : 'var(--accent-primary-border)'}`,
                         }}
                       >
                         <div className="font-semibold">{n.title}</div>
@@ -526,7 +607,7 @@ export const Layout: React.FC = () => {
               )}
             </div>
 
-            {/* Workspace Menu Dropdown */}
+            {/* Warm Champagne User Avatar + Workspace Quick Actions Menu */}
             <div className="relative">
               <button
                 type="button"
@@ -534,54 +615,101 @@ export const Layout: React.FC = () => {
                   setNotifOpen(false);
                   setProfileOpen((o) => !o);
                 }}
-                className="flex items-center gap-2 p-1.5 sm:pr-2.5 rounded-md tm-elevated cursor-pointer"
-                aria-label="Workspace menu"
+                className="w-10 h-10 rounded-full flex items-center justify-center text-xs font-semibold cursor-pointer transition-colors"
+                style={{
+                  backgroundColor: '#C99862',
+                  color: '#17110A',
+                  border: '1px solid rgba(255, 224, 185, 0.35)',
+                }}
+                aria-label="Workspace profile and quick actions"
+                title={userProfile?.display_name || 'Lead Investigator'}
               >
-                <UserIcon className="w-4 h-4" />
-                <span className="hidden sm:inline text-xs font-medium max-w-[140px] truncate">
-                  {userProfile?.display_name || 'Lead Investigator'}
-                </span>
+                {getInitials(userProfile?.display_name)}
               </button>
 
               {profileOpen && (
-                <div className="absolute right-0 mt-2 w-60 max-w-[calc(100vw-1.5rem)] rounded-xl p-2 tm-glass z-40 text-xs space-y-1">
-                  <div className="px-3 py-2 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+                <div className="absolute right-0 mt-2 w-64 max-w-[calc(100vw-1.5rem)] rounded-2xl p-2.5 glass-popover z-40 text-xs space-y-1.5">
+                  <div className="px-3 py-2 border-b space-y-0.5" style={{ borderColor: 'var(--border-subtle)' }}>
                     <div className="font-semibold truncate">{userProfile?.display_name || 'Lead Investigator'}</div>
                     <div className="text-[11px] truncate" style={{ color: 'var(--text-secondary)' }}>
-                      {userProfile?.workspace_name || 'Local Forensics Workspace'}
+                      {userProfile?.workspace_name || 'Digital Forensics Workspace'}
+                    </div>
+                    <div className="flex items-center gap-1.5 pt-1 text-[10.5px]" style={{ color: 'var(--text-muted)' }}>
+                      {syncState === 'syncing' ? (
+                        <RefreshCw className="w-3 h-3 animate-spin" style={{ color: 'var(--accent-primary)' }} />
+                      ) : syncState === 'offline' ? (
+                        <CloudOff className="w-3 h-3" style={{ color: 'var(--status-warning)' }} />
+                      ) : syncState === 'synced' ? (
+                        <Cloud className="w-3 h-3" style={{ color: 'var(--accent-primary)' }} />
+                      ) : (
+                        <HardDrive className="w-3 h-3" style={{ color: 'var(--accent-primary)' }} />
+                      )}
+                      <span className="capitalize">Storage: {syncState}</span>
                     </div>
                   </div>
-                  {[
-                    { label: 'Workspace Profile', path: '/settings' },
-                    { label: 'Engine Weights & Timezone', path: '/settings' },
-                    { label: 'Storage & Security Notice', path: '/settings' },
-                  ].map((item) => (
-                    <button
-                      key={item.label}
-                      type="button"
-                      onClick={() => {
-                        setProfileOpen(false);
-                        navigate(item.path);
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-md hover:opacity-85 cursor-pointer"
-                    >
-                      {item.label}
-                    </button>
-                  ))}
+
+                  <button
+                    type="button"
+                    onClick={() => void handleRunAnalysis()}
+                    disabled={!activeInvestigationId || runningAction !== null}
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-xl font-semibold cursor-pointer disabled:opacity-45 tm-btn-champagne"
+                  >
+                    <Play className="w-3.5 h-3.5" />
+                    {runningAction === 'analyze' ? 'Running AI Pipeline...' : 'Run AI Analysis'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void handleLoadDemo()}
+                    disabled={runningAction !== null}
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-xl font-medium tm-btn-glass cursor-pointer disabled:opacity-45"
+                  >
+                    <Database className="w-3.5 h-3.5" style={{ color: 'var(--accent-primary)' }} />
+                    {runningAction === 'demo' ? 'Loading Demo...' : 'Explore Demo Case'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => void cycleTheme()}
+                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-[var(--bg-hover)] cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      {preference === 'system' ? (
+                        <Monitor className="w-3.5 h-3.5" />
+                      ) : resolvedTheme === 'dark' ? (
+                        <Moon className="w-3.5 h-3.5" />
+                      ) : (
+                        <Sun className="w-3.5 h-3.5" />
+                      )}
+                      <span className="capitalize">Theme: {preference}</span>
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setProfileOpen(false);
+                      navigate('/settings');
+                    }}
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-xl hover:bg-[var(--bg-hover)] cursor-pointer"
+                  >
+                    <Settings className="w-3.5 h-3.5" />
+                    <span>Workspace Settings</span>
+                  </button>
                 </div>
               )}
             </div>
           </div>
         </header>
 
-        {/* Main Content Area */}
-        <main className="flex-1 p-3.5 sm:p-6 max-w-[1440px] w-full mx-auto min-w-0 safe-pb">
+        {/* Main Workspace Canvas */}
+        <main className="flex-1 px-4 sm:px-7 pb-6 pt-1 max-w-[1460px] w-full mx-auto min-w-0 safe-pb">
           <AnimatePresence mode="wait">
             <motion.div
               key={location.pathname}
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.16 }}
+              transition={{ duration: 0.14 }}
               className="min-w-0"
             >
               <Outlet />
@@ -595,7 +723,7 @@ export const Layout: React.FC = () => {
         {toasts.map((t) => (
           <div
             key={t.id}
-            className="pointer-events-auto flex items-start gap-2.5 p-3 rounded-lg tm-glass text-xs"
+            className="pointer-events-auto flex items-start gap-2.5 p-3 rounded-xl glass-modal text-xs"
             style={{
               borderColor:
                 t.type === 'success'
@@ -604,15 +732,15 @@ export const Layout: React.FC = () => {
                     ? 'var(--status-critical-border)'
                     : t.type === 'warning'
                       ? 'var(--status-warning-border)'
-                      : 'var(--status-info-border)',
+                      : 'var(--border-strong)',
             }}
           >
             {t.type === 'success' && <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--status-verified)' }} />}
             {t.type === 'warning' && <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--status-warning)' }} />}
             {t.type === 'error' && <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--status-critical)' }} />}
-            {t.type === 'info' && <Info className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--status-info)' }} />}
+            {t.type === 'info' && <Info className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--accent-primary)' }} />}
             <span className="flex-1 leading-snug">{t.message}</span>
-            <button onClick={() => dismissToast(t.id)} className="opacity-75 hover:opacity-100 cursor-pointer p-0.5">
+            <button onClick={() => dismissToast(t.id)} className="opacity-75 hover:opacity-100 cursor-pointer p-0.5" aria-label="Dismiss notification">
               <X className="w-4 h-4" />
             </button>
           </div>

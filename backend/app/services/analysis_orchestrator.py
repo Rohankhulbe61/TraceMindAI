@@ -5,6 +5,7 @@ from typing import Dict, Optional
 from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.database import db_write_lock
 from app.models.entities import (
     AnalysisConfig,
     ConsistencyFinding,
@@ -57,6 +58,25 @@ def run_investigation_analysis(
     threshold: Optional[float] = None,
 ) -> Dict:
     """Execute the complete AI processing pipeline on an investigation's working evidence."""
+    with db_write_lock:
+        return _run_investigation_analysis_impl(
+            db=db,
+            investigation=investigation,
+            w_e=w_e,
+            w_m=w_m,
+            w_t=w_t,
+            threshold=threshold,
+        )
+
+
+def _run_investigation_analysis_impl(
+    db: Session,
+    investigation: Investigation,
+    w_e: Optional[float] = None,
+    w_m: Optional[float] = None,
+    w_t: Optional[float] = None,
+    threshold: Optional[float] = None,
+) -> Dict:
     cfg = get_effective_config(db)
     profile = db.query(UserProfile).filter(UserProfile.uid == investigation.owner_uid).first()
     eff_we = w_e if w_e is not None else (profile.weight_semantic if profile else cfg.weight_semantic)

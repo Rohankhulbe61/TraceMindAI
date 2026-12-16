@@ -143,9 +143,9 @@ export const SettingsPage: React.FC = () => {
                 onClick={() => setThemePreference(t)}
                 className="px-4 py-2 rounded-md font-medium capitalize tm-touch cursor-pointer"
                 style={{
-                  backgroundColor: preference === t ? 'var(--accent-secondary)' : 'var(--bg-elevated)',
-                  color: preference === t ? 'var(--accent-secondary-contrast)' : 'var(--text-primary)',
-                  border: '1px solid var(--border-subtle)',
+                  backgroundColor: preference === t ? 'var(--accent-primary)' : 'var(--glass-secondary)',
+                  color: preference === t ? 'var(--accent-primary-contrast)' : 'var(--text-primary)',
+                  border: `1px solid ${preference === t ? 'var(--accent-primary-border)' : 'var(--border-subtle)'}`,
                 }}
               >
                 {t}
@@ -229,8 +229,7 @@ export const SettingsPage: React.FC = () => {
         <button
           type="submit"
           disabled={saving}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-md text-sm font-semibold tm-touch cursor-pointer disabled:opacity-50"
-          style={{ backgroundColor: 'var(--accent-secondary)', color: 'var(--accent-secondary-contrast)' }}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-md text-sm font-semibold tm-touch cursor-pointer disabled:opacity-50 tm-btn-champagne"
         >
           <Save className="w-4 h-4" />
           {saving ? 'Saving...' : 'Save Settings'}

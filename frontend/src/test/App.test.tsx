@@ -5,6 +5,11 @@ import { MemoryRouter } from 'react-router-dom';
 import { ThemeProvider } from '../contexts/ThemeContext';
 import { WorkspaceProvider } from '../context/WorkspaceContext';
 import { AppRoutes } from '../App';
+import { GraphNodePreview } from '../components/graph/GraphNodePreview';
+import { GraphRelationshipTooltip } from '../components/graph/GraphRelationshipTooltip';
+import { GraphNodeDetailPanel } from '../components/graph/GraphNodeDetailPanel';
+import { StatusBadge } from '../components/StatusBadge';
+import { CaseAnalyticsSection, CHART_PALETTE } from '../components/analytics/CaseAnalyticsSection';
 
 vi.mock('../services/firebase', () => ({
   isFirebaseConfigured: () => false,
@@ -115,10 +120,10 @@ describe('TraceMind AI Direct Local Workspace Tests', () => {
     expect(screen.getByText('Create New Investigation')).toBeInTheDocument();
     expect(screen.getByText('Upload Evidence')).toBeInTheDocument();
     expect(screen.getByText('Load Demo Investigation')).toBeInTheDocument();
-    expect(screen.getByText('Evidence Intelligence')).toBeInTheDocument();
+    expect(screen.getByText('TraceMind Core')).toBeInTheDocument();
     expect(screen.getByText('ChronoTrace')).toBeInTheDocument();
     expect(screen.getByText('EvidenceX')).toBeInTheDocument();
-    expect(screen.getByText('Verification Centre')).toBeInTheDocument();
+    expect(screen.getByText('ECVE')).toBeInTheDocument();
   });
 
   it('renders Verification Centre and submits human review decision', async () => {
@@ -461,5 +466,304 @@ describe('TraceMind AI Direct Local Workspace Tests', () => {
     await waitFor(() => {
       expect(savedStatus).toBe('EXPLAINED');
     });
+  });
+
+  it('opens frosted GlassSearchPalette, displays grouped hits with highlights, and supports keyboard escape', async () => {
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/profile')) return new Response(JSON.stringify(mockProfile), { status: 200 });
+      if (url.includes('/api/investigations')) return new Response(JSON.stringify([]), { status: 200 });
+      if (url.includes('/api/notifications')) return new Response(JSON.stringify([]), { status: 200 });
+      if (url.includes('/api/dashboard')) return new Response(JSON.stringify(mockDashboardEmpty), { status: 200 });
+      if (url.includes('/api/search?q=')) {
+        return new Response(
+          JSON.stringify({
+            query: 'TXN-2048',
+            hits: [
+              {
+                category: 'FINDING',
+                id: 'FND-2048',
+                investigation_id: 'DEMO-TEST01',
+                title: 'Transaction TXN-2048 discrepancy',
+                subtitle: 'Detected in email_001.eml',
+                route: '/evidencex',
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    }) as typeof fetch;
+
+    renderApp('/');
+    const user = userEvent.setup();
+    await waitFor(() => expect(screen.getByText('Welcome to TraceMind AI')).toBeInTheDocument());
+
+    await user.click(screen.getByLabelText('Search investigations, evidence, entities'));
+    const input = await screen.findByLabelText('Search investigations, evidence records, entities');
+    await user.type(input, 'TXN-2048');
+
+    await waitFor(() => {
+      expect(screen.getByText('Findings')).toBeInTheDocument();
+      expect(screen.getByText('Detected in email_001.eml')).toBeInTheDocument();
+    });
+
+    await user.keyboard('{Escape}');
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: 'Global investigation search' })).not.toBeInTheDocument();
+    });
+  });
+
+  it('renders GraphNodePreview, GraphRelationshipTooltip, and contextual GraphNodeDetailPanel actions', async () => {
+    const personNode = {
+      id: 'ent:PERSON:rohan mehta',
+      category: 'Person',
+      label: 'Rohan Mehta',
+      data: {
+        entity_type: 'PERSON',
+        normalized_value: 'rohan mehta',
+        source_files: ['email_001.eml', 'chat_001.txt'],
+        mentions: [
+          {
+            record_id: 'REC-1',
+            evidence_id: 'EV-1',
+            source_filename: 'email_001.eml',
+            location: 'Body',
+            excerpt: 'Rohan Mehta requested TXN-2048.',
+          },
+        ],
+        verification_status: 'EXTRACTED',
+      },
+    };
+    const fileNode = {
+      id: 'ev:EV-1',
+      category: 'Evidence file',
+      label: 'email_001.eml',
+      data: { evidence_id: 'EV-1', file_format: 'EML', verification_status: 'PROCESSED' },
+    };
+    const edge = {
+      id: 'edge-1',
+      source: personNode.id,
+      target: fileNode.id,
+      category: 'Mentioned in',
+      label: 'Mentioned in',
+      data: {
+        relationship_type: 'Mentioned in',
+        matching_method: 'spacy_ner',
+        similarity_score: 0.92,
+        review_status: 'OBSERVED',
+        supporting_evidence: [],
+      },
+    };
+
+    const onSelectNode = vi.fn();
+    const onOpenEvidence = vi.fn();
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <div className="relative w-[600px] h-[400px]">
+        <GraphNodePreview
+          node={personNode}
+          connectedNodes={[{ node: fileNode, relationship: 'Mentioned in' }]}
+          anchor={{ x: 180, y: 160 }}
+          containerBounds={{ width: 600, height: 400 }}
+        />
+        <GraphRelationshipTooltip
+          edge={edge}
+          sourceNode={personNode}
+          targetNode={fileNode}
+          anchor={{ x: 300, y: 200 }}
+          containerBounds={{ width: 600, height: 400 }}
+        />
+        <GraphNodeDetailPanel
+          selectedNode={personNode}
+          selectedEdge={null}
+          allNodes={[personNode, fileNode]}
+          relationships={[{ edge, otherNode: fileNode, direction: 'outgoing' }]}
+          shortestPathIds={[]}
+          pathTargetId=""
+          onSelectPathTarget={vi.fn()}
+          onSelectNode={onSelectNode}
+          onSelectEdge={vi.fn()}
+          onOpenEvidence={onOpenEvidence}
+          onNavigateRoute={vi.fn()}
+          onClose={onClose}
+        />
+      </div>
+    );
+
+    expect(screen.getAllByText('Rohan Mehta').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('spacy_ner')).toBeInTheDocument();
+    expect(screen.getByText('Relationships (1)')).toBeInTheDocument();
+
+    await user.click(screen.getAllByRole('button', { name: /Open Source Evidence/i })[0]);
+    expect(onOpenEvidence).toHaveBeenCalled();
+
+    await user.click(screen.getAllByRole('button', { name: /Close contextual panel/i })[0]);
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('applies distinct semantic status colours for Operational green, High red, Medium amber, and Not Checked neutral', () => {
+    render(
+      <div>
+        <StatusBadge value="OPERATIONAL" label="Operational" />
+        <StatusBadge value="HIGH" label="High" />
+        <StatusBadge value="MEDIUM" label="Medium" />
+        <StatusBadge value="LOW" label="Low" />
+        <StatusBadge value="NOT_CHECKED" label="Not Checked" />
+        <StatusBadge value="PENDING" label="Pending" />
+      </div>
+    );
+
+    expect(screen.getByText('Operational').style.color).toBe('var(--status-verified)');
+    expect(screen.getByText('High').style.color).toBe('var(--status-critical)');
+    expect(screen.getByText('Medium').style.color).toBe('var(--status-warning)');
+    expect(screen.getByText('Low').style.color).toBe('var(--status-verified)');
+    expect(screen.getByText('Not Checked').style.color).toBe('var(--status-neutral)');
+    expect(screen.getByText('Pending').style.color).toBe('var(--status-neutral)');
+  });
+
+  it('removes Search from sidebar nav, keeps Run AI Analysis above Active Workspace, and prevents duplicate requests', async () => {
+    let runCallCount = 0;
+    let resolveAnalysis: (res: Response) => void = () => {};
+
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/profile')) return new Response(JSON.stringify(mockProfile), { status: 200 });
+      if (url.includes('/api/investigations')) return new Response(JSON.stringify(mockInvestigations), { status: 200 });
+      if (url.includes('/api/notifications')) return new Response(JSON.stringify([]), { status: 200 });
+      if (url.includes('/api/dashboard')) return new Response(JSON.stringify(mockDashboardEmpty), { status: 200 });
+      if (url.includes('/graph')) return new Response(JSON.stringify({ nodes: [], edges: [] }), { status: 200 });
+      if (url.includes('/api/analysis/DEMO-TEST01/run')) {
+        runCallCount += 1;
+        return new Promise<Response>((resolve) => {
+          resolveAnalysis = resolve;
+        });
+      }
+      return new Response(JSON.stringify({}), { status: 200 });
+    }) as typeof fetch;
+
+    renderApp('/');
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Run AI Analysis/i })).toBeEnabled();
+    });
+
+    const nav = screen.getByRole('navigation', { name: 'Primary Navigation' });
+    expect(nav.textContent).not.toContain('Search');
+    expect(screen.getByLabelText('Search investigations, evidence, entities')).toBeInTheDocument();
+
+    const user = userEvent.setup();
+    const runBtn = screen.getByRole('button', { name: /Run AI Analysis/i });
+    await user.click(runBtn);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Running AI Analysis/i })).toBeDisabled();
+    });
+    await user.click(screen.getByRole('button', { name: /Running AI Analysis/i }));
+    expect(runCallCount).toBe(1);
+
+    resolveAnalysis(
+      new Response(
+        JSON.stringify({
+          investigation_id: 'DEMO-TEST01',
+          evidence_files_processed: 8,
+          records_analyzed: 14,
+          entities_extracted: 10,
+          timeline_events_created: 8,
+          consistency_findings_created: 2,
+          ecve_findings_created: 12,
+        }),
+        { status: 200 }
+      )
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Run AI Analysis/i })).toBeEnabled();
+    });
+  });
+
+  it('renders CaseAnalyticsSection with coordinated semantic palette, zero-count review statuses, donut total, and sortable tables', async () => {
+    const onSelectInv = vi.fn();
+    const onOpenEv = vi.fn();
+    const sampleMetrics = {
+      ...mockDashboardEmpty,
+      total_investigations: 1,
+      uploaded_evidence_files: 8,
+      processed_evidence_records: 39,
+      potentially_correlated_records: 45,
+      timeline_events: 30,
+      inconsistencies_requiring_review: 37,
+      verified_findings: 0,
+      pending_reviews: 119,
+      recent_investigations: mockInvestigations,
+      recent_evidence: [
+        {
+          id: 'EV-001',
+          owner_uid: 'local-default',
+          investigation_id: 'DEMO-TEST01',
+          original_filename: 'email_001.eml',
+          file_format: 'EML' as const,
+          mime_type: 'message/rfc822',
+          file_size: 2048,
+          sha256_hash: 'abc123',
+          storage_mode: 'LOCAL' as const,
+          processing_status: 'PROCESSED',
+          extraction_status: 'EXTRACTED',
+          metadata_json: {},
+          error_message: null,
+          uploaded_at: '2026-05-12T10:30:00Z',
+          record_count: 5,
+        },
+      ],
+      activity_timeline: [
+        { name: 'DEMO-TEST01', title: 'Synthetic Demo', evidence_files: 8, timeline_events: 30, inconsistencies: 37 },
+      ],
+      finding_distribution: [
+        { name: 'Observed Facts', value: 40 },
+        { name: 'Correlated', value: 45 },
+        { name: 'Hypotheses', value: 3 },
+        { name: 'Inconsistencies', value: 37 },
+      ],
+      review_status_breakdown: [
+        { name: 'Pending', value: 119 },
+        { name: 'Accepted', value: 0 },
+        { name: 'Inconclusive', value: 0 },
+        { name: 'Rejected', value: 0 },
+      ],
+    };
+
+    render(
+      <CaseAnalyticsSection
+        metrics={sampleMetrics}
+        onSelectInvestigation={onSelectInv}
+        onOpenEvidence={onOpenEv}
+      />
+    );
+
+    expect(screen.getByText('Evidence Processing & Case Activity')).toBeInTheDocument();
+    expect(screen.getByText('Finding Distribution')).toBeInTheDocument();
+    expect(screen.getByText('Review Status')).toBeInTheDocument();
+    expect(screen.getByText('125')).toBeInTheDocument();
+    expect(screen.getByText('Accepted')).toBeInTheDocument();
+    expect(screen.getByText('Inconclusive')).toBeInTheDocument();
+    expect(screen.getByText('Rejected')).toBeInTheDocument();
+
+    expect(CHART_PALETTE.evidenceFiles).toBe('#D4A373');
+    expect(CHART_PALETTE.timelineEvents).toBe('#A7B2C0');
+    expect(CHART_PALETTE.inconsistencies).toBe('#D65B5B');
+    expect(CHART_PALETTE.investigativeHypotheses).toBe('#A99BB5');
+    expect(CHART_PALETTE.pending).toBe('#D9A441');
+    expect(CHART_PALETTE.accepted).toBe('#36B37E');
+    expect(CHART_PALETTE.inconclusive).toBe('#929292');
+
+    const user = userEvent.setup();
+    await user.click(screen.getAllByText('DEMO-TEST01')[0]);
+    expect(onSelectInv).toHaveBeenCalledWith('DEMO-TEST01');
+
+    await user.click(screen.getAllByText('email_001.eml')[0]);
+    expect(onOpenEv).toHaveBeenCalledWith('EV-001');
   });
 });

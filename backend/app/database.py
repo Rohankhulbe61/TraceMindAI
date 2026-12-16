@@ -5,7 +5,11 @@ from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import declarative_base, sessionmaker
 from app.config import settings
 
-connect_args = {"check_same_thread": False} if settings.db_url.startswith("sqlite") else {}
+connect_args = (
+    {"check_same_thread": False, "timeout": 30.0}
+    if settings.db_url.startswith("sqlite")
+    else {}
+)
 
 engine = create_engine(
     settings.db_url,
@@ -13,12 +17,25 @@ engine = create_engine(
     future=True,
 )
 
+# Serializes heavy multi-step write pipelines (e.g. AI analysis + readiness writes)
+# inside the process so concurrent requests do not collide on SQLite locks.
+db_write_lock = threading.RLock()
+
 if settings.db_url.startswith("sqlite"):
     @event.listens_for(engine, "connect")
     def _set_sqlite_pragma(dbapi_connection, connection_record):
         cursor = dbapi_connection.cursor()
-        cursor.execute("PRAGMA foreign_keys=ON")
-        cursor.close()
+        try:
+            cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.execute("PRAGMA busy_timeout=30000")
+            if ":memory:" not in settings.db_url:
+                try:
+                    cursor.execute("PRAGMA journal_mode=WAL")
+                    cursor.execute("PRAGMA synchronous=NORMAL")
+                except Exception:
+                    pass
+        finally:
+            cursor.close()
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine, future=True)
 

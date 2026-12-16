@@ -146,7 +146,7 @@ export const EvidenceRepositoryPage: React.FC = () => {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">Evidence Repository</h1>
+          <h1 className="text-xl font-semibold tracking-tight">Evidence Vault</h1>
           <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
             Immutable original uploads preserved alongside SHA-256 digests. All extraction runs strictly on working copies.
           </p>
@@ -154,11 +154,9 @@ export const EvidenceRepositoryPage: React.FC = () => {
 
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <label
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-md text-xs font-semibold tm-touch cursor-pointer"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-md text-xs font-semibold tm-touch cursor-pointer tm-btn-champagne"
             style={{
-              backgroundColor: activeInvestigationId ? 'var(--accent-primary)' : 'var(--bg-elevated)',
-              color: activeInvestigationId ? 'var(--accent-primary-contrast)' : 'var(--text-muted)',
-              opacity: !activeInvestigationId || uploading ? 0.55 : 1,
+              opacity: !activeInvestigationId || uploading ? 0.5 : 1,
             }}
           >
             <Upload className="w-3.5 h-3.5 shrink-0" />
@@ -177,8 +175,8 @@ export const EvidenceRepositoryPage: React.FC = () => {
             type="button"
             onClick={() => void handleRunPipeline()}
             disabled={!activeInvestigationId || items.length === 0 || analyzing}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-semibold tm-touch cursor-pointer disabled:opacity-50"
-            style={{ backgroundColor: 'var(--accent-secondary)', color: 'var(--accent-secondary-contrast)' }}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md text-xs font-semibold tm-touch cursor-pointer disabled:opacity-50 tm-btn-glass"
+            style={{ borderColor: 'var(--accent-primary-border)', color: 'var(--accent-primary)' }}
           >
             <Play className="w-3.5 h-3.5" />
             {analyzing ? 'Analyzing...' : 'Run AI Pipeline'}
@@ -268,6 +266,7 @@ export const EvidenceRepositoryPage: React.FC = () => {
           value={formatFilter}
           onChange={(e) => setFormatFilter(e.target.value)}
           className="px-3 py-1.5 text-sm rounded-md tm-input"
+          aria-label="Filter evidence by format"
         >
           <option value="">All Formats</option>
           <option value="PDF">PDF</option>
@@ -319,8 +318,12 @@ export const EvidenceRepositoryPage: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => void api.downloadOriginalEvidence(ev.id, ev.original_filename)}
-                className="inline-flex items-center justify-center gap-1 px-2 py-2 rounded tm-elevated text-xs font-medium tm-touch cursor-pointer"
+                onClick={() =>
+                  void api.downloadOriginalEvidence(ev.id, ev.original_filename).catch((err) =>
+                    notify('error', `Download failed: ${err instanceof Error ? err.message : 'Error'}`)
+                  )
+                }
+                className="inline-flex items-center justify-center gap-1 px-2 py-2 rounded tm-btn-glass text-xs font-medium tm-touch cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" /> Save
               </button>
@@ -399,8 +402,12 @@ export const EvidenceRepositoryPage: React.FC = () => {
                     </button>
                     <button
                       type="button"
-                      onClick={() => void api.downloadOriginalEvidence(ev.id, ev.original_filename)}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded tm-elevated cursor-pointer"
+                      onClick={() =>
+                        void api.downloadOriginalEvidence(ev.id, ev.original_filename).catch((err) =>
+                          notify('error', `Download failed: ${err instanceof Error ? err.message : 'Error'}`)
+                        )
+                      }
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded tm-btn-glass cursor-pointer"
                       title="Download original file"
                     >
                       <Download className="w-3.5 h-3.5" />

@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.auth.local_workspace import WorkspaceUser, get_current_user
 from app.auth.ownership import get_owned_investigation
-from app.database import get_db
+from app.database import db_write_lock, get_db
 from app.models.entities import (
     ECVEFinding,
     EntityResolutionCandidate,
@@ -37,41 +37,42 @@ def run_analysis(
     db: Session = Depends(get_db),
     current_user: WorkspaceUser = Depends(get_current_user),
 ):
-    inv = get_owned_investigation(db, investigation_id, current_user.uid)
+    with db_write_lock:
+        inv = get_owned_investigation(db, investigation_id, current_user.uid)
 
-    ev_count = db.query(EvidenceFile).filter(EvidenceFile.investigation_id == investigation_id).count()
-    if ev_count == 0:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Cannot run analysis: no evidence files uploaded for this investigation.",
+        ev_count = db.query(EvidenceFile).filter(EvidenceFile.investigation_id == investigation_id).count()
+        if ev_count == 0:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cannot run analysis: no evidence files uploaded for this investigation.",
+            )
+
+        req = payload or AnalysisRunRequest()
+        result = run_investigation_analysis(
+            db=db,
+            investigation=inv,
+            w_e=req.weight_semantic,
+            w_m=req.weight_entity,
+            w_t=req.weight_temporal,
+            threshold=req.correlation_threshold,
         )
 
-    req = payload or AnalysisRunRequest()
-    result = run_investigation_analysis(
-        db=db,
-        investigation=inv,
-        w_e=req.weight_semantic,
-        w_m=req.weight_entity,
-        w_t=req.weight_temporal,
-        threshold=req.correlation_threshold,
-    )
-
-    record_activity(
-        db,
-        owner_uid=current_user.uid,
-        event_type="ANALYSIS_COMPLETED",
-        title=f"AI analysis completed on {inv.id} ({result['ecve_findings_created']} ECVE findings)",
-        actor_email=current_user.email,
-        investigation_id=inv.id,
-        target_id=inv.id,
-        notify_level="info",
-        notify_message=(
-            f"Generated {result['timeline_events_created']} timeline events, "
-            f"{result['consistency_findings_created']} consistency flags, and "
-            f"{result['ecve_findings_created']} ECVE items requiring verification."
-        ),
-    )
-    return AnalysisRunSummary(**result)
+        record_activity(
+            db,
+            owner_uid=current_user.uid,
+            event_type="ANALYSIS_COMPLETED",
+            title=f"AI analysis completed on {inv.id} ({result['ecve_findings_created']} ECVE findings)",
+            actor_email=current_user.email,
+            investigation_id=inv.id,
+            target_id=inv.id,
+            notify_level="info",
+            notify_message=(
+                f"Generated {result['timeline_events_created']} timeline events, "
+                f"{result['consistency_findings_created']} consistency flags, and "
+                f"{result['ecve_findings_created']} ECVE items requiring verification."
+            ),
+        )
+        return AnalysisRunSummary(**result)
 
 
 @router.get("/{investigation_id}/results")
