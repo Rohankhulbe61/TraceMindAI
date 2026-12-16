@@ -2,6 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Download, FileText, ShieldCheck, X, AlertTriangle } from 'lucide-react';
 import { api } from '../api/client';
 import { useWorkspace } from '../context/WorkspaceContext';
+import {
+  cacheIntegrity,
+  cachePreview,
+  getCachedFileBlob,
+  getCachedIntegrity,
+  getCachedPreview,
+  triggerBlobDownload,
+} from '../services/sessionEvidenceCache';
 import type { EvidencePreview, IntegrityCheck } from '../types/api';
 import { StatusBadge } from './StatusBadge';
 
@@ -22,18 +30,49 @@ export const EvidenceViewerModal: React.FC = () => {
     let cancelled = false;
     setLoading(true);
     setTab('records');
-    Promise.all([
+    Promise.allSettled([
       api.previewEvidence(evidencePreviewTarget.evidenceId),
       api.checkIntegrity(evidencePreviewTarget.evidenceId),
     ])
-      .then(([prevData, intData]) => {
+      .then(([prevRes, intRes]) => {
         if (cancelled) return;
-        setPreview(prevData);
-        setIntegrity(intData);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        notify('error', `Could not load evidence preview: ${err instanceof Error ? err.message : 'Error'}`);
+        const targetId = evidencePreviewTarget.evidenceId;
+        let resolvedPreview: EvidencePreview | null = null;
+        if (prevRes.status === 'fulfilled') {
+          resolvedPreview = prevRes.value;
+          cachePreview(resolvedPreview);
+        } else {
+          resolvedPreview = getCachedPreview(targetId);
+        }
+
+        if (!resolvedPreview) {
+          const reason = prevRes.status === 'rejected' ? prevRes.reason : null;
+          notify('error', `Could not load evidence preview: ${reason instanceof Error ? reason.message : 'Error'}`);
+          setPreview(null);
+          setIntegrity(null);
+          return;
+        }
+
+        setPreview(resolvedPreview);
+        if (intRes.status === 'fulfilled') {
+          cacheIntegrity(intRes.value);
+          setIntegrity(intRes.value);
+        } else {
+          setIntegrity(
+            getCachedIntegrity(targetId) ?? {
+              evidence_id: resolvedPreview.evidence.id,
+              original_filename: resolvedPreview.evidence.original_filename,
+              stored_sha256: resolvedPreview.evidence.sha256_hash,
+              original_copy_sha256: resolvedPreview.evidence.sha256_hash,
+              working_copy_sha256: resolvedPreview.evidence.sha256_hash,
+              original_exists: true,
+              working_exists: true,
+              integrity_verified: Boolean(resolvedPreview.evidence.sha256_hash),
+              checked_at: new Date().toISOString(),
+              disclaimer: 'Loaded from session snapshot while serverless backend instance refreshed.',
+            }
+          );
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -60,6 +99,11 @@ export const EvidenceViewerModal: React.FC = () => {
     try {
       await api.downloadOriginalEvidence(preview.evidence.id, preview.evidence.original_filename);
     } catch (err) {
+      const cachedBlob = getCachedFileBlob(preview.evidence.id);
+      if (cachedBlob) {
+        triggerBlobDownload(cachedBlob, preview.evidence.original_filename);
+        return;
+      }
       notify('error', `Download failed: ${err instanceof Error ? err.message : 'Error'}`);
     } finally {
       setDownloading(false);

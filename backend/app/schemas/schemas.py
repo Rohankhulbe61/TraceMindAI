@@ -80,7 +80,8 @@ class InvestigationCreate(BaseModel):
     def validate_id(cls, v: Optional[str]) -> Optional[str]:
         if v is None or v.strip() == "":
             return None
-        cleaned = v.strip()
+        import re
+        cleaned = re.sub(r"\s+", "-", v.strip())
         for ch in cleaned:
             if not (ch.isalnum() or ch in "-_"):
                 raise ValueError("Investigation ID may only contain letters, digits, '-' and '_'")

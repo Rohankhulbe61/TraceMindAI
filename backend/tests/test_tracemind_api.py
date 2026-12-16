@@ -167,3 +167,21 @@ def test_full_demo_pipeline_global_search_activity_and_pdf_report(client):
     assert rep.status_code == 200
     assert rep.headers["content-type"] == "application/pdf"
     assert rep.content.startswith(b"%PDF-")
+
+
+def test_investigation_id_space_normalization_and_validation(client):
+    created = client.post(
+        "/api/investigations",
+        json={"id": "INV 089", "title": "Phishing Investigation"},
+    )
+    assert created.status_code == 201
+    assert created.json()["id"] == "INV-089"
+
+    invalid = client.post(
+        "/api/investigations",
+        json={"id": "INV@089", "title": "Invalid ID"},
+    )
+    assert invalid.status_code == 422
+    detail = invalid.json().get("detail")
+    assert isinstance(detail, list)
+    assert any("letters, digits" in str(item.get("msg", "")) for item in detail)

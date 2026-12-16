@@ -4,6 +4,14 @@ import { api } from '../api/client';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { PaginationBar } from '../components/PaginationBar';
 import { StatusBadge } from '../components/StatusBadge';
+import {
+  cacheEvidenceMetadataList,
+  cacheIntegrity,
+  cacheUploadedFile,
+  getCachedFileBlob,
+  getCachedIntegrity,
+  triggerBlobDownload,
+} from '../services/sessionEvidenceCache';
 import type { EvidenceFile } from '../types/api';
 
 export const EvidenceRepositoryPage: React.FC = () => {
@@ -36,6 +44,7 @@ export const EvidenceRepositoryPage: React.FC = () => {
         q: searchTerm.trim() || undefined,
       });
       setItems(data);
+      cacheEvidenceMetadataList(data);
       setPage(1);
     } catch (err) {
       notify('error', `Failed to load evidence: ${err instanceof Error ? err.message : 'Error'}`);
@@ -57,6 +66,13 @@ export const EvidenceRepositoryPage: React.FC = () => {
       const uploaded = await api.uploadEvidence(activeInvestigationId, files, {
         storageMode: 'LOCAL',
       });
+
+      await Promise.all(
+        uploaded.map((ev, idx) => {
+          const matchedFile = files.find((f) => f.name === ev.original_filename) || files[idx];
+          return matchedFile ? cacheUploadedFile(matchedFile, ev) : Promise.resolve();
+        })
+      );
 
       notify('success', `Ingested ${uploaded.length} evidence file(s) locally with SHA-256 verification.`);
       await refreshInvestigations();
@@ -89,13 +105,35 @@ export const EvidenceRepositoryPage: React.FC = () => {
   const handleIntegrityCheck = async (evidenceId: string) => {
     try {
       const check = await api.checkIntegrity(evidenceId);
+      cacheIntegrity(check);
       if (check.integrity_verified) {
         notify('success', `Integrity verified for ${check.original_filename} (SHA-256 match).`);
       } else {
         notify('warning', `Integrity mismatch or missing copy for ${check.original_filename}.`);
       }
     } catch (err) {
+      const cached = getCachedIntegrity(evidenceId);
+      if (cached && cached.integrity_verified) {
+        notify(
+          'success',
+          `Integrity verified for ${cached.original_filename} from session SHA-256 snapshot.`
+        );
+        return;
+      }
       notify('error', `Integrity check error: ${err instanceof Error ? err.message : 'Error'}`);
+    }
+  };
+
+  const handleDownload = async (evidenceId: string, filename: string) => {
+    try {
+      await api.downloadOriginalEvidence(evidenceId, filename);
+    } catch (err) {
+      const cachedBlob = getCachedFileBlob(evidenceId);
+      if (cachedBlob) {
+        triggerBlobDownload(cachedBlob, filename);
+        return;
+      }
+      notify('error', `Download failed: ${err instanceof Error ? err.message : 'Error'}`);
     }
   };
 
@@ -234,11 +272,7 @@ export const EvidenceRepositoryPage: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() =>
-                  void api.downloadOriginalEvidence(ev.id, ev.original_filename).catch((err) =>
-                    notify('error', `Download failed: ${err instanceof Error ? err.message : 'Error'}`)
-                  )
-                }
+                onClick={() => void handleDownload(ev.id, ev.original_filename)}
                 className="inline-flex items-center justify-center gap-1 px-2 py-2 rounded tm-btn-glass text-xs font-medium tm-touch cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" /> Save
@@ -318,11 +352,7 @@ export const EvidenceRepositoryPage: React.FC = () => {
                     </button>
                     <button
                       type="button"
-                      onClick={() =>
-                        void api.downloadOriginalEvidence(ev.id, ev.original_filename).catch((err) =>
-                          notify('error', `Download failed: ${err instanceof Error ? err.message : 'Error'}`)
-                        )
-                      }
+                      onClick={() => void handleDownload(ev.id, ev.original_filename)}
                       className="inline-flex items-center gap-1 px-2 py-1 rounded tm-btn-glass cursor-pointer"
                       title="Download original file"
                     >

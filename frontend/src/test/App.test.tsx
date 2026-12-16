@@ -10,6 +10,10 @@ import { GraphRelationshipTooltip } from '../components/graph/GraphRelationshipT
 import { GraphNodeDetailPanel } from '../components/graph/GraphNodeDetailPanel';
 import { StatusBadge } from '../components/StatusBadge';
 import { CaseAnalyticsSection, CHART_PALETTE } from '../components/analytics/CaseAnalyticsSection';
+import { EvidenceViewerModal } from '../components/EvidenceViewerModal';
+import { EvidenceRepositoryPage } from '../pages/EvidenceRepositoryPage';
+import { api } from '../api/client';
+import { cacheUploadedFile } from '../services/sessionEvidenceCache';
 
 const mockProfile = {
   uid: 'local-default',
@@ -796,5 +800,110 @@ describe('TraceMind AI Direct Local Workspace Tests', () => {
     await user.click(screen.getByRole('button', { name: 'Enable Dark' }));
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
     expect(localStorage.getItem('tracemind_theme_preference')).toBe('dark');
+  });
+
+  it('formats FastAPI 422 validation detail arrays instead of [object Object]', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          detail: [
+            {
+              type: 'value_error',
+              loc: ['body', 'id'],
+              msg: "Value error, Investigation ID may only contain letters, digits, '-' and '_'",
+            },
+          ],
+        }),
+        { status: 422, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    await expect(
+      api.createInvestigation({ id: 'INV@089', title: 'Bad ID', description: '', notes: '' })
+    ).rejects.toThrow("id: Investigation ID may only contain letters, digits, '-' and '_'");
+  });
+
+  it('falls back cleanly to session-cached preview when backend preview/integrity returns 404', async () => {
+    sessionStorage.clear();
+    const cachedEvidence = {
+      id: 'EVD-CACHE-1',
+      owner_uid: 'local-default',
+      investigation_id: 'INV-089',
+      original_filename: 'email_01.eml',
+      file_format: 'EML' as const,
+      mime_type: 'message/rfc822',
+      file_size: 128,
+      sha256_hash: 'b'.repeat(64),
+      storage_mode: 'LOCAL' as const,
+      processing_status: 'PROCESSED',
+      extraction_status: 'EXTRACTED',
+      metadata_json: {},
+      error_message: null,
+      uploaded_at: '2026-12-16T10:00:00Z',
+      record_count: 2,
+    };
+    const uploadedFile = new File(['From: alice@corp.local\nSubject: Wire'], 'email_01.eml', {
+      type: 'message/rfc822',
+    });
+    await cacheUploadedFile(uploadedFile, cachedEvidence);
+
+    localStorage.setItem('tracemind_active_inv', 'INV-089');
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/profile')) return new Response(JSON.stringify(mockProfile), { status: 200 });
+      if (url.includes('/api/dashboard')) return new Response(JSON.stringify(mockDashboardEmpty), { status: 200 });
+      if (url.includes('/api/investigations')) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: 'INV-089',
+              owner_uid: 'local-default',
+              title: 'Phishing Case',
+              description: '',
+              notes: '',
+              status: 'ACTIVE',
+              is_demo: false,
+              created_at: '2026-12-16T10:00:00Z',
+              updated_at: '2026-12-16T10:00:00Z',
+              evidence_count: 1,
+              record_count: 2,
+              finding_count: 0,
+              pending_review_count: 0,
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      if (url.includes('/api/notifications')) return new Response('[]', { status: 200 });
+      if (url.includes('/api/evidence/EVD-CACHE-1/preview') || url.includes('/api/evidence/EVD-CACHE-1/integrity')) {
+        return new Response(JSON.stringify({ detail: 'Evidence file not found or access denied.' }), {
+          status: 404,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('/api/evidence')) {
+        return new Response(JSON.stringify([cachedEvidence]), { status: 200 });
+      }
+      return new Response('{}', { status: 200 });
+    }) as typeof fetch;
+
+    render(
+      <ThemeProvider>
+        <MemoryRouter>
+          <WorkspaceProvider>
+            <EvidenceRepositoryPage />
+            <EvidenceViewerModal />
+          </WorkspaceProvider>
+        </MemoryRouter>
+      </ThemeProvider>
+    );
+
+    const user = userEvent.setup();
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /Inspect/i }).length).toBeGreaterThan(0));
+    await user.click(screen.getAllByRole('button', { name: /Inspect/i })[0]);
+
+    await waitFor(() => expect(screen.getByText('Source Evidence Inspector')).toBeInTheDocument());
+    expect(screen.getByText('From: alice@corp.local')).toBeInTheDocument();
+    expect(screen.queryByText(/Could not load evidence preview/i)).not.toBeInTheDocument();
   });
 });

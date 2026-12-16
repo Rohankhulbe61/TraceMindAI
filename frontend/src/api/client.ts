@@ -28,6 +28,40 @@ import type {
 
 const API_BASE = import.meta.env.VITE_API_BASE || '';
 
+function extractErrorDetail(errBody: unknown, fallback: string): string {
+  if (!errBody || typeof errBody !== 'object') {
+    return typeof errBody === 'string' && errBody.trim() ? errBody : fallback;
+  }
+  const detail = (errBody as { detail?: unknown }).detail;
+  if (typeof detail === 'string' && detail.trim()) {
+    return detail;
+  }
+  if (Array.isArray(detail)) {
+    const messages = detail
+      .map((item) => {
+        if (typeof item === 'string') return item;
+        if (item && typeof item === 'object') {
+          const msg = (item as { msg?: unknown }).msg;
+          const loc = (item as { loc?: unknown[] }).loc;
+          if (typeof msg === 'string') {
+            const cleanMsg = msg.replace(/^Value error,\s*/i, '');
+            const field = Array.isArray(loc) && loc.length > 0 ? String(loc[loc.length - 1]) : '';
+            return field && field !== 'body' ? `${field}: ${cleanMsg}` : cleanMsg;
+          }
+        }
+        return JSON.stringify(item);
+      })
+      .filter(Boolean);
+    if (messages.length > 0) return messages.join('; ');
+  }
+  if (detail && typeof detail === 'object') {
+    const msg = (detail as { message?: unknown; msg?: unknown }).message ?? (detail as { msg?: unknown }).msg;
+    if (typeof msg === 'string' && msg.trim()) return msg;
+    return JSON.stringify(detail);
+  }
+  return JSON.stringify(errBody) || fallback;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);
 
@@ -44,7 +78,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     let detail = `HTTP ${res.status}`;
     try {
       const errBody = await res.json();
-      detail = errBody.detail || JSON.stringify(errBody);
+      detail = extractErrorDetail(errBody, detail);
     } catch {
       detail = await res.text().catch(() => detail);
     }
@@ -63,7 +97,7 @@ async function fetchBlob(path: string, method = 'GET'): Promise<Blob> {
     let detail = `HTTP ${res.status}`;
     try {
       const errBody = await res.json();
-      detail = errBody.detail || detail;
+      detail = extractErrorDetail(errBody, detail);
     } catch {
       // ignore
     }

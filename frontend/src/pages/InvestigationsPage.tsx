@@ -29,9 +29,10 @@ export const InvestigationsPage: React.FC = () => {
       return;
     }
     setSubmitting(true);
+    const normalizedId = customId.trim().replace(/\s+/g, '-');
     try {
       const created = await api.createInvestigation({
-        id: customId.trim() || undefined,
+        id: normalizedId || undefined,
         title: title.trim(),
         description: description.trim(),
         notes: notes.trim(),
@@ -122,6 +123,9 @@ export const InvestigationsPage: React.FC = () => {
               placeholder="e.g. INV-2026-042"
               className="w-full px-3 py-2 text-sm rounded-md font-mono tm-input"
             />
+            <p className="text-[11px] mt-1" style={{ color: 'var(--text-muted)' }}>
+              Letters, digits, hyphens, and underscores only (spaces become hyphens).
+            </p>
           </div>
 
           <div>
