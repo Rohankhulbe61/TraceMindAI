@@ -1,7 +1,10 @@
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
 import { useTheme, type ThemePreference } from '../contexts/ThemeContext';
 import type { Investigation, NotificationItem, UserProfile } from '../types/api';
+
+export const MAX_VISIBLE_TOASTS = 2;
+export const TOAST_AUTO_DISMISS_MS = 5000;
 
 export interface ToastItem {
   id: string;
@@ -58,19 +61,53 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     highlightRecordId?: string;
   } | null>(null);
 
+  const toastTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+  const toastSeqRef = useRef(0);
+
   const dismissToast = useCallback((id: string) => {
+    const timer = toastTimersRef.current.get(id);
+    if (timer) {
+      clearTimeout(timer);
+      toastTimersRef.current.delete(id);
+    }
     setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  // Clean up timers for any toast evicted by the max-2 FIFO queue
+  useEffect(() => {
+    const activeIds = new Set(toasts.map((t) => t.id));
+    for (const [id, timer] of toastTimersRef.current.entries()) {
+      if (!activeIds.has(id)) {
+        clearTimeout(timer);
+        toastTimersRef.current.delete(id);
+      }
+    }
+  }, [toasts]);
+
+  // Clear all pending toast timers on unmount
+  useEffect(() => {
+    const timers = toastTimersRef.current;
+    return () => {
+      for (const timer of timers.values()) {
+        clearTimeout(timer);
+      }
+      timers.clear();
+    };
   }, []);
 
   const notify = useCallback(
     (type: ToastItem['type'], message: string) => {
-      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-      setToasts((prev) => [...prev, { id, type, message }]);
-      setTimeout(() => {
-        dismissToast(id);
-      }, 5000);
+      toastSeqRef.current += 1;
+      const id = `${Date.now()}-${toastSeqRef.current}`;
+      // Store newest first so index 0 is upper position, index 1 is lower; cap at MAX_VISIBLE_TOASTS
+      setToasts((prev) => [{ id, type, message }, ...prev].slice(0, MAX_VISIBLE_TOASTS));
+      const timer = setTimeout(() => {
+        toastTimersRef.current.delete(id);
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, TOAST_AUTO_DISMISS_MS);
+      toastTimersRef.current.set(id, timer);
     },
-    [dismissToast]
+    []
   );
 
   const setActiveInvestigationId = useCallback((id: string) => {

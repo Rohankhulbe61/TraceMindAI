@@ -12,6 +12,7 @@ from app.services.ai_models import (
     detect_temporal_outliers,
     extract_nlp_signals,
 )
+from app.services.evidence_classification import filter_incident_records
 from app.utils.security import generate_id
 
 
@@ -119,20 +120,21 @@ def reconstruct_timeline(
     records: List[EvidenceRecord],
 ) -> List[TimelineEvent]:
     """Extract, AI-classify, normalize, sort, and flag timeline events with anomaly & inversion detection."""
-    ev_map = {e.id: e for e in evidence_files}
+    incident_files, incident_records, _ = filter_incident_records(evidence_files, records)
+    ev_map = {e.id: e for e in incident_files}
     events: List[TimelineEvent] = []
 
-    if not records:
+    if not incident_records:
         return events
 
-    # Batch AI category classification across all records
+    # Batch AI category classification across all eligible incident records
     cat_preds = classify_domain_texts(
         "chronotrace_category",
         CHRONOTRACE_EXEMPLARS,
-        [r.content or "" for r in records],
+        [r.content or "" for r in incident_records],
     )
 
-    for rec, (_, _, probs, cat_backend) in zip(records, cat_preds):
+    for rec, (_, _, probs, cat_backend) in zip(incident_records, cat_preds):
         nlp_sig = extract_nlp_signals(rec.content or "")
         if not is_event_worthy_record(rec, nlp_signals=nlp_sig):
             continue

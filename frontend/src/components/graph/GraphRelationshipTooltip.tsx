@@ -32,16 +32,13 @@ export const GraphRelationshipTooltip: React.FC<GraphRelationshipTooltipProps> =
     <div
       role="status"
       aria-label={`Relationship ${edge.category}`}
-      className="pointer-events-none absolute z-30 w-[276px] rounded-xl p-3 glass-tooltip transition-opacity duration-150"
+      className="pointer-events-none absolute z-30 w-[276px] rounded-xl p-3 glass-standard glass-tooltip transition-opacity duration-150"
       style={{
         left,
         top,
-        backgroundColor: 'var(--graph-preview-bg)',
-        backdropFilter: 'blur(28px) saturate(118%)',
-        WebkitBackdropFilter: 'blur(28px) saturate(118%)',
         borderColor: edge.data?.is_placeholder_edge
           ? 'var(--status-critical-border)'
-          : 'var(--glass-floating-border)',
+          : 'var(--glass-standard-border)',
       }}
     >
       <div className="flex items-center justify-between gap-2">

@@ -19,6 +19,7 @@ from app.models.entities import (
     TimelineEvent,
 )
 from app.services.ai_models import predict_readiness_ml
+from app.services.evidence_classification import classify_evidence_role
 from app.utils.security import generate_id
 
 
@@ -33,8 +34,9 @@ def compute_readiness_assessment(
     entity_candidates: List[EntityResolutionCandidate],
     evidence_gaps: List[EvidenceGap],
 ) -> ReadinessAssessment:
-    """Evaluate and persist an ML-calibrated readiness assessment with forensic guardrails."""
-    total_files = len(evidence_files)
+    """Evaluate and persist an explainable readiness assessment with strict methodological transparency."""
+    incident_files = [ev for ev in evidence_files if classify_evidence_role(ev) == "INCIDENT_EVIDENCE"]
+    total_files = len(incident_files)
     total_findings = len(ecve_findings)
     reviewed_findings = sum(1 for f in ecve_findings if f.review_status != "PENDING")
     verified_ratio = (reviewed_findings / total_findings) if total_findings else 0.0
@@ -53,6 +55,7 @@ def compute_readiness_assessment(
         for f in ecve_findings
         if f.ecve_level == "CORRELATED_FINDING"
         for eid in (f.evidence_ids_json or [])
+        if eid in {ev.id for ev in incident_files}
     }
     cross_file_corroboration = (len(correlated_files) / total_files) if total_files else 0.0
 
@@ -95,12 +98,24 @@ def compute_readiness_assessment(
     label = label_map.get(level, "Review recommended")
     probs = ml_out.get("class_probabilities", {})
 
+    technical_completeness = round(
+        (
+            (min(1.0, total_files / 3.0) if total_files else 0.0)
+            + ts_completeness
+            + min(1.0, cross_file_corroboration)
+        )
+        / 3.0,
+        3,
+    )
+
     # Keep factors_json strictly numeric (Record<string, number>) for full frontend compatibility
     factors: Dict[str, Any] = {
         "evidence_files_count": total_files,
         "findings_total": total_findings,
         "findings_reviewed": reviewed_findings,
         "findings_verified_ratio": round(verified_ratio, 3),
+        "human_review_completion_ratio": round(verified_ratio, 3),
+        "technical_completeness_ratio": technical_completeness,
         "open_gaps_count": len(open_gaps),
         "high_severity_open_gaps": len(high_gaps),
         "pending_entity_candidates": len(pending_entities),
@@ -115,22 +130,30 @@ def compute_readiness_assessment(
         "ml_gaps_probability": float(probs.get("SIGNIFICANT_EVIDENCE_GAPS", 0.0)),
     }
 
+    backend_id = str(ml_out.get("model_backend") or "linear-scoring-fallback")
+    is_ml_backend = backend_id.startswith("sklearn")
+    method_label = (
+        f"ML-calibrated readiness score ({score}/100 via {backend_id})"
+        if is_ml_backend
+        else f"Deterministic weighted linear fallback ({score}/100 via {backend_id}; scikit-learn ML model unavailable)"
+    )
+
     contribs = ml_out.get("contributions", {})
     top_neg = sorted(((k, v) for k, v in contribs.items() if v < -0.5), key=lambda x: x[1])[:3]
     attr_note = (
-        " Top ML risk drivers: " + ", ".join(f"{k} ({v:+.1f})" for k, v in top_neg) + "."
+        " Top score risk drivers: " + ", ".join(f"{k} ({v:+.1f})" for k, v in top_neg) + "."
         if top_neg
         else ""
     )
 
     explanation_parts = [
-        f"Status '{label}' (ML readiness score {score}/100 via {ml_out['model_backend']}) computed from {total_files} evidence file(s).",
+        f"Status '{label}' — {method_label} computed from {total_files} incident evidence file(s) (excluding archive containers and documentation).",
+        f"Technical evidence completeness: {round(technical_completeness * 100)}%; human review completion: {reviewed_findings}/{total_findings} ({round(verified_ratio * 100)}%).",
         f"{len(open_gaps)} unresolved evidence gap(s) ({len(high_gaps)} high severity).",
-        f"{len(pending_entities)} unconfirmed entity resolution candidate(s) and {len(open_inconsistencies)} unreviewed inconsistency flag(s).",
-        f"{reviewed_findings}/{total_findings} ECVE finding(s) reviewed by an investigator.{attr_note}",
+        f"{len(pending_entities)} unconfirmed entity resolution candidate(s) and {len(open_inconsistencies)} unreviewed inconsistency flag(s).{attr_note}",
     ]
     if missing_ts_events:
-        explanation_parts.append(f"{missing_ts_events}/{total_events} timeline event(s) lack complete timestamps.")
+        explanation_parts.append(f"{missing_ts_events}/{total_events} incident timeline item(s) lack complete timestamps.")
     explanation = " ".join(explanation_parts)
 
     existing = (

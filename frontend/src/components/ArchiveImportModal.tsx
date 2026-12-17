@@ -84,7 +84,7 @@ export const ArchiveImportModal: React.FC<ArchiveImportModalProps> = ({
       }}
     >
       <div
-        className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-xl glass-modal overflow-hidden"
+        className="w-full max-w-4xl max-h-[90vh] flex flex-col rounded-xl glass-readable glass-modal overflow-hidden"
         style={{ color: 'var(--text-primary)' }}
         onClick={(e) => e.stopPropagation()}
         role="dialog"

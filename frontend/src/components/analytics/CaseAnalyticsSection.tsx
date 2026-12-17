@@ -83,13 +83,9 @@ const ForensicChartTooltip: React.FC<ForensicTooltipProps> = ({
 
   return (
     <div
-      className="rounded-xl px-3 py-2.5 text-xs space-y-1.5 min-w-[155px]"
+      className="rounded-xl px-3 py-2.5 text-xs space-y-1.5 min-w-[155px] glass-standard"
       style={{
-        backgroundColor: 'var(--bg-popover)',
-        backdropFilter: 'blur(26px) saturate(115%)',
-        WebkitBackdropFilter: 'blur(26px) saturate(115%)',
-        border: '1px solid var(--accent-primary-border)',
-        boxShadow: 'var(--glass-tooltip-shadow)',
+        borderColor: 'var(--accent-primary-border)',
         color: 'var(--text-primary)',
       }}
     >

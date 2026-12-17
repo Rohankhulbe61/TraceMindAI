@@ -35,16 +35,65 @@
 }
 
 /* ============================================================
-   5-Level Monochrome Frosted Glassmorphism System (No Gradients)
+   Centralized 3-Level (+ Solid) Glassmorphism Design System
+   Level 1: .glass-subtle   (Decorative — 6% dark / light ivory, 24px blur)
+   Level 2: .glass-standard (Interactive — 91% surface, 16px blur)
+   Level 3: .glass-readable (Info-heavy  — 95.5% surface, 12px blur)
+   Level 4: .glass-solid    (Critical    — 98.5% surface, 8px blur)
    ============================================================ */
 
-/* Level 2: Translucent Frosted Sidebar */
+.glass-subtle {
+  background-color: var(--glass-subtle-bg);
+  color: var(--text-primary);
+  backdrop-filter: var(--glass-subtle-blur);
+  -webkit-backdrop-filter: var(--glass-subtle-blur);
+  border: 1px solid var(--glass-subtle-border);
+  box-shadow: var(--glass-subtle-shadow);
+}
+
+.glass-standard {
+  background-color: var(--glass-standard-bg);
+  color: var(--text-primary);
+  backdrop-filter: var(--glass-standard-blur);
+  -webkit-backdrop-filter: var(--glass-standard-blur);
+  border: 1px solid var(--glass-standard-border);
+  box-shadow: var(--glass-standard-shadow);
+}
+
+.glass-readable {
+  background-color: var(--glass-readable-bg);
+  color: var(--text-primary);
+  backdrop-filter: var(--glass-readable-blur);
+  -webkit-backdrop-filter: var(--glass-readable-blur);
+  border: 1px solid var(--glass-readable-border);
+  box-shadow: var(--glass-readable-shadow);
+}
+
+.glass-solid {
+  background-color: var(--glass-solid-bg);
+  color: var(--text-primary);
+  backdrop-filter: var(--glass-solid-blur);
+  -webkit-backdrop-filter: var(--glass-solid-blur);
+  border: 1px solid var(--glass-solid-border);
+  box-shadow: var(--glass-solid-shadow);
+}
+
+/* Sidebar Surface */
 .glass-sidebar {
   background-color: var(--bg-sidebar);
   backdrop-filter: var(--glass-blur-saturate);
   -webkit-backdrop-filter: var(--glass-blur-saturate);
   border-color: var(--glass-sidebar-border);
   box-shadow: var(--glass-sidebar-shadow);
+}
+
+/* Mobile Sidebar Drawer (Level 3 Readability over Page Content in Dark Mode; Preserves Mauve Glass in Light Mode) */
+[data-theme="dark"] .glass-sidebar.glass-drawer-sheet {
+  background-color: var(--glass-readable-bg);
+  backdrop-filter: var(--glass-readable-blur);
+  -webkit-backdrop-filter: var(--glass-readable-blur);
+  border-color: var(--glass-readable-border);
+  box-shadow: var(--glass-readable-shadow);
 }
 
 /* Level 3: Primary Translucent Frosted Glass Panels */
@@ -170,30 +219,26 @@
   background-color: var(--accent-primary);
 }
 
-/* Level 5: Floating Popovers, Tooltips, Modals, Search Palette */
+/* Level 2 Interactive Aliases: Floating Popovers, Tooltips, Search, Controls */
 .tm-glass,
-.glass-popover {
-  background-color: var(--bg-popover);
-  backdrop-filter: blur(28px) saturate(118%);
-  -webkit-backdrop-filter: blur(28px) saturate(118%);
-  border: 1px solid var(--glass-floating-border);
-  box-shadow: var(--glass-popover-shadow);
-}
-
+.glass-popover,
 .glass-tooltip {
-  background-color: var(--bg-tooltip);
-  backdrop-filter: blur(28px) saturate(118%);
-  -webkit-backdrop-filter: blur(28px) saturate(118%);
-  border: 1px solid var(--glass-floating-border);
-  box-shadow: var(--glass-tooltip-shadow);
+  background-color: var(--glass-standard-bg);
+  color: var(--text-primary);
+  backdrop-filter: var(--glass-standard-blur);
+  -webkit-backdrop-filter: var(--glass-standard-blur);
+  border: 1px solid var(--glass-standard-border);
+  box-shadow: var(--glass-standard-shadow);
 }
 
+/* Level 3 Information-Heavy Alias: Modals, Drawers, Inspectors, Notifications */
 .glass-modal {
-  background-color: var(--bg-modal);
-  backdrop-filter: blur(28px) saturate(118%);
-  -webkit-backdrop-filter: blur(28px) saturate(118%);
-  border: 1px solid var(--glass-modal-border);
-  box-shadow: var(--glass-modal-shadow);
+  background-color: var(--glass-readable-bg);
+  color: var(--text-primary);
+  backdrop-filter: var(--glass-readable-blur);
+  -webkit-backdrop-filter: var(--glass-readable-blur);
+  border: 1px solid var(--glass-readable-border);
+  box-shadow: var(--glass-readable-shadow);
 }
 
 /* Restrained Skeleton Surface (No Flash / No Pulse Animation) */
@@ -304,15 +349,15 @@ textarea:focus-visible {
   background: var(--accent-primary-border);
 }
 
-/* React Flow theme & frosted glass controls */
+/* React Flow theme & Level 2 interactive glass controls */
 .react-flow__controls {
-  background: var(--bg-modal) !important;
-  backdrop-filter: blur(16px) !important;
-  -webkit-backdrop-filter: blur(16px) !important;
-  border: 1px solid var(--border-subtle) !important;
+  background: var(--glass-standard-bg) !important;
+  backdrop-filter: var(--glass-standard-blur) !important;
+  -webkit-backdrop-filter: var(--glass-standard-blur) !important;
+  border: 1px solid var(--glass-standard-border) !important;
   border-radius: 8px !important;
   overflow: hidden !important;
-  box-shadow: var(--shadow-sm) !important;
+  box-shadow: var(--glass-standard-shadow) !important;
 }
 
 .react-flow__controls-button {
@@ -328,8 +373,10 @@ textarea:focus-visible {
 }
 
 .react-flow__minimap {
-  background: var(--bg-modal) !important;
-  border: 1px solid var(--border-subtle) !important;
+  background: var(--glass-standard-bg) !important;
+  backdrop-filter: var(--glass-standard-blur) !important;
+  -webkit-backdrop-filter: var(--glass-standard-blur) !important;
+  border: 1px solid var(--glass-standard-border) !important;
   border-radius: 8px !important;
 }
 

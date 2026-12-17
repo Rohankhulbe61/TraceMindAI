@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import {
   Home,
   FolderOpen,
@@ -129,6 +129,7 @@ function getInitials(name?: string): string {
 }
 
 export const Layout: React.FC = () => {
+  const prefersReducedMotion = useReducedMotion();
   const { preference, resolvedTheme, setThemePreference } = useTheme();
   const {
     userProfile,
@@ -275,7 +276,7 @@ export const Layout: React.FC = () => {
 
   const renderSidebar = (isMobile = false) => (
     <div
-      className={`flex flex-col h-full border-r glass-sidebar ${isMobile ? 'safe-pt safe-pb' : ''}`}
+      className={`flex flex-col h-full border-r glass-sidebar ${isMobile ? 'safe-pt safe-pb glass-drawer-sheet' : ''}`}
       style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-primary)' }}
     >
       {/* Top Brand Header with Champagne Fingerprint Emblem */}
@@ -556,7 +557,7 @@ export const Layout: React.FC = () => {
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-72 sm:w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl p-3.5 glass-popover z-40 space-y-2">
+                <div className="absolute right-0 mt-2 w-72 sm:w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl p-3.5 glass-standard glass-popover z-40 space-y-2">
                   <div className="flex items-center justify-between pb-2 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
                     <span className="text-xs font-semibold">Notifications</span>
                     {unreadNotificationCount > 0 && (
@@ -617,7 +618,7 @@ export const Layout: React.FC = () => {
               </button>
 
               {profileOpen && (
-                <div className="absolute right-0 mt-2 w-64 max-w-[calc(100vw-1.5rem)] rounded-2xl p-2.5 glass-popover z-40 text-xs space-y-1.5">
+                <div className="absolute right-0 mt-2 w-64 max-w-[calc(100vw-1.5rem)] rounded-2xl p-2.5 glass-standard glass-popover z-40 text-xs space-y-1.5">
                   <div className="px-3 py-2 border-b space-y-0.5" style={{ borderColor: 'var(--border-subtle)' }}>
                     <div className="font-semibold truncate">{userProfile?.display_name || 'Lead Investigator'}</div>
                     <div className="text-[11px] truncate" style={{ color: 'var(--text-secondary)' }}>
@@ -699,33 +700,51 @@ export const Layout: React.FC = () => {
         </main>
       </div>
 
-      {/* Toast Notifications */}
-      <div className="fixed bottom-4 right-4 left-4 sm:left-auto z-50 space-y-2 sm:max-w-sm pointer-events-none safe-pb">
-        {toasts.map((t) => (
-          <div
-            key={t.id}
-            className="pointer-events-auto flex items-start gap-2.5 p-3 rounded-xl glass-modal text-xs"
-            style={{
-              borderColor:
-                t.type === 'success'
-                  ? 'var(--status-verified-border)'
-                  : t.type === 'error'
-                    ? 'var(--status-critical-border)'
-                    : t.type === 'warning'
-                      ? 'var(--status-warning-border)'
-                      : 'var(--border-strong)',
-            }}
-          >
-            {t.type === 'success' && <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--status-verified)' }} />}
-            {t.type === 'warning' && <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--status-warning)' }} />}
-            {t.type === 'error' && <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--status-critical)' }} />}
-            {t.type === 'info' && <Info className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--accent-primary)' }} />}
-            <span className="flex-1 leading-snug">{t.message}</span>
-            <button onClick={() => dismissToast(t.id)} className="opacity-75 hover:opacity-100 cursor-pointer p-0.5" aria-label="Dismiss notification">
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        ))}
+      {/* Toast Notifications (Max 2 visible FIFO stack, Level 3 glass-readable) */}
+      <div
+        className="fixed bottom-4 right-4 left-4 sm:left-auto z-50 flex flex-col gap-2 sm:w-96 sm:max-w-sm pointer-events-none safe-pb"
+        aria-live="polite"
+        aria-atomic="false"
+      >
+        <AnimatePresence mode="popLayout" initial={false}>
+          {toasts.map((t) => (
+            <motion.div
+              key={t.id}
+              data-toast-id={t.id}
+              layout={!prefersReducedMotion}
+              initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: -12, x: 16, scale: 0.98 }}
+              animate={{ opacity: 1, y: 0, x: 0, scale: 1 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, x: 28, scale: 0.96 }}
+              transition={{ duration: prefersReducedMotion ? 0.01 : 0.2, ease: [0.22, 1, 0.36, 1] }}
+              role={t.type === 'error' ? 'alert' : 'status'}
+              className="pointer-events-auto flex items-start gap-2.5 p-3 rounded-xl glass-readable text-xs"
+              style={{
+                borderColor:
+                  t.type === 'success'
+                    ? 'var(--status-verified-border)'
+                    : t.type === 'error'
+                      ? 'var(--status-critical-border)'
+                      : t.type === 'warning'
+                        ? 'var(--status-warning-border)'
+                        : 'var(--glass-readable-border)',
+              }}
+            >
+              {t.type === 'success' && <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--status-verified)' }} />}
+              {t.type === 'warning' && <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--status-warning)' }} />}
+              {t.type === 'error' && <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--status-critical)' }} />}
+              {t.type === 'info' && <Info className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'var(--accent-primary)' }} />}
+              <span className="flex-1 leading-snug">{t.message}</span>
+              <button
+                type="button"
+                onClick={() => dismissToast(t.id)}
+                className="opacity-75 hover:opacity-100 cursor-pointer p-0.5"
+                aria-label="Dismiss notification"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </motion.div>
+          ))}
+        </AnimatePresence>
       </div>
 
       <GlassSearchPalette />

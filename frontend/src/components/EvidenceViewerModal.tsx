@@ -117,7 +117,7 @@ export const EvidenceViewerModal: React.FC = () => {
       onClick={closeEvidenceViewer}
     >
       <div
-        className="w-full sm:max-w-3xl h-full flex flex-col border-l safe-pt safe-pb glass-modal"
+        className="w-full sm:max-w-3xl h-full flex flex-col border-l safe-pt safe-pb glass-readable glass-modal"
         style={{ color: 'var(--text-primary)' }}
         onClick={(e) => e.stopPropagation()}
       >

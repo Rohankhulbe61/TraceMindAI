@@ -1,10 +1,14 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ThemeProvider, useTheme } from '../contexts/ThemeContext';
-import { WorkspaceProvider } from '../context/WorkspaceContext';
+import { WorkspaceProvider, useWorkspace, TOAST_AUTO_DISMISS_MS } from '../context/WorkspaceContext';
 import { AppRoutes } from '../App';
+import { GlassPanel, GlassPopover } from '../components/GlassUI';
+import { GlassSearchPalette } from '../components/GlassSearchPalette';
+import { Layout } from '../components/Layout';
+import { ArchiveImportModal } from '../components/ArchiveImportModal';
 import { GraphNodePreview } from '../components/graph/GraphNodePreview';
 import { GraphRelationshipTooltip } from '../components/graph/GraphRelationshipTooltip';
 import { GraphNodeDetailPanel } from '../components/graph/GraphNodeDetailPanel';
@@ -1104,5 +1108,202 @@ describe('TraceMind AI Direct Local Workspace Tests', () => {
       expect(screen.getAllByText(/Archive Container • 1 extracted file\(s\)/i).length).toBeGreaterThan(0);
       expect(screen.getAllByText(/From bundle\.zip/i).length).toBeGreaterThan(0);
     });
+  });
+
+  it('applies centralized 3-level glassmorphism classes across decorative, interactive, and readable surfaces', () => {
+    const sampleNode = {
+      id: 'ENT-001',
+      label: 'Arjun Mehta',
+      category: 'Person',
+      data: {
+        record_count: 3,
+        evidence_ids: ['EVD-1'],
+        record_ids: ['REC-1'],
+        sample_records: [],
+      },
+    };
+    const sampleEdge = {
+      id: 'EDGE-1',
+      source: 'ENT-001',
+      target: 'ENT-002',
+      category: 'Identity Match',
+      label: 'Identity Match',
+      data: {
+        similarity_score: 0.91,
+        relationship_type: 'Identity Match',
+      },
+    };
+
+    const { container } = render(
+      <ThemeProvider>
+        <MemoryRouter>
+          <WorkspaceProvider>
+            <GlassPanel variant="subtle" data-testid="lvl-subtle">Subtle</GlassPanel>
+            <GlassPanel variant="standard" data-testid="lvl-standard">Standard</GlassPanel>
+            <GlassPanel variant="readable" data-testid="lvl-readable">Readable</GlassPanel>
+            <GlassPanel variant="solid" data-testid="lvl-solid">Solid</GlassPanel>
+            <GlassPopover data-testid="lvl-popover">Popover</GlassPopover>
+            <GraphNodePreview
+              node={sampleNode}
+              connectedNodes={[]}
+              anchor={{ x: 100, y: 100 }}
+              containerBounds={{ width: 800, height: 400 }}
+            />
+            <GraphRelationshipTooltip
+              edge={sampleEdge}
+              sourceNode={sampleNode}
+              targetNode={{ ...sampleNode, id: 'ENT-002', label: 'arjun@corp.example' }}
+              anchor={{ x: 180, y: 120 }}
+              containerBounds={{ width: 800, height: 400 }}
+            />
+            <GraphNodeDetailPanel
+              selectedNode={sampleNode}
+              selectedEdge={null}
+              allNodes={[sampleNode]}
+              relationships={[]}
+              shortestPathIds={[]}
+              pathTargetId=""
+              onSelectPathTarget={() => {}}
+              onSelectNode={() => {}}
+              onSelectEdge={() => {}}
+              onOpenEvidence={() => {}}
+              onNavigateRoute={() => {}}
+              onClose={() => {}}
+            />
+            <ArchiveImportModal
+              open
+              archiveFile={null}
+              preview={null}
+              importResult={null}
+              scanning={false}
+              importing={false}
+              scanError={null}
+              importError={null}
+              onRetryScan={() => {}}
+              onConfirmImport={() => {}}
+              onClose={() => {}}
+            />
+          </WorkspaceProvider>
+        </MemoryRouter>
+      </ThemeProvider>
+    );
+
+    expect(screen.getByTestId('lvl-subtle').className).toContain('glass-subtle');
+    expect(screen.getByTestId('lvl-standard').className).toContain('glass-standard');
+    expect(screen.getByTestId('lvl-readable').className).toContain('glass-readable');
+    expect(screen.getByTestId('lvl-solid').className).toContain('glass-solid');
+    expect(screen.getByTestId('lvl-popover').className).toContain('glass-standard');
+    expect(screen.getByRole('status', { name: /Preview for Arjun Mehta/i }).className).toContain('glass-standard');
+    expect(screen.getByRole('status', { name: /Relationship Identity Match/i }).className).toContain('glass-standard');
+    expect(screen.getByRole('complementary', { name: /Graph selection detail panel/i }).className).toContain('glass-readable');
+    expect(screen.getByRole('dialog', { name: /Evidence Archive Import Preview/i }).className).toContain('glass-readable');
+    expect(container.querySelector('.glass-sidebar')).toBeNull();
+  });
+
+  it('renders GlassSearchPalette interactive surface with glass-standard when opened via Ctrl+K', async () => {
+    globalThis.fetch = vi.fn(async () => new Response('[]', { status: 200 })) as typeof fetch;
+
+    render(
+      <ThemeProvider>
+        <MemoryRouter>
+          <WorkspaceProvider>
+            <GlassSearchPalette />
+          </WorkspaceProvider>
+        </MemoryRouter>
+      </ThemeProvider>
+    );
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }));
+    });
+
+    const dialog = await screen.findByRole('dialog', { name: /Global investigation search/i });
+    const paletteSurface = dialog.firstElementChild as HTMLElement;
+    expect(paletteSurface.className).toContain('glass-standard');
+  });
+});
+
+describe('Max-2 FIFO Notification Toast Queue', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('caps visible toasts at 2, places newest on top, evicts oldest on 3rd and 5+ rapid notifications, and handles manual & timed dismissal', () => {
+    vi.useFakeTimers();
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/profile')) return new Response(JSON.stringify(mockProfile), { status: 200 });
+      if (url.includes('/api/investigations')) return new Response(JSON.stringify([]), { status: 200 });
+      if (url.includes('/api/notifications')) return new Response(JSON.stringify([]), { status: 200 });
+      return new Response('{}', { status: 200 });
+    }) as typeof fetch;
+
+    let latestToasts: Array<{ id: string; message: string; type: string }> = [];
+    const ToastHarness: React.FC = () => {
+      const { notify, toasts } = useWorkspace();
+      latestToasts = toasts;
+      return (
+        <div>
+          <button type="button" onClick={() => notify('info', 'Notice 1')}>Send 1</button>
+          <button type="button" onClick={() => notify('success', 'Notice 2')}>Send 2</button>
+          <button type="button" onClick={() => notify('warning', 'Notice 3')}>Send 3</button>
+          <button
+            type="button"
+            onClick={() => {
+              notify('info', 'Burst 1');
+              notify('info', 'Burst 2');
+              notify('warning', 'Burst 3');
+              notify('success', 'Burst 4');
+              notify('error', 'Burst 5');
+            }}
+          >
+            Send Burst
+          </button>
+        </div>
+      );
+    };
+
+    const { container } = render(
+      <ThemeProvider>
+        <MemoryRouter>
+          <WorkspaceProvider>
+            <Routes>
+              <Route element={<Layout />}>
+                <Route path="*" element={<ToastHarness />} />
+              </Route>
+            </Routes>
+          </WorkspaceProvider>
+        </MemoryRouter>
+      </ThemeProvider>
+    );
+
+    // 1 notification
+    fireEvent.click(screen.getByRole('button', { name: 'Send 1' }));
+    expect(latestToasts.map((t) => t.message)).toEqual(['Notice 1']);
+    expect(container.querySelectorAll('[data-toast-id]')).toHaveLength(1);
+    expect(container.querySelector('[data-toast-id]')?.className).toContain('glass-readable');
+
+    // 2 notifications -> newest upper (index 0), previous lower (index 1)
+    fireEvent.click(screen.getByRole('button', { name: 'Send 2' }));
+    expect(latestToasts.map((t) => t.message)).toEqual(['Notice 2', 'Notice 1']);
+
+    // 3rd notification -> evicts Notice 1, Notice 2 drops down, Notice 3 enters top
+    fireEvent.click(screen.getByRole('button', { name: 'Send 3' }));
+    expect(latestToasts.map((t) => t.message)).toEqual(['Notice 3', 'Notice 2']);
+
+    // Manual dismissal clears remaining notice cleanly
+    const dismissButtons = screen.getAllByRole('button', { name: 'Dismiss notification' });
+    fireEvent.click(dismissButtons[0]);
+    expect(latestToasts).toHaveLength(1);
+
+    // 5+ rapid notifications never exceed 2 visible items
+    fireEvent.click(screen.getByRole('button', { name: 'Send Burst' }));
+    expect(latestToasts.map((t) => t.message)).toEqual(['Burst 5', 'Burst 4']);
+
+    // Auto-dismiss cleans up remaining visible toasts after duration
+    act(() => {
+      vi.advanceTimersByTime(TOAST_AUTO_DISMISS_MS + 100);
+    });
+    expect(latestToasts).toHaveLength(0);
   });
 });

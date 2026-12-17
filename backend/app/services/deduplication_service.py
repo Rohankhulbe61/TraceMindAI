@@ -76,7 +76,22 @@ def build_finding_groups(
                         or SequenceMatcher(None, base.extracted_information[:160], cand.extracted_information[:160]).ratio() >= 0.72
                     )
                 )
-                if same_recs or same_sem_cluster or same_ev_and_high_text:
+                # Group repetitive log-to-log pairs from the same source pair sharing the same session IP/user anchor
+                base_ips = {
+                    tok.lower()
+                    for tok in re.findall(r"IP_ADDRESS=(\d{1,3}(?:\.\d{1,3}){3})", base.extracted_information or "")
+                }
+                cand_ips = {
+                    tok.lower()
+                    for tok in re.findall(r"IP_ADDRESS=(\d{1,3}(?:\.\d{1,3}){3})", cand.extracted_information or "")
+                }
+                same_ev_shared_ip = bool(
+                    base_ev_sig
+                    and base_ev_sig == cand_ev_sig
+                    and base_ips
+                    and base_ips == cand_ips
+                )
+                if same_recs or same_sem_cluster or same_ev_and_high_text or same_ev_shared_ip:
                     cluster_indices.append(j)
                     visited.add(j)
 
@@ -93,6 +108,18 @@ def build_finding_groups(
                             seen_rids.add(rid)
                             merged_recs.append(sr)
 
+                shared_ips_all = sorted(
+                    {
+                        ip
+                        for f in cluster
+                        for ip in re.findall(r"IP_ADDRESS=(\d{1,3}(?:\.\d{1,3}){3})", f.extracted_information or "")
+                    }
+                )
+                anchor_note = (
+                    f"Shared IP {', '.join(shared_ips_all)} telemetry links — represents repeated signals from a linked session rather than independent corroboration. "
+                    if shared_ips_all
+                    else ""
+                )
                 pair_sims = [
                     float(corr_sim_mat[a][b])
                     for idx_a, a in enumerate(cluster_indices)
@@ -108,13 +135,18 @@ def build_finding_groups(
                         title=f"{base.title} ({len(cluster)} related findings)",
                         summary=(
                             f"Grouped {len(cluster)} overlapping correlated findings referencing "
-                            f"{base.source_filename} (semantic cosine={sem_avg:.2f}). Original finding IDs remain preserved and inspectable."
+                            f"{base.source_filename} (semantic cosine={sem_avg:.2f}). {anchor_note}"
+                            "All original finding IDs and row references remain preserved and inspectable."
                         ),
                         primary_finding_id=base.id,
                         member_finding_ids_json=[f.id for f in cluster],
                         supporting_evidence_ids_json=merged_ev_ids,
                         supporting_records_json=merged_recs,
-                        dedup_reason=f"Semantic clustering ({cluster_backend}, cos={sem_avg:.2f}) & overlapping records",
+                        dedup_reason=(
+                            f"Grouped via shared IP anchor ({', '.join(shared_ips_all)}) & semantic clustering ({cluster_backend}, cos={sem_avg:.2f})"
+                            if shared_ips_all
+                            else f"Semantic clustering ({cluster_backend}, cos={sem_avg:.2f}) & overlapping records"
+                        ),
                         similarity_score=round(min(1.0, max_score), 3),
                         is_collapsed=True,
                         review_status=base.review_status,

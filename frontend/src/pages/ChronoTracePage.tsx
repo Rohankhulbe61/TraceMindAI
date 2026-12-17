@@ -151,12 +151,13 @@ export const ChronoTracePage: React.FC = () => {
                 <Tooltip
                   cursor={{ fill: 'var(--chart-cursor)' }}
                   contentStyle={{
-                    backgroundColor: 'var(--bg-popover)',
-                    backdropFilter: 'blur(24px)',
+                    backgroundColor: 'var(--glass-standard-bg)',
+                    backdropFilter: 'var(--glass-standard-blur)',
+                    WebkitBackdropFilter: 'var(--glass-standard-blur)',
                     border: '1px solid var(--accent-primary-border)',
                     borderRadius: '10px',
                     color: 'var(--text-primary)',
-                    boxShadow: 'var(--glass-tooltip-shadow)',
+                    boxShadow: 'var(--glass-standard-shadow)',
                     fontSize: '12px',
                   }}
                 />

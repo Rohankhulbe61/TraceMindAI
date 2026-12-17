@@ -66,14 +66,11 @@ export const GraphNodePreview: React.FC<GraphNodePreviewProps> = ({
       aria-label={`Preview for ${node.label}`}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
-      className="absolute z-30 w-[268px] rounded-xl p-3 glass-tooltip transition-opacity duration-150 select-none"
+      className="absolute z-30 w-[268px] rounded-xl p-3 glass-standard glass-tooltip transition-opacity duration-150 select-none"
       style={{
         left,
         top,
-        backgroundColor: 'var(--graph-preview-bg)',
-        backdropFilter: 'blur(28px) saturate(118%)',
-        WebkitBackdropFilter: 'blur(28px) saturate(118%)',
-        borderColor: isGap ? 'var(--status-critical-border)' : 'var(--glass-floating-border)',
+        borderColor: isGap ? 'var(--status-critical-border)' : 'var(--glass-standard-border)',
       }}
     >
       {/* Translucent pointer notch toward hovered node */}
@@ -82,12 +79,13 @@ export const GraphNodePreview: React.FC<GraphNodePreviewProps> = ({
         style={{
           left: pointerLeft,
           ...(placeBelow ? { top: -5 } : { bottom: -5 }),
-          backgroundColor: 'var(--graph-preview-bg)',
-          backdropFilter: 'blur(28px)',
-          borderLeft: placeBelow ? '1px solid var(--glass-floating-border)' : 'none',
-          borderTop: placeBelow ? '1px solid var(--glass-floating-border)' : 'none',
-          borderRight: !placeBelow ? '1px solid var(--glass-floating-border)' : 'none',
-          borderBottom: !placeBelow ? '1px solid var(--glass-floating-border)' : 'none',
+          backgroundColor: 'var(--glass-standard-bg)',
+          backdropFilter: 'var(--glass-standard-blur)',
+          WebkitBackdropFilter: 'var(--glass-standard-blur)',
+          borderLeft: placeBelow ? '1px solid var(--glass-standard-border)' : 'none',
+          borderTop: placeBelow ? '1px solid var(--glass-standard-border)' : 'none',
+          borderRight: !placeBelow ? '1px solid var(--glass-standard-border)' : 'none',
+          borderBottom: !placeBelow ? '1px solid var(--glass-standard-border)' : 'none',
         }}
       />
 

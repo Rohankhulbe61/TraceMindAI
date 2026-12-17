@@ -27,6 +27,7 @@ from app.services.ai_models import (
     classify_domain_texts,
     rank_salient_records_lexrank_mmr,
 )
+from app.services.evidence_classification import classify_evidence_role
 from app.utils.security import generate_id
 
 
@@ -58,7 +59,8 @@ def build_investigation_narrative(
     overwrite_user_summary: bool = False,
 ) -> InvestigationNarrative:
     """Synthesize or refresh an evidence-linked narrative without altering source records."""
-    ev_map = {e.id: e for e in evidence_files}
+    incident_files = [e for e in evidence_files if classify_evidence_role(e) == "INCIDENT_EVIDENCE"]
+    ev_map = {e.id: e for e in incident_files}
 
     # Organize sections with ML category classification + LexRank/MMR salience ordering
     communications: List[Dict[str, Any]] = []
@@ -250,12 +252,12 @@ def build_investigation_narrative(
     lines = [
         f"# Investigative Narrative Summary: {investigation.title} ({investigation.id})",
         "",
-        f"Prepared from {len(evidence_files)} uploaded evidence file(s) and {len(records)} extracted record(s) "
+        f"Prepared from {len(incident_files)} incident evidence file(s) and {len(records)} extracted record(s) "
         f"using {ops_ranker if ops_ranker not in ('all', 'all-items') else salience_backend} salience selection. "
         "All statements below cite their underlying source record and distinguish direct observations from algorithmic correlations and unresolved evidence gaps.",
         "",
         "## Executive Synthesis (AI-Ranked Salient Highlights)",
-        f"- **Case Coverage:** {len(communications)} communication(s), {len(transactions)} transaction record(s), and {len(system_activities)} authentication/system event(s) identified across {len(evidence_files)} file(s).",
+        f"- **Case Coverage:** {len(communications)} communication(s), {len(transactions)} transaction record(s), and {len(system_activities)} authentication/system event(s) identified across {len(incident_files)} incident file(s).",
         f"- **Verification Posture:** {len(facts_vs_corr['algorithmic_correlations'])} cross-source correlation(s), {len(inconsistencies_list)} consistency flag(s) ({len(high_incs)} high severity), and {len(missing_info)} evidence gap(s) ({len(high_gaps)} high severity).",
     ]
     for top_op in salient_ops[:3]:

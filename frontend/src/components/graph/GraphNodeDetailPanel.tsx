@@ -487,13 +487,9 @@ export const GraphNodeDetailPanel: React.FC<GraphNodeDetailPanelProps> = ({
       <aside
         aria-label="Graph selection detail panel"
         onClick={(e) => e.stopPropagation()}
-        className="fixed inset-x-0 bottom-0 z-50 max-h-[78vh] rounded-t-2xl border-t overflow-hidden flex flex-col safe-pb lg:static lg:inset-auto lg:z-auto lg:w-[42%] lg:max-w-[460px] lg:min-w-[300px] lg:max-h-none lg:h-full lg:rounded-none lg:border-t-0 lg:border-l shrink-0"
+        className="fixed inset-x-0 bottom-0 z-50 max-h-[78vh] rounded-t-2xl border-t overflow-hidden flex flex-col safe-pb glass-readable lg:static lg:inset-auto lg:z-auto lg:w-[42%] lg:max-w-[460px] lg:min-w-[300px] lg:max-h-none lg:h-full lg:rounded-none lg:border-t-0 lg:border-l shrink-0"
         style={{
-          backgroundColor: 'var(--graph-panel-bg)',
-          backdropFilter: 'blur(28px) saturate(118%)',
-          WebkitBackdropFilter: 'blur(28px) saturate(118%)',
-          borderColor: 'var(--glass-floating-border)',
-          boxShadow: 'var(--glass-popover-shadow)',
+          borderColor: 'var(--glass-readable-border)',
         }}
       >
         <div className="lg:hidden w-10 h-1 rounded-full mx-auto my-2 shrink-0" style={{ backgroundColor: 'var(--border-strong)' }} />

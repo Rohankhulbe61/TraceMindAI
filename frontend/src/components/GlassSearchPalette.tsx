@@ -275,13 +275,9 @@ export const GlassSearchPalette: React.FC = () => {
       aria-label="Global investigation search"
     >
       <div
-        className="w-full max-w-2xl rounded-2xl overflow-hidden flex flex-col max-h-[76vh]"
+        className="w-full max-w-2xl rounded-2xl overflow-hidden flex flex-col max-h-[76vh] glass-standard"
         style={{
-          backgroundColor: 'var(--bg-modal)',
-          backdropFilter: 'blur(28px) saturate(118%)',
-          WebkitBackdropFilter: 'blur(28px) saturate(118%)',
-          border: '1px solid var(--glass-floating-border)',
-          boxShadow: 'var(--glass-modal-shadow)',
+          borderColor: 'var(--glass-floating-border)',
         }}
         onClick={(e) => e.stopPropagation()}
       >

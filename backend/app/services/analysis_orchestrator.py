@@ -22,6 +22,7 @@ from app.services.correlation_service import discover_cross_source_correlations
 from app.services.deduplication_service import build_finding_groups
 from app.services.entity_resolution_service import generate_entity_resolution_candidates
 from app.services.entity_service import extract_entities_for_record
+from app.services.evidence_classification import classify_evidence_role, split_evidence_population
 from app.services.gap_detection_service import detect_evidence_gaps
 from app.services.narrative_service import build_investigation_narrative
 from app.services.provenance_service import log_provenance_event
@@ -77,12 +78,11 @@ def run_investigation_analysis(
 
 
 def filter_analyzable_evidence(evidence_files: List[EvidenceFile]) -> List[EvidenceFile]:
-    """Exclude ZIP archive containers from text/analytical engines so only extracted evidence is analyzed."""
+    """Exclude ZIP archive containers and documentation/reference files from incident analytics."""
     return [
         ev
         for ev in evidence_files
-        if not bool(getattr(ev, "is_archive_container", False))
-        and (ev.file_format or "").upper() != "ZIP"
+        if classify_evidence_role(ev) == "INCIDENT_EVIDENCE"
     ]
 
 
@@ -106,13 +106,20 @@ def _run_investigation_analysis_impl(
         .filter(EvidenceFile.investigation_id == investigation.id)
         .all()
     )
-    evidence_files = filter_analyzable_evidence(all_evidence_files)
-    records = (
+    population = split_evidence_population(all_evidence_files)
+    evidence_files = population["incident_files"]
+    incident_ids = population["incident_evidence_ids"]
+    all_records = (
         db.query(EvidenceRecord)
         .filter(EvidenceRecord.investigation_id == investigation.id)
         .order_by(EvidenceRecord.evidence_id, EvidenceRecord.record_index)
         .all()
     )
+    # Exclude non-incident documentation/container records from analytical engines while keeping files inspectable
+    records = [r for r in all_records if r.evidence_id in incident_ids]
+    for non_inc_rec in all_records:
+        if non_inc_rec.evidence_id not in incident_ids:
+            non_inc_rec.entities_json = []
 
     # Snapshot prior investigator review decisions before clearing derived tables so re-analysis preserves human work
     prior_tl_reviews = {
@@ -272,6 +279,12 @@ def _run_investigation_analysis_impl(
             "finding_groups": len(finding_groups),
             "evidence_gaps": len(evidence_gaps),
             "readiness": readiness.readiness_label,
+            "readiness_score": readiness.readiness_score,
+            "embedding_backend": emb_backend,
+            "nlp_backend": nlp_backend,
+            "archive_containers": population["archive_container_count"],
+            "documentation_files": population["documentation_count"],
+            "incident_evidence_files": population["incident_evidence_count"],
         },
     )
 

@@ -11,9 +11,9 @@ EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 IPV4_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 TXN_RE = re.compile(r"\b(?:TXN|UTR|REF|INV-TXN)[-_]?\d{3,12}\b", re.IGNORECASE)
 ACCOUNT_RE = re.compile(r"\b(?:ACC|ACCT)[-_]?\d{3,14}\b", re.IGNORECASE)
-AMOUNT_RE = re.compile(r"(?:₹|INR|Rs\.?|USD|\$)\s?[\d,]+(?:\.\d{1,2})?", re.IGNORECASE)
+AMOUNT_RE = re.compile(r"(?<![A-Za-z])(?:₹|INR\b|Rs\.?|USD\b|\$)\s*\d[\d,]*(?:\.\d{1,2})?", re.IGNORECASE)
 CHAT_SPEAKER_RE = re.compile(
-    r"^(?:\[[^\]]+\]\s*)?((?:[A-Z]\.|[A-Z][a-z]+)(?:\s+(?:[A-Z]\.|[A-Z][a-z]+)){0,2})\s*:"
+    r"^(\[[^\]]+\]\s*)?((?:[A-Z]\.|[A-Z][a-z]+)(?:\s+(?:[A-Z]\.|[A-Z][a-z]+)){0,2})\s*:"
 )
 INITIAL_NAME_RE = re.compile(r"\b([A-Z]\.\s*[A-Z][a-z]{2,})\b")
 CAP_PAIR_NAME_RE = re.compile(r"\b([A-Z][a-z]{2,}\s+[A-Z][a-z]{2,})\b")
@@ -26,8 +26,19 @@ NON_PERSON_PAIRS = {
     "affected employee", "incident date", "investigation status", "under review", "statement id",
     "account verification", "verification required", "verification email", "email verification",
     "reported by", "source ip", "mail server", "corporate mailbox", "corporate email",
-    "summary", "email", "date", "subject", "from", "to",
+    "synthetic evidence", "evidence dataset", "suggested workflow", "important notice",
+    "summary", "email", "date", "subject", "from", "to", "scenario", "important",
+    "objective", "objectives", "note", "notes", "warning", "disclaimer", "evidence files",
+    "tracemind ai",
 }
+NON_PERSON_HEAD_WORDS = {
+    "synthetic", "evidence", "dataset", "scenario", "workflow", "account", "verification",
+    "report", "statement", "phishing", "access", "network", "records", "findings",
+    "disclaimer", "prototype", "timeline", "framework", "summary", "overview",
+    "training", "corporate", "digital", "forensic", "incident", "investigation",
+    "security", "system", "important", "suggested", "analysis",
+}
+NON_TECH_LOCATION_ABBREVS = {"ai", "it", "ip", "id", "ml", "utc", "ist", "gmt", "csv", "eml", "pdf", "txt", "zip"}
 NON_ORG_TOKENS = {"success", "failed", "failure", "pending", "ip", "unknown", "missing", "error"}
 ORG_SUFFIX_RE = re.compile(
     r"\b([A-Z][A-Za-z0-9&.\-]*(?:\s+[A-Z][A-Za-z0-9&.\-]*){0,3}\s+(?:Bank|Ltd|Limited|Pvt|Corp|Inc|Systems|FinTech|Technologies|Solutions|Enterprises))\b"
@@ -83,8 +94,16 @@ def extract_entities_for_record(
         if not cleaned or len(cleaned) < 2:
             return
         low_clean = cleaned.lower()
-        if ent_type == "PERSON" and low_clean in NON_PERSON_PAIRS:
+        if ent_type == "AMOUNT" and not any(ch.isdigit() for ch in cleaned):
             return
+        if ent_type == "LOCATION" and low_clean in NON_TECH_LOCATION_ABBREVS:
+            return
+        if ent_type == "PERSON":
+            if low_clean in NON_PERSON_PAIRS or low_clean in NON_PERSON_HEAD_WORDS or low_clean in NON_TECH_LOCATION_ABBREVS:
+                return
+            words_low = [w.strip(".,") for w in low_clean.split() if w.strip(".,")]
+            if not words_low or all(w in NON_PERSON_HEAD_WORDS or w in NON_TECH_LOCATION_ABBREVS for w in words_low):
+                return
         if ent_type == "ORGANISATION" and (low_clean in NON_ORG_TOKENS or low_clean in NON_PERSON_PAIRS):
             return
         if ent_type == "PERSON" and ("\n" in cleaned or "\r" in cleaned):
@@ -128,8 +147,16 @@ def extract_entities_for_record(
 
     m_speaker = CHAT_SPEAKER_RE.match(text.strip())
     if m_speaker:
-        candidate = m_speaker.group(1).strip()
-        if candidate.lower() not in {"row", "page", "email from", "subject", "date", "system", "alert", "time unknown", "finance desk"}:
+        has_ts_prefix = bool(m_speaker.group(1))
+        candidate = m_speaker.group(2).strip()
+        words = candidate.split()
+        cand_low = candidate.lower()
+        # Require either a timestamped chat prefix OR a multi-word name so document section headings
+        # such as "Scenario:", "Important:", or "Evidence files:" are never extracted as PERSON entities.
+        if (
+            cand_low not in {"row", "page", "email from", "subject", "date", "system", "alert", "time unknown", "finance desk"}
+            and (has_ts_prefix or len(words) >= 2)
+        ):
             add_ent("PERSON", candidate, "chat_speaker_pattern")
 
     for m in INITIAL_NAME_RE.findall(text):
@@ -141,12 +168,15 @@ def extract_entities_for_record(
     prose_for_names = text
     if structured_json and any(k in structured_json for k in ("activity", "event", "status", "source_ip", "ip_address")):
         prose_for_names = ""
-    elif re.match(r"^(?:from|to|subject|date|email\s+from|incident\s+\w+|statement\s+\w+|investigation\s+\w+|summary|reported\s+by|affected\s+employee)\s*:", prose_for_names, re.IGNORECASE):
+    elif re.match(r"^(?:from|to|subject|date|email\s+from|incident\s+\w+|statement\s+\w+|investigation\s+\w+|summary|reported\s+by|affected\s+employee|scenario|important|suggested\s+workflow|evidence\s+files)\s*:", prose_for_names, re.IGNORECASE):
         prose_for_names = re.sub(r"^[^:]+:\s*", "", prose_for_names)
 
     for m in CAP_PAIR_NAME_RE.findall(prose_for_names):
         low_m = m.lower()
         if low_m in NON_PERSON_PAIRS or low_m in org_norms:
+            continue
+        toks_m = low_m.split()
+        if any(tok in NON_PERSON_HEAD_WORDS for tok in toks_m):
             continue
         if any(
             suffix in low_m

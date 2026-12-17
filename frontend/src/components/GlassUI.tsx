@@ -1,9 +1,28 @@
 import React from 'react';
 import type { LucideIcon } from 'lucide-react';
 
+export type GlassVariant =
+  | 'subtle'
+  | 'standard'
+  | 'readable'
+  | 'solid'
+  | 'surface'
+  | 'elevated'
+  | 'interactive';
+
 interface GlassPanelProps extends React.HTMLAttributes<HTMLDivElement> {
-  variant?: 'surface' | 'elevated' | 'interactive';
+  variant?: GlassVariant;
 }
+
+const VARIANT_CLASS_MAP: Record<GlassVariant, string> = {
+  subtle: 'glass-subtle',
+  standard: 'glass-standard',
+  readable: 'glass-readable',
+  solid: 'glass-solid',
+  surface: 'glass-surface',
+  elevated: 'glass-card',
+  interactive: 'tm-surface-interactive',
+};
 
 export const GlassPanel: React.FC<GlassPanelProps> = ({
   variant = 'surface',
@@ -11,12 +30,7 @@ export const GlassPanel: React.FC<GlassPanelProps> = ({
   children,
   ...rest
 }) => {
-  const baseClass =
-    variant === 'elevated'
-      ? 'glass-card'
-      : variant === 'interactive'
-        ? 'tm-surface-interactive'
-        : 'glass-surface';
+  const baseClass = VARIANT_CLASS_MAP[variant] ?? 'glass-surface';
   return (
     <div className={`${baseClass} ${className}`} {...rest}>
       {children}
@@ -29,7 +43,7 @@ interface GlassPopoverProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 export const GlassPopover: React.FC<GlassPopoverProps> = ({ className = '', children, ...rest }) => (
-  <div className={`glass-popover ${className}`} {...rest}>
+  <div className={`glass-standard glass-popover ${className}`} {...rest}>
     {children}
   </div>
 );
@@ -45,7 +59,7 @@ export const GlassTooltip: React.FC<GlassTooltipProps> = ({ label, children, cla
     {children}
     <div
       role="tooltip"
-      className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-40 px-2.5 py-1.5 rounded-lg glass-tooltip text-[11px] whitespace-nowrap"
+      className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-40 px-2.5 py-1.5 rounded-lg glass-standard glass-tooltip text-[11px] whitespace-nowrap"
       style={{ color: 'var(--text-primary)' }}
     >
       {label}
