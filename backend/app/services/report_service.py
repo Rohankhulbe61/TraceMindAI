@@ -463,6 +463,19 @@ def generate_investigation_pdf(db: Session, investigation: Investigation) -> Pat
     )
 
     doc.build(story)
+    report_details: Dict[str, Any] = {
+        "filename": out_path.name,
+        "evidence_count": len(evidence_files),
+        "gap_count": len(evidence_gaps),
+    }
+    if settings.is_durable_object_storage:
+        from app.services.storage_service import build_object_key, store_object_bytes
+
+        report_key = build_object_key("reports", investigation.id, out_path.name)
+        backend_name, report_ref = store_object_bytes(report_key, out_path.read_bytes(), "application/pdf")
+        if report_ref:
+            report_details["storage_backend"] = backend_name
+            report_details["report_storage_ref"] = report_ref
     log_provenance_event(
         db,
         investigation_id=investigation.id,
@@ -471,7 +484,7 @@ def generate_investigation_pdf(db: Session, investigation: Investigation) -> Pat
         title=f"Generated forensic dossier PDF '{out_path.name}'",
         integrity_status="VERIFIED",
         actor=owner.display_name if owner and owner.display_name else "Lead Investigator",
-        details={"filename": out_path.name, "evidence_count": len(evidence_files), "gap_count": len(evidence_gaps)},
+        details=report_details,
     )
     db.commit()
     return out_path

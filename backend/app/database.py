@@ -1,34 +1,63 @@
 """Database engine, session management, declarative base, and lightweight column migration."""
 
 import threading
+from typing import Any, Dict
+from urllib.parse import urlparse
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import declarative_base, sessionmaker
-from app.config import settings
+from sqlalchemy.pool import NullPool
+from app.config import IS_VERCEL, normalize_database_url, settings
 
-connect_args = (
-    {"check_same_thread": False, "timeout": 30.0}
-    if settings.db_url.startswith("sqlite")
-    else {}
-)
 
+def build_engine_kwargs(db_url: str, *, is_vercel: bool = IS_VERCEL) -> Dict[str, Any]:
+    """Build SQLAlchemy engine kwargs compatible with both local SQLite and serverless PostgreSQL/PgBouncer."""
+    norm_url = normalize_database_url(db_url)
+    if norm_url.startswith("sqlite"):
+        return {
+            "connect_args": {"check_same_thread": False, "timeout": 30.0},
+            "future": True,
+        }
+
+    # PostgreSQL / Supabase / PgBouncer transaction pooler configuration
+    connect_args: Dict[str, Any] = {"prepare_threshold": None}
+    parsed = urlparse(norm_url)
+    host = (parsed.hostname or "").lower()
+    if host not in {"localhost", "127.0.0.1", "::1"} and "sslmode=" not in norm_url.lower():
+        connect_args["sslmode"] = "require"
+
+    kwargs: Dict[str, Any] = {
+        "connect_args": connect_args,
+        "pool_pre_ping": True,
+        "future": True,
+    }
+    if is_vercel:
+        # Stateless serverless functions work cleanly with NullPool + external PgBouncer/Supabase pooler
+        kwargs["poolclass"] = NullPool
+    else:
+        kwargs["pool_size"] = 5
+        kwargs["max_overflow"] = 5
+        kwargs["pool_recycle"] = 300
+    return kwargs
+
+
+_EFFECTIVE_DB_URL = normalize_database_url(settings.db_url)
 engine = create_engine(
-    settings.db_url,
-    connect_args=connect_args,
-    future=True,
+    _EFFECTIVE_DB_URL,
+    **build_engine_kwargs(_EFFECTIVE_DB_URL),
 )
 
 # Serializes heavy multi-step write pipelines (e.g. AI analysis + readiness writes)
 # inside the process so concurrent requests do not collide on SQLite locks.
 db_write_lock = threading.RLock()
 
-if settings.db_url.startswith("sqlite"):
+if _EFFECTIVE_DB_URL.startswith("sqlite"):
     @event.listens_for(engine, "connect")
     def _set_sqlite_pragma(dbapi_connection, connection_record):
         cursor = dbapi_connection.cursor()
         try:
             cursor.execute("PRAGMA foreign_keys=ON")
             cursor.execute("PRAGMA busy_timeout=30000")
-            if ":memory:" not in settings.db_url:
+            if ":memory:" not in _EFFECTIVE_DB_URL:
                 try:
                     cursor.execute("PRAGMA journal_mode=WAL")
                     cursor.execute("PRAGMA synchronous=NORMAL")
@@ -68,9 +97,27 @@ def ensure_runtime_initialized(target_engine=engine) -> None:
         _INITIALIZED_URLS.add(db_key)
 
 
+def get_postgres_migration_statements() -> list[str]:
+    """Return idempotent PostgreSQL DDL migration statements for upgrading existing schemas."""
+    return [
+        "ALTER TABLE investigations ADD COLUMN IF NOT EXISTS owner_uid VARCHAR(128) NOT NULL DEFAULT 'local-default'",
+        "ALTER TABLE evidence_files ADD COLUMN IF NOT EXISTS owner_uid VARCHAR(128) NOT NULL DEFAULT 'local-default'",
+        "ALTER TABLE evidence_files ADD COLUMN IF NOT EXISTS storage_mode VARCHAR(16) NOT NULL DEFAULT 'LOCAL'",
+        "ALTER TABLE evidence_files ADD COLUMN IF NOT EXISTS cloud_storage_path VARCHAR(512)",
+    ]
+
+
 def ensure_schema_migrations(target_engine=engine) -> None:
-    """Add newly introduced columns to existing SQLite tables without destroying data."""
-    if not str(target_engine.url).startswith("sqlite"):
+    """Add newly introduced columns to existing SQLite or PostgreSQL tables without destroying data."""
+    url_str = str(target_engine.url)
+    if url_str.startswith("postgresql"):
+        with target_engine.begin() as conn:
+            for stmt in get_postgres_migration_statements():
+                conn.execute(text(stmt))
+            Base.metadata.create_all(bind=target_engine)
+        return
+
+    if not url_str.startswith("sqlite"):
         return
     with target_engine.begin() as conn:
         inv_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(investigations)")).fetchall()}

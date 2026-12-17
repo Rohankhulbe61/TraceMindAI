@@ -43,11 +43,23 @@ router = APIRouter(prefix="/api", tags=["System"])
 
 @router.get("/health")
 def health_check():
+    from app.config import IS_VERCEL, settings
+
+    db_backend = "postgresql" if settings.is_postgres else "sqlite"
+    storage_backend = settings.active_object_storage_backend
+    ephemeral_runtime = bool(IS_VERCEL and not settings.is_postgres)
     return {
         "status": "healthy",
         "service": "TraceMind AI Backend",
         "version": "2.0.0",
         "workspace_mode": "local",
+        "database_backend": db_backend,
+        "object_storage_backend": storage_backend,
+        "durable_persistence": bool(
+            (settings.is_postgres or not IS_VERCEL)
+            and (settings.is_durable_object_storage or not IS_VERCEL)
+        ),
+        "ephemeral_fallback_active": ephemeral_runtime,
         "disclaimer": (
             "Investigative assistance prototype for local workspace use; configure authentication and "
             "access control before any public deployment."

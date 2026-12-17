@@ -34,6 +34,8 @@ from app.utils.security import generate_id
 def get_effective_config(db: Session) -> AnalysisConfig:
     cfg = db.query(AnalysisConfig).filter(AnalysisConfig.id == 1).first()
     if cfg is None:
+        from sqlalchemy.exc import IntegrityError
+
         cfg = AnalysisConfig(
             id=1,
             weight_semantic=settings.weight_semantic,
@@ -44,8 +46,13 @@ def get_effective_config(db: Session) -> AnalysisConfig:
             local_auth_enabled=False,
         )
         db.add(cfg)
-        db.commit()
-        db.refresh(cfg)
+        try:
+            db.commit()
+            db.refresh(cfg)
+        except IntegrityError:
+            # Concurrent serverless cold starts can race to create singleton config row id=1
+            db.rollback()
+            cfg = db.query(AnalysisConfig).filter(AnalysisConfig.id == 1).first()
     return cfg
 
 
@@ -96,6 +103,27 @@ def _run_investigation_analysis_impl(
         .all()
     )
 
+    # Snapshot prior investigator review decisions before clearing derived tables so re-analysis preserves human work
+    prior_tl_reviews = {
+        (e.record_id, e.event_category): e.review_status
+        for e in db.query(TimelineEvent).filter(TimelineEvent.investigation_id == investigation.id).all()
+        if e.review_status != "PENDING"
+    }
+    prior_con_reviews = {
+        (c.inconsistency_type, c.record_a_id, c.record_b_id or ""): (c.review_status, c.reviewer_notes)
+        for c in db.query(ConsistencyFinding).filter(ConsistencyFinding.investigation_id == investigation.id).all()
+        if c.review_status != "PENDING" or (c.reviewer_notes or "").strip()
+    }
+    def _ecve_review_key(f: ECVEFinding) -> tuple:
+        rec_ids = tuple(sorted(str(sr.get("record_id", "")) for sr in (f.supporting_records_json or []) if sr.get("record_id")))
+        return (f.ecve_level, f.source_record_id, f.page_or_timestamp, rec_ids, f.title)
+
+    prior_ecve_reviews = {
+        _ecve_review_key(f): (f.review_status, f.reviewer_notes, f.reviewed_at)
+        for f in db.query(ECVEFinding).filter(ECVEFinding.investigation_id == investigation.id).all()
+        if f.review_status != "PENDING" or (f.reviewer_notes or "").strip()
+    }
+
     # Clear previously computed derived tables so re-analysis stays clean and consistent
     db.query(ExtractedEntity).filter(ExtractedEntity.investigation_id == investigation.id).delete()
     db.query(TimelineEvent).filter(TimelineEvent.investigation_id == investigation.id).delete()
@@ -140,6 +168,8 @@ def _run_investigation_analysis_impl(
     # STEP 6: ChronoTrace Timeline Reconstruction
     timeline_events = reconstruct_timeline(investigation.id, evidence_files, records)
     for evt in timeline_events:
+        if (evt.record_id, evt.event_category) in prior_tl_reviews:
+            evt.review_status = prior_tl_reviews[(evt.record_id, evt.event_category)]
         db.add(evt)
 
     # STEP 7: EvidenceX Consistency Analysis
@@ -147,6 +177,9 @@ def _run_investigation_analysis_impl(
         investigation.id, evidence_files, records, timeline_events
     )
     for cf in consistency_findings:
+        con_key = (cf.inconsistency_type, cf.record_a_id, cf.record_b_id or "")
+        if con_key in prior_con_reviews:
+            cf.review_status, cf.reviewer_notes = prior_con_reviews[con_key]
         db.add(cf)
 
     # STEP 8: ECVE Classification
@@ -158,6 +191,9 @@ def _run_investigation_analysis_impl(
         consistency_findings,
     )
     for fnd in ecve_findings:
+        ecve_key = _ecve_review_key(fnd)
+        if ecve_key in prior_ecve_reviews:
+            fnd.review_status, fnd.reviewer_notes, fnd.reviewed_at = prior_ecve_reviews[ecve_key]
         db.add(fnd)
     db.flush()
 

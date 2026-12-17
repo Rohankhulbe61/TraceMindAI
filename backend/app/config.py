@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 from typing import List
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -11,15 +12,33 @@ IS_VERCEL = bool(os.environ.get("VERCEL"))
 RUNTIME_WRITABLE_DIR = Path("/tmp/tracemind") if IS_VERCEL else BASE_DIR
 
 
+_NON_LIBPQ_QUERY_PARAMS = {"pgbouncer", "connection_limit"}
+
+
+def normalize_database_url(raw_url: str) -> str:
+    """Normalize postgres URLs to SQLAlchemy psycopg3 driver URLs safe for Supabase Pooler."""
+    raw = (raw_url or "").strip()
+    if raw.startswith("postgres://"):
+        raw = "postgresql+psycopg://" + raw[len("postgres://") :]
+    elif raw.startswith("postgresql://"):
+        raw = "postgresql+psycopg://" + raw[len("postgresql://") :]
+    elif raw.startswith("postgresql+psycopg2://"):
+        raw = "postgresql+psycopg://" + raw[len("postgresql+psycopg2://") :]
+
+    if raw.startswith("postgresql+psycopg://") and "?" in raw:
+        parts = urlsplit(raw)
+        pairs = parse_qsl(parts.query, keep_blank_values=True)
+        filtered = [(k, v) for k, v in pairs if k.lower() not in _NON_LIBPQ_QUERY_PARAMS]
+        if len(filtered) != len(pairs):
+            raw = urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(filtered), parts.fragment))
+    return raw
+
+
 def _resolve_default_db_url() -> str:
-    for env_key in ("TRACEMIND_DB_URL", "DATABASE_URL", "POSTGRES_URL"):
+    for env_key in ("TRACEMIND_DB_URL", "DATABASE_URL", "POSTGRES_URL", "POSTGRES_PRISMA_URL"):
         raw = os.environ.get(env_key, "").strip()
         if raw:
-            if raw.startswith("postgres://"):
-                return "postgresql+psycopg://" + raw[len("postgres://") :]
-            if raw.startswith("postgresql://"):
-                return "postgresql+psycopg://" + raw[len("postgresql://") :]
-            return raw
+            return normalize_database_url(raw)
     return f"sqlite:///{(RUNTIME_WRITABLE_DIR / 'tracemind.db').as_posix()}"
 
 
@@ -38,6 +57,13 @@ class Settings(BaseSettings):
     max_file_size_mb: int = 25
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174"
 
+    # Optional durable object storage (server-only env vars; never exposed to frontend)
+    object_storage_provider: str = os.environ.get("TRACEMIND_OBJECT_STORAGE_PROVIDER", "auto")
+    supabase_url: str = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
+    supabase_service_role_key: str = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+    supabase_storage_bucket: str = os.environ.get("SUPABASE_STORAGE_BUCKET", "tracemind-evidence").strip() or "tracemind-evidence"
+    blob_read_write_token: str = os.environ.get("BLOB_READ_WRITE_TOKEN", "").strip()
+
     # AI & Correlation defaults
     embedding_model: str = "all-MiniLM-L6-v2"
     spacy_model: str = "en_core_web_sm"
@@ -45,6 +71,23 @@ class Settings(BaseSettings):
     weight_entity: float = 0.35
     weight_temporal: float = 0.20
     correlation_threshold: float = 0.38
+
+    @property
+    def is_postgres(self) -> bool:
+        return normalize_database_url(self.db_url).startswith("postgresql")
+
+    @property
+    def active_object_storage_backend(self) -> str:
+        pref = (self.object_storage_provider or "auto").strip().lower()
+        if pref == "supabase" or (pref == "auto" and self.supabase_url and self.supabase_service_role_key):
+            return "supabase"
+        if pref == "vercel_blob" or (pref == "auto" and self.blob_read_write_token):
+            return "vercel_blob"
+        return "local"
+
+    @property
+    def is_durable_object_storage(self) -> bool:
+        return self.active_object_storage_backend in {"supabase", "vercel_blob"}
 
     @property
     def cors_origin_list(self) -> List[str]:

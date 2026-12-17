@@ -20,8 +20,15 @@ CAP_PAIR_NAME_RE = re.compile(r"\b([A-Z][a-z]{2,}\s+[A-Z][a-z]{2,})\b")
 NON_PERSON_PAIRS = {
     "time unknown", "missing timestamp", "attached file", "bank statement", "finance desk",
     "wire request", "approval memo", "audit log", "email from", "subject line", "it support",
-    "friday lunch", "basement parking", "pending review", "disbursement executed",
+    "it support team", "support team", "friday lunch", "basement parking", "pending review",
+    "disbursement executed", "successful login", "login attempt", "mailbox access",
+    "mailbox read", "mailbox search", "password reset", "session activity", "incident reference",
+    "affected employee", "incident date", "investigation status", "under review", "statement id",
+    "account verification", "verification required", "verification email", "email verification",
+    "reported by", "source ip", "mail server", "corporate mailbox", "corporate email",
+    "summary", "email", "date", "subject", "from", "to",
 }
+NON_ORG_TOKENS = {"success", "failed", "failure", "pending", "ip", "unknown", "missing", "error"}
 ORG_SUFFIX_RE = re.compile(
     r"\b([A-Z][A-Za-z0-9&.\-]*(?:\s+[A-Z][A-Za-z0-9&.\-]*){0,3}\s+(?:Bank|Ltd|Limited|Pvt|Corp|Inc|Systems|FinTech|Technologies|Solutions|Enterprises))\b"
 )
@@ -75,7 +82,14 @@ def extract_entities_for_record(
         cleaned = str(value).strip(" .,;:\"'<>[]()")
         if not cleaned or len(cleaned) < 2:
             return
-        norm = cleaned.lower() if ent_type in {"EMAIL", "PERSON", "ORGANISATION", "LOCATION"} else cleaned.upper()
+        low_clean = cleaned.lower()
+        if ent_type == "PERSON" and low_clean in NON_PERSON_PAIRS:
+            return
+        if ent_type == "ORGANISATION" and (low_clean in NON_ORG_TOKENS or low_clean in NON_PERSON_PAIRS):
+            return
+        if ent_type == "PERSON" and ("\n" in cleaned or "\r" in cleaned):
+            return
+        norm = low_clean if ent_type in {"EMAIL", "PERSON", "ORGANISATION", "LOCATION"} else cleaned.upper()
         key = (ent_type, norm)
         if key in seen:
             return
@@ -122,13 +136,25 @@ def extract_entities_for_record(
         add_ent("PERSON", m, "initial_name_pattern")
 
     org_norms = {e["normalized_value"] for e in found if e["entity_type"] == "ORGANISATION"}
-    for m in CAP_PAIR_NAME_RE.findall(text):
+    # Strip leading "Key: " labels so capitalized field headers (e.g. "Incident Reference:", "Subject:")
+    # and CSV event/activity/status columns aren't misclassified as PERSON entities.
+    prose_for_names = text
+    if structured_json and any(k in structured_json for k in ("activity", "event", "status", "source_ip", "ip_address")):
+        prose_for_names = ""
+    elif re.match(r"^(?:from|to|subject|date|email\s+from|incident\s+\w+|statement\s+\w+|investigation\s+\w+|summary|reported\s+by|affected\s+employee)\s*:", prose_for_names, re.IGNORECASE):
+        prose_for_names = re.sub(r"^[^:]+:\s*", "", prose_for_names)
+
+    for m in CAP_PAIR_NAME_RE.findall(prose_for_names):
         low_m = m.lower()
         if low_m in NON_PERSON_PAIRS or low_m in org_norms:
             continue
         if any(
             suffix in low_m
-            for suffix in ("bank", "ltd", "limited", "corp", "inc", "systems", "desk", "invoice", "memo", "alert", "missing", "statement", "attached")
+            for suffix in (
+                "bank", "ltd", "limited", "corp", "inc", "systems", "desk", "invoice", "memo",
+                "alert", "missing", "statement", "attached", "login", "reset", "mailbox",
+                "activity", "verification", "reference", "employee", "review", "support",
+            )
         ):
             continue
         add_ent("PERSON", m, "regex_name_pattern")
@@ -193,8 +219,10 @@ def compute_entity_similarity(entities_a: List[Dict[str, Any]], entities_b: List
     map_a = {(e["entity_type"], e["normalized_value"]): e for e in entities_a}
     map_b = {(e["entity_type"], e["normalized_value"]): e for e in entities_b}
 
-    # Exact matches
+    # Exact matches (exclude DATE/TIME so calendar-date overlap is scored strictly by temporal_T, not entity_M)
     for key, ent_a in map_a.items():
+        if key[0] in {"DATE", "TIME"}:
+            continue
         if key in map_b:
             etype, norm_val = key
             if etype in strong_types:

@@ -109,6 +109,20 @@ def ingest_evidence_bytes(
     original_path.write_bytes(raw_bytes)
     shutil.copy2(original_path, working_path)
 
+    effective_storage_mode = storage_mode if storage_mode in {"LOCAL", "CLOUD"} else "LOCAL"
+    effective_cloud_path = cloud_storage_path
+    if settings.is_durable_object_storage:
+        from app.services.storage_service import build_object_key, store_object_bytes
+
+        mime = content_type or "application/octet-stream"
+        orig_key = build_object_key("originals", investigation.id, stored_filename)
+        work_key = build_object_key("working", investigation.id, stored_filename)
+        _, orig_ref = store_object_bytes(orig_key, raw_bytes, mime)
+        store_object_bytes(work_key, raw_bytes, mime)
+        if orig_ref:
+            effective_storage_mode = "CLOUD"
+            effective_cloud_path = orig_ref
+
     evidence = EvidenceFile(
         id=evidence_id,
         owner_uid=owner_uid,
@@ -120,8 +134,8 @@ def ingest_evidence_bytes(
         sha256_hash=sha256_hash,
         original_path=str(original_path),
         working_path=str(working_path),
-        storage_mode=storage_mode if storage_mode in {"LOCAL", "CLOUD"} else "LOCAL",
-        cloud_storage_path=cloud_storage_path,
+        storage_mode=effective_storage_mode,
+        cloud_storage_path=effective_cloud_path,
         processing_status="UPLOADED",
         extraction_status="PENDING",
         extracted_text="",

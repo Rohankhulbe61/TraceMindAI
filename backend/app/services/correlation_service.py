@@ -1,5 +1,6 @@
 """Engine 1: TraceMind Core - Cross-source evidence correlation, search, and NetworkX graph."""
 
+from datetime import datetime, timezone
 import math
 from typing import Any, Dict, List, Optional, Tuple
 import networkx as nx
@@ -19,14 +20,25 @@ from app.services.embedding_service import (
 from app.services.entity_service import compute_entity_similarity
 
 
+def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
+    """Normalize SQLite-naive or Postgres-aware datetimes to UTC for safe arithmetic."""
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
 def compute_temporal_proximity(rec_a: EvidenceRecord, rec_b: EvidenceRecord) -> Optional[float]:
     """Compute temporal proximity T in [0, 1] when both records have normalized UTC timestamps.
 
     Returns None when either timestamp is missing so missing values are handled explicitly.
     """
-    if rec_a.timestamp_normalized is None or rec_b.timestamp_normalized is None:
+    ta = _as_utc(rec_a.timestamp_normalized)
+    tb = _as_utc(rec_b.timestamp_normalized)
+    if ta is None or tb is None:
         return None
-    delta_hours = abs((rec_a.timestamp_normalized - rec_b.timestamp_normalized).total_seconds()) / 3600.0
+    delta_hours = abs((ta - tb).total_seconds()) / 3600.0
     # Smooth exponential decay: 0h -> 1.0, 2h -> 0.72, 6h -> 0.37, 24h -> 0.02
     return round(math.exp(-delta_hours / 6.0), 4)
 
@@ -90,8 +102,12 @@ def discover_cross_source_correlations(
     correlations: List[Dict[str, Any]] = []
     for i in range(len(records)):
         rec_a = records[i]
+        if (rec_a.structured_json or {}).get("is_metadata_header"):
+            continue
         for j in range(i + 1, len(records)):
             rec_b = records[j]
+            if (rec_b.structured_json or {}).get("is_metadata_header"):
+                continue
             # Focus on cross-source discovery across different evidence files
             if rec_a.evidence_id == rec_b.evidence_id:
                 continue
@@ -136,8 +152,26 @@ def discover_cross_source_correlations(
                 )
 
     correlations.sort(key=lambda c: c["combined_score"], reverse=True)
-    # Cap overly dense cross-product while preserving highest-signal links
-    return correlations[:45], emb_backend
+    # Preserve cross-file-pair diversity so high-volume CSV pairs do not crowd out emails/chats/statements
+    selected: List[Dict[str, Any]] = []
+    selected_ids: set[int] = set()
+    pair_counts: Dict[Tuple[str, str], int] = {}
+    for idx, corr in enumerate(correlations):
+        pair_key = tuple(sorted([corr["record_a"].evidence_id, corr["record_b"].evidence_id]))
+        if pair_counts.get(pair_key, 0) < 3:
+            pair_counts[pair_key] = pair_counts.get(pair_key, 0) + 1
+            selected.append(corr)
+            selected_ids.add(idx)
+            if len(selected) >= 45:
+                break
+    if len(selected) < 45:
+        for idx, corr in enumerate(correlations):
+            if idx not in selected_ids:
+                selected.append(corr)
+                if len(selected) >= 45:
+                    break
+    selected.sort(key=lambda c: c["combined_score"], reverse=True)
+    return selected, emb_backend
 
 
 def search_records(

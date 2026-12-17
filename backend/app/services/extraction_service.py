@@ -12,7 +12,12 @@ from typing import Any, Dict, List, Tuple
 import pymupdf as fitz
 from docx import Document
 
-from app.services.timestamp_utils import extract_timestamp_from_text, parse_timestamp_to_utc
+from app.services.timestamp_utils import (
+    DATETIME_PATTERNS,
+    extract_document_date_hint,
+    extract_timestamp_from_text,
+    parse_timestamp_to_utc,
+)
 from app.utils.security import sanitize_text
 
 
@@ -94,6 +99,16 @@ def _extract_pdf(path: Path) -> Tuple[str, Dict[str, Any], List[Dict[str, Any]]]
 def _extract_eml(path: Path) -> Tuple[str, Dict[str, Any], List[Dict[str, Any]]]:
     raw_bytes = path.read_bytes()
     msg = BytesParser(policy=policy.default).parsebytes(raw_bytes)
+    leading_ws_corrected = False
+    if not any(msg.get(h) for h in ("From", "To", "Subject", "Date")):
+        stripped_bytes = raw_bytes.lstrip(b"\r\n\t ")
+        if re.match(
+            rb"^(?:From|To|Date|Subject|Received|MIME-Version|Message-ID|Content-Type):",
+            stripped_bytes,
+            re.IGNORECASE,
+        ):
+            msg = BytesParser(policy=policy.default).parsebytes(stripped_bytes)
+            leading_ws_corrected = True
 
     from_addr = str(msg.get("From", "") or "")
     to_addr = str(msg.get("To", "") or "")
@@ -103,8 +118,19 @@ def _extract_eml(path: Path) -> Tuple[str, Dict[str, Any], List[Dict[str, Any]]]
     message_id = str(msg.get("Message-ID", "") or "")
     received_headers = [str(h) for h in msg.get_all("Received", [])]
     x_orig_ip = str(msg.get("X-Originating-IP", "") or "")
+    auth_results = str(msg.get("Authentication-Results", "") or "")
 
     dt_utc, tz_label = parse_timestamp_to_utc(date_hdr)
+
+    missing_transport_headers = []
+    if not message_id:
+        missing_transport_headers.append("Message-ID")
+    if not received_headers:
+        missing_transport_headers.append("Received")
+    if not x_orig_ip:
+        missing_transport_headers.append("X-Originating-IP")
+    if not auth_results:
+        missing_transport_headers.append("Authentication-Results")
 
     metadata = {
         "from": from_addr,
@@ -114,8 +140,11 @@ def _extract_eml(path: Path) -> Tuple[str, Dict[str, Any], List[Dict[str, Any]]]
         "date": date_hdr,
         "message_id": message_id,
         "x_originating_ip": x_orig_ip,
+        "authentication_results": auth_results,
         "received_count": len(received_headers),
         "received_headers": received_headers[:5],
+        "missing_transport_headers": missing_transport_headers,
+        "leading_whitespace_corrected": leading_ws_corrected,
     }
 
     body_parts: List[str] = []
@@ -166,6 +195,8 @@ def _extract_eml(path: Path) -> Tuple[str, Dict[str, Any], List[Dict[str, Any]]]
                 "date": date_hdr,
                 "message_id": message_id,
                 "x_originating_ip": x_orig_ip,
+                "received_count": len(received_headers),
+                "missing_transport_headers": missing_transport_headers,
             },
         }
     ]
@@ -174,23 +205,26 @@ def _extract_eml(path: Path) -> Tuple[str, Dict[str, Any], List[Dict[str, Any]]]
     if not paragraphs and body_text:
         paragraphs = [body_text]
 
+    doc_date_hint = dt_utc.strftime("%Y-%m-%d") if dt_utc else None
     for idx, para in enumerate(paragraphs, start=1):
-        p_raw_ts, p_dt_utc, p_tz = extract_timestamp_from_text(para)
-        # Inherit email Date header only for chronological anchoring when body paragraph lacks explicit timestamp
+        clean_para = " ".join(ln.strip() for ln in para.splitlines() if ln.strip())
+        p_raw_ts, p_dt_utc, p_tz = extract_timestamp_from_text(clean_para, document_date_hint=doc_date_hint)
+        # Keep p_raw_ts None if the body paragraph carries no distinct timestamp of its own;
+        # inherit dt_utc strictly for correlation proximity while avoiding duplicate timeline events.
         records.append(
             {
                 "record_index": idx,
                 "page_or_row": f"Body Paragraph {idx}",
-                "timestamp_raw": p_raw_ts or (date_hdr or None),
+                "timestamp_raw": p_raw_ts,
                 "timestamp_normalized": p_dt_utc or dt_utc,
                 "timezone_detected": p_tz if p_raw_ts else tz_label,
-                "content": para,
+                "content": clean_para,
                 "structured_json": {
                     "kind": "email_body",
                     "from": from_addr,
                     "to": to_addr,
                     "subject": subject,
-                    "inherited_email_date": not bool(p_raw_ts),
+                    "inherited_email_date": not bool(p_raw_ts) and bool(dt_utc),
                 },
             }
         )
@@ -199,34 +233,117 @@ def _extract_eml(path: Path) -> Tuple[str, Dict[str, Any], List[Dict[str, Any]]]
     return full_text, metadata, records
 
 
+_STATIC_HEADER_KEY_RE = re.compile(
+    r"^(statement\s+id|incident\s+reference|reference|reported\s+by|affected\s+employee|incident\s+date|date|report\s+date|summary|it\s+records\s+indicate|investigation\s+status|regards)\s*:",
+    re.IGNORECASE,
+)
+
+
+def _is_standalone_timestamp_line(line: str) -> bool:
+    s = line.strip()
+    if not s:
+        return False
+    for pat in DATETIME_PATTERNS:
+        m = pat.fullmatch(s)
+        if m:
+            return True
+    return False
+
+
+def _starts_discrete_line(line: str) -> bool:
+    s = line.strip()
+    if s.startswith(("- ", "* ", "[")):
+        return True
+    for pat in DATETIME_PATTERNS:
+        if pat.match(s):
+            return True
+    if _STATIC_HEADER_KEY_RE.match(s):
+        return True
+    return False
+
+
 def _extract_txt(path: Path) -> Tuple[str, Dict[str, Any], List[Dict[str, Any]]]:
     raw_text = path.read_text(encoding="utf-8", errors="replace")
     cleaned = sanitize_text(raw_text, max_length=200000)
     lines = cleaned.splitlines()
+    doc_date_hint = extract_document_date_hint(cleaned)
     metadata = {
         "line_count": len(lines),
         "char_count": len(cleaned),
+        "document_date_hint": doc_date_hint or "",
     }
 
-    records: List[Dict[str, Any]] = []
-    rec_idx = 0
-    for line_no, line in enumerate(lines, start=1):
-        stripped = line.strip()
+    # Group lines into logical blocks (chat timestamp + wrapped speaker block, bullet lines,
+    # metadata headers, or wrapped narrative prose paragraphs) preserving exact line provenance.
+    blocks: List[Tuple[int, int, str, bool]] = []
+    n = len(lines)
+    i = 0
+    while i < n:
+        stripped = lines[i].strip()
         if not stripped:
+            i += 1
             continue
-        raw_ts, dt_utc, tz_label = extract_timestamp_from_text(stripped)
+
+        # 1. Standalone timestamp header line followed by wrapped speaker/log lines in same block
+        if _is_standalone_timestamp_line(stripped):
+            ts_line = stripped
+            start_no = i + 1
+            j = i + 1
+            body_lines: List[str] = []
+            while j < n and lines[j].strip() and not _is_standalone_timestamp_line(lines[j].strip()):
+                body_lines.append(lines[j].strip())
+                j += 1
+            if body_lines:
+                merged = f"[{ts_line}] " + " ".join(body_lines)
+                blocks.append((start_no, j, merged, False))
+                i = j
+                continue
+            blocks.append((start_no, start_no, ts_line, True))
+            i += 1
+            continue
+
+        # 2. Explicit discrete lines (bullets, bracketed logs, timestamp-prefixed lines, metadata headers)
+        if _starts_discrete_line(stripped):
+            blocks.append((i + 1, i + 1, stripped, bool(_STATIC_HEADER_KEY_RE.match(stripped))))
+            i += 1
+            continue
+
+        # 3. Wrapped narrative prose paragraph until blank line or next discrete/timestamp line
+        start_no = i + 1
+        para_lines = [stripped]
+        j = i + 1
+        while j < n and lines[j].strip() and not _starts_discrete_line(lines[j].strip()) and not _is_standalone_timestamp_line(lines[j].strip()):
+            para_lines.append(lines[j].strip())
+            j += 1
+        blocks.append((start_no, j, " ".join(para_lines), False))
+        i = j
+
+    records: List[Dict[str, Any]] = []
+    for rec_idx, (start_no, end_no, text_block, is_meta_header) in enumerate(blocks):
+        raw_ts, dt_utc, tz_label = extract_timestamp_from_text(
+            text_block,
+            document_date_hint=doc_date_hint,
+        )
+        loc = f"Line {start_no}" if start_no == end_no else f"Lines {start_no}-{end_no}"
+        struct: Dict[str, Any] = {
+            "line": start_no,
+            "end_line": end_no,
+            "is_metadata_header": is_meta_header,
+        }
+        if doc_date_hint and raw_ts and dt_utc and "doc date" in tz_label:
+            struct["inferred_date_from_doc_header"] = True
+            struct["document_date_hint"] = doc_date_hint
         records.append(
             {
                 "record_index": rec_idx,
-                "page_or_row": f"Line {line_no}",
+                "page_or_row": loc,
                 "timestamp_raw": raw_ts,
                 "timestamp_normalized": dt_utc,
                 "timezone_detected": tz_label,
-                "content": stripped,
-                "structured_json": {"line": line_no},
+                "content": text_block,
+                "structured_json": struct,
             }
         )
-        rec_idx += 1
 
     return cleaned, metadata, records
 

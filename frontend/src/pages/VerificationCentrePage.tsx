@@ -16,15 +16,23 @@ export const VerificationCentrePage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'OBSERVED_FACT' | 'CORRELATED_FINDING' | 'INVESTIGATIVE_HYPOTHESIS' | 'GROUPS' | 'AUDIT'>('CORRELATED_FINDING');
   const [statusFilter, setStatusFilter] = useState(() => (searchParams.get('status') || '').toUpperCase());
   const [notesDraft, setNotesDraft] = useState<Record<string, string>>({});
-  const [reviewerName, setReviewerName] = useState(userProfile?.display_name || 'Lead Investigator');
+  const defaultReviewerIdentity =
+    (userProfile?.display_name && userProfile.display_name !== 'Lead Investigator'
+      ? userProfile.display_name
+      : userProfile?.email) || '';
+  const [reviewerName, setReviewerName] = useState(defaultReviewerIdentity);
   const [page, setPage] = useState(1);
   const pageSize = 10;
 
   useEffect(() => {
-    if (userProfile?.display_name) {
-      setReviewerName(userProfile.display_name);
+    const resolved =
+      (userProfile?.display_name && userProfile.display_name !== 'Lead Investigator'
+        ? userProfile.display_name
+        : userProfile?.email) || '';
+    if (resolved) {
+      setReviewerName(resolved);
     }
-  }, [userProfile?.display_name]);
+  }, [userProfile?.display_name, userProfile?.email]);
 
   const loadVerification = useCallback(async () => {
     if (!activeInvestigationId) {
@@ -63,7 +71,7 @@ export const VerificationCentrePage: React.FC = () => {
       await api.reviewFinding(findingId, {
         review_status: reviewStatus,
         reviewer_notes: notesDraft[findingId] || '',
-        reviewer: reviewerName.trim() || 'Lead Investigator',
+        reviewer: reviewerName.trim() || defaultReviewerIdentity || 'Local Investigator',
         target_type: 'ECVE_FINDING',
       });
       notify('success', `Finding ${findingId} marked ${reviewStatus} and logged to audit trail.`);
@@ -108,12 +116,24 @@ export const VerificationCentrePage: React.FC = () => {
                     <span
                       className="text-[11px] font-mono px-2 py-0.5 rounded"
                       style={{
-                        backgroundColor: 'var(--accent-primary-soft)',
-                        color: 'var(--accent-primary)',
-                        border: '1px solid var(--accent-primary-border)',
+                        backgroundColor:
+                          f.score_breakdown_json?.correlation_strength === 'WEAK_SINGLE_SIGNAL'
+                            ? 'var(--status-warning-bg)'
+                            : 'var(--accent-primary-soft)',
+                        color:
+                          f.score_breakdown_json?.correlation_strength === 'WEAK_SINGLE_SIGNAL'
+                            ? 'var(--status-warning)'
+                            : 'var(--accent-primary)',
+                        border: `1px solid ${
+                          f.score_breakdown_json?.correlation_strength === 'WEAK_SINGLE_SIGNAL'
+                            ? 'var(--status-warning-border)'
+                            : 'var(--accent-primary-border)'
+                        }`,
                       }}
                     >
-                      Algorithmic Overlap S={f.algorithmic_score.toFixed(2)}
+                      {f.score_breakdown_json?.correlation_strength === 'WEAK_SINGLE_SIGNAL'
+                        ? `Weak Signal Overlap S=${f.algorithmic_score.toFixed(2)}`
+                        : `Algorithmic Overlap S=${f.algorithmic_score.toFixed(2)}`}
                     </span>
                   )}
                 </div>

@@ -1,5 +1,6 @@
 """Engine 2: ChronoTrace - AI-assisted digital incident timeline reconstruction."""
 
+from datetime import datetime, timezone
 from typing import Dict, List, Optional, Tuple
 from app.models.entities import EvidenceFile, EvidenceRecord, TimelineEvent
 from app.services.ai_models import (
@@ -91,13 +92,23 @@ def classify_event_category(record: EvidenceRecord, evidence: Optional[EvidenceF
 
 def is_event_worthy_record(record: EvidenceRecord, nlp_signals: Optional[Dict] = None) -> bool:
     """Determine if a record represents a timeline event via timestamps, NER dates, or action verbs."""
+    structured = record.structured_json or {}
+    # Email body paragraphs without an independent timestamp inherit email date only for search/correlation;
+    # Email Header already anchors the email's timestamp in ChronoTrace without duplicate entries.
+    if structured.get("kind") == "email_body" and structured.get("inherited_email_date") and not record.timestamp_raw:
+        return False
+    # Static document headers (e.g., "Statement ID: ST-014", "Date: 2026-12-10", "Reported by: ...")
+    # provide document metadata rather than independent chronological events.
+    if structured.get("is_metadata_header") and not record.timestamp_raw:
+        return False
+
     if record.timestamp_raw or record.timestamp_normalized:
         return True
     txt = (record.content or "").lower()
     if any(marker in txt for marker in ("timestamp", "missing", "time unknown", "undated")):
         return True
     sig = nlp_signals if nlp_signals is not None else extract_nlp_signals(record.content or "")
-    if sig.get("has_action_verb") or sig.get("temporal_mentions"):
+    if sig.get("has_action_verb"):
         return True
     return any(kw in txt for kw in EVENT_KEYWORDS)
 
@@ -176,16 +187,16 @@ def reconstruct_timeline(
                 investigation_id=investigation_id,
                 evidence_id=rec.evidence_id,
                 record_id=rec.id,
-                source_filename=rec.source_filename,
-                source_location=rec.page_or_row,
-                description=rec.content[:500],
-                event_category=category,
-                original_timestamp=raw_ts,
-                normalized_timestamp=norm_ts,
-                timezone_info=tz_info,
-                timestamp_status=ts_status,
+                source_filename=(rec.source_filename or "")[:255],
+                source_location=(rec.page_or_row or "")[:64],
+                description=(rec.content or "")[:500],
+                event_category=(category or "")[:64],
+                original_timestamp=raw_ts[:128] if raw_ts else None,
+                normalized_timestamp=_as_utc(norm_ts),
+                timezone_info=(tz_info or "")[:64],
+                timestamp_status=(ts_status or "")[:32],
                 discrepancy_note=None,
-                uncertainty_note=uncertainty_note,
+                uncertainty_note=(uncertainty_note or "")[:255],
                 confidence_indicator=confidence,
                 review_status="PENDING",
             )
@@ -194,15 +205,143 @@ def reconstruct_timeline(
     # Detect timestamp discrepancies & causal workflow inversions using AI stage classifier + outlier detection
     _flag_timestamp_discrepancies(events, records)
 
+    # Consolidate cross-source duplicate representations of the exact same event
+    # (same UTC minute + compatible action / shared identifiers across distinct files)
+    events = _consolidate_cross_source_events(events, records, ev_map)
+
     # Chronological sort: valid normalized timestamps first, missing timestamps at the end preserving source order
     events.sort(
         key=lambda e: (
             0 if e.normalized_timestamp is not None else 1,
-            e.normalized_timestamp.timestamp() if e.normalized_timestamp is not None else float("inf"),
+            _as_utc(e.normalized_timestamp).timestamp() if e.normalized_timestamp is not None else float("inf"),
             e.source_filename,
         )
     )
     return events
+
+
+def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
+    """Normalize SQLite-naive or Postgres-aware datetimes to UTC for safe arithmetic."""
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def _action_signature(text: str) -> str:
+    low = (text or "").lower()
+    if "password reset" in low or "reset password" in low or "reset my password" in low:
+        return "PASSWORD_RESET"
+    if "failed" in low and ("login" in low or "attempt" in low or "auth" in low):
+        return "LOGIN_FAILED"
+    if ("success" in low or "successful" in low or "authentication" in low) and ("login" in low or "auth" in low):
+        if "failed" not in low:
+            return "LOGIN_SUCCESS"
+    if any(tok in low for tok in ("mailbox access", "mailbox accessed", "mailbox read", "accessed at")):
+        return "MAILBOX_ACCESS"
+    if "mailbox search" in low:
+        return "MAILBOX_SEARCH"
+    if "session activity" in low:
+        return "SESSION_ACTIVITY"
+    if any(tok in low for tok in ("verification email", "suspicious email", "urgent: account verification", "email received", "claiming to be from")):
+        return "EMAIL_RECEIVED"
+    return "OTHER"
+
+
+def _source_priority(ev: Optional[EvidenceFile], filename: str) -> int:
+    fmt = (ev.file_format if ev else "").upper()
+    low = (filename or "").lower()
+    if fmt == "CSV" and ("login" in low or "auth" in low):
+        return 0
+    if fmt == "CSV":
+        return 1
+    if fmt == "EML":
+        return 2
+    if "chat" in low:
+        return 3
+    if "statement" in low:
+        return 4
+    return 5
+
+
+def _consolidate_cross_source_events(
+    events: List[TimelineEvent],
+    records: List[EvidenceRecord],
+    ev_map: Dict[str, EvidenceFile],
+) -> List[TimelineEvent]:
+    """Merge cross-file duplicates of the same real-world timestamped event while keeping all source refs."""
+    if len(events) < 2:
+        return events
+
+    rec_map = {r.id: r for r in records}
+    dated = [e for e in events if e.normalized_timestamp is not None and e.timestamp_status != "MISSING_TIMESTAMP"]
+    undated = [e for e in events if e not in dated]
+
+    # Sort dated canonically by timestamp then primary source priority so machine logs win as canonical record
+    dated.sort(
+        key=lambda e: (
+            _as_utc(e.normalized_timestamp).timestamp(),
+            _source_priority(ev_map.get(e.evidence_id), e.source_filename),
+            e.source_filename,
+        )
+    )
+
+    consolidated: List[TimelineEvent] = []
+    consumed: set[str] = set()
+
+    for i, anchor in enumerate(dated):
+        if anchor.id in consumed:
+            continue
+        consumed.add(anchor.id)
+        group = [anchor]
+        anchor_sig = _action_signature(anchor.description)
+        anchor_rec = rec_map.get(anchor.record_id)
+        anchor_ips = {
+            e.get("normalized_value")
+            for e in (anchor_rec.entities_json or [] if anchor_rec else [])
+            if e.get("entity_type") == "IP_ADDRESS"
+        }
+
+        for j in range(i + 1, len(dated)):
+            cand = dated[j]
+            if cand.id in consumed or cand.evidence_id == anchor.evidence_id:
+                continue
+            delta_sec = abs((_as_utc(cand.normalized_timestamp) - _as_utc(anchor.normalized_timestamp)).total_seconds())
+            if delta_sec > 60:
+                continue
+            # Do not merge events already flagged with conflicting timestamps unless they share the exact minute
+            cand_sig = _action_signature(cand.description)
+            if anchor_sig == "OTHER" or cand_sig == "OTHER":
+                continue
+            if anchor_sig != cand_sig:
+                continue
+            cand_rec = rec_map.get(cand.record_id)
+            cand_ips = {
+                e.get("normalized_value")
+                for e in (cand_rec.entities_json or [] if cand_rec else [])
+                if e.get("entity_type") == "IP_ADDRESS"
+            }
+            if anchor_ips and cand_ips and anchor_ips.isdisjoint(cand_ips):
+                continue
+            group.append(cand)
+            consumed.add(cand.id)
+
+        if len(group) > 1:
+            refs = [f"{e.source_filename} ({e.source_location})" for e in group]
+            reason_parts = [f"UTC timestamp match ({anchor.normalized_timestamp.strftime('%Y-%m-%d %H:%MZ')})"]
+            reason_parts.append(f"matching action '{anchor_sig}'")
+            if anchor_ips:
+                reason_parts.append(f"shared IP {', '.join(sorted(anchor_ips))}")
+            anchor.uncertainty_note = (
+                f"Corroborated across {len(group)} sources: {', '.join(refs)}. "
+                f"Grouped via {'; '.join(reason_parts)}. Original note: {anchor.uncertainty_note}"
+            )[:255]
+            anchor.confidence_indicator = round(min(0.99, anchor.confidence_indicator + 0.06), 3)
+            # Keep the highest-priority source filename cleanly while preserving full source list in uncertainty_note
+        consolidated.append(anchor)
+
+    return consolidated + undated
 
 
 def _flag_timestamp_discrepancies(events: List[TimelineEvent], records: List[EvidenceRecord]) -> None:
@@ -244,17 +383,19 @@ def _flag_timestamp_discrepancies(events: List[TimelineEvent], records: List[Evi
                 a, b = group[i], group[j]
                 if a.evidence_id == b.evidence_id:
                     continue
-                diff_minutes = abs((a.normalized_timestamp - b.normalized_timestamp).total_seconds()) / 60.0
+                diff_minutes = abs((_as_utc(a.normalized_timestamp) - _as_utc(b.normalized_timestamp)).total_seconds()) / 60.0
 
                 stage_a, conf_a, _ = stage_by_evt.get(a.id, ("INITIATION", 0.0, ""))
                 stage_b, conf_b, _ = stage_by_evt.get(b.id, ("INITIATION", 0.0, ""))
                 ord_a, ord_b = _STAGE_ORDER.get(stage_a, 1), _STAGE_ORDER.get(stage_b, 1)
+                ts_a_utc = _as_utc(a.normalized_timestamp)
+                ts_b_utc = _as_utc(b.normalized_timestamp)
                 ai_stage_inversion = (
                     conf_a >= 0.42
                     and conf_b >= 0.42
                     and (
-                        (ord_a < ord_b and b.normalized_timestamp < a.normalized_timestamp)
-                        or (ord_b < ord_a and a.normalized_timestamp < b.normalized_timestamp)
+                        (ord_a < ord_b and ts_b_utc < ts_a_utc)
+                        or (ord_b < ord_a and ts_a_utc < ts_b_utc)
                     )
                 )
 
@@ -262,11 +403,11 @@ def _flag_timestamp_discrepancies(events: List[TimelineEvent], records: List[Evi
                 lexical_inversion = (
                     ("initiated" in a_low or "request" in a_low)
                     and ("executed" in b_low or "processed" in b_low or "completed" in b_low)
-                    and b.normalized_timestamp < a.normalized_timestamp
+                    and ts_b_utc < ts_a_utc
                 ) or (
                     ("initiated" in b_low or "request" in b_low)
                     and ("executed" in a_low or "processed" in a_low or "completed" in a_low)
-                    and a.normalized_timestamp < b.normalized_timestamp
+                    and ts_a_utc < ts_b_utc
                 )
                 candidate_pairs.append((key, a, b, diff_minutes, ai_stage_inversion or lexical_inversion))
 
@@ -306,7 +447,7 @@ def build_advanced_timeline_insights(events: List[TimelineEvent], cluster_window
         current: List[TimelineEvent] = [dated[0]]
         for evt in dated[1:]:
             prev = current[-1]
-            diff_min = abs((evt.normalized_timestamp - prev.normalized_timestamp).total_seconds()) / 60.0
+            diff_min = abs((_as_utc(evt.normalized_timestamp) - _as_utc(prev.normalized_timestamp)).total_seconds()) / 60.0
             if diff_min <= cluster_window_minutes:
                 current.append(evt)
             else:
@@ -388,11 +529,32 @@ def build_advanced_timeline_insights(events: List[TimelineEvent], cluster_window
         for fname, items in missing_groups_map.items()
     ]
 
-    # 4. Sequence completeness assessment
+    # 4. Sequence completeness assessment (distinctly separating stage coverage & timestamp completeness)
     present_cats = {e.event_category for e in events}
     expected_stages = ["AUTHENTICATION", "COMMUNICATION", "SYSTEM_LOG", "TRANSACTION"]
     present_stages = [s for s in expected_stages if s in present_cats]
     missing_stages = [s for s in expected_stages if s not in present_cats]
+
+    total_count = len(events)
+    dated_count = len(dated)
+    missing_count = len(undated)
+    discrepancy_count = sum(1 for e in events if e.timestamp_status == "DISCREPANCY_FLAGGED")
+
+    stage_coverage_ratio = round(len(present_stages) / len(expected_stages), 4) if expected_stages else 0.0
+    timestamp_completeness_ratio = round(dated_count / total_count, 4) if total_count else 0.0
+    # Strict invariant: missing timestamps prevent reporting 100% temporal completeness
+    completeness_ratio = round(stage_coverage_ratio * timestamp_completeness_ratio, 4)
+
+    corroborated_events = [
+        {
+            "event_id": e.id,
+            "normalized_timestamp": e.normalized_timestamp.isoformat() if e.normalized_timestamp else None,
+            "primary_source": f"{e.source_filename} ({e.source_location})",
+            "explanation": e.uncertainty_note,
+        }
+        for e in events
+        if "Corroborated across " in (e.uncertainty_note or "")
+    ]
 
     return {
         "cluster_window_minutes": cluster_window_minutes,
@@ -402,9 +564,17 @@ def build_advanced_timeline_insights(events: List[TimelineEvent], cluster_window
         "timezone_counts": tz_counts,
         "timezone_samples": tz_samples,
         "missing_timestamp_groups": missing_timestamp_groups,
+        "corroborated_events": corroborated_events,
         "sequence_completeness": {
             "present_stages": present_stages,
             "missing_stages": missing_stages,
-            "completeness_ratio": round(len(present_stages) / len(expected_stages), 2),
+            "stage_coverage_ratio": stage_coverage_ratio,
+            "timestamp_completeness_ratio": timestamp_completeness_ratio,
+            "total_events": total_count,
+            "dated_events": dated_count,
+            "missing_timestamp_count": missing_count,
+            "discrepancy_count": discrepancy_count,
+            "completeness_ratio": completeness_ratio,
+            "formula": "sequence_completeness = stage_coverage_ratio * timestamp_completeness_ratio",
         },
     }

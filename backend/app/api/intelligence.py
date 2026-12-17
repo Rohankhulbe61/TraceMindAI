@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.auth.local_workspace import WorkspaceUser, get_current_user
+from app.api.verification import _resolve_reviewer_identity
 from app.auth.ownership import ensure_vercel_demo_if_empty, get_owned_evidence, get_owned_investigation
 from app.database import db_write_lock, get_db
 from app.models.entities import (
@@ -179,12 +180,13 @@ def review_gap_item(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Evidence gap not found.")
     get_owned_investigation(db, gap.investigation_id, current_user.uid)
 
+    reviewer_identity = _resolve_reviewer_identity(payload.reviewer, current_user)
     updated, _ = review_evidence_gap(
         db,
         gap,
         new_status=payload.resolution_status,
         notes=payload.reviewer_notes,
-        reviewer=payload.reviewer,
+        reviewer=reviewer_identity,
     )
     _recompute_readiness_for_inv(db, gap.investigation_id)
     log_provenance_event(
@@ -192,7 +194,7 @@ def review_gap_item(
         investigation_id=gap.investigation_id,
         action_type="GAP_REVIEWED",
         title=f"Marked evidence gap {gap.id} as {payload.resolution_status}",
-        actor=payload.reviewer,
+        actor=reviewer_identity,
         details={"gap_id": gap.id, "status": payload.resolution_status, "notes": payload.reviewer_notes},
     )
     db.commit()
@@ -244,6 +246,7 @@ def review_entity_resolution_candidate(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Entity candidate not found.")
     get_owned_investigation(db, cand.investigation_id, current_user.uid)
 
+    reviewer_identity = _resolve_reviewer_identity(payload.reviewer, current_user)
     cand.verification_status = payload.verification_status
     cand.reviewer_notes = payload.reviewer_notes
     cand.reviewed_at = datetime.now(timezone.utc)
@@ -255,7 +258,7 @@ def review_entity_resolution_candidate(
             f"Entity link '{cand.entity_a_value}' <-> '{cand.entity_b_value}' marked "
             f"{payload.verification_status}"
         ),
-        actor=payload.reviewer,
+        actor=reviewer_identity,
         details={"candidate_id": cand.id, "status": payload.verification_status},
     )
     _recompute_readiness_for_inv(db, cand.investigation_id)

@@ -48,10 +48,38 @@ TIME_ONLY_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
-DATE_ONLY_PATTERN = re.compile(
-    r"\b(\d{4}-\d{2}-\d{2}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4})\b",
+CONTEXTUAL_TIME_PATTERN = re.compile(
+    r"\b(?:at(?:\s+approximately)?|@|around|recorded\s+at|received\s+at|accessed\s+at)\s+((?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?:\s*(?:AM|PM))?(?:\s*(?:IST|UTC|GMT|EST|PST|[+-]\d{2}:?\d{2}))?)\b",
     re.IGNORECASE,
 )
+
+DATE_ONLY_PATTERN = re.compile(
+    r"\b(\d{4}-\d{2}-\d{2}|\d{1,2}\s+(?:Jan|January|Feb|February|Mar|March|Apr|April|May|Jun|June|Jul|July|Aug|August|Sep|Sept|September|Oct|October|Nov|November|Dec|December)\s+\d{4})\b",
+    re.IGNORECASE,
+)
+
+DOC_DATE_HEADER_RE = re.compile(
+    r"^(?:incident\s+date|date|report\s+date|statement\s+date)\s*:\s*(.+)$",
+    re.IGNORECASE,
+)
+
+
+def extract_document_date_hint(text: str) -> Optional[str]:
+    """Extract an unambiguous YYYY-MM-DD document date from header metadata lines."""
+    if not text:
+        return None
+    for line in text.splitlines()[:20]:
+        stripped = line.strip()
+        m_hdr = DOC_DATE_HEADER_RE.match(stripped)
+        if m_hdr:
+            m_date = DATE_ONLY_PATTERN.search(m_hdr.group(1))
+            if m_date:
+                try:
+                    dt = dateutil_parser.parse(m_date.group(1), fuzzy=False)
+                    return dt.strftime("%Y-%m-%d")
+                except (ValueError, OverflowError, TypeError):
+                    pass
+    return None
 
 
 def parse_timestamp_to_utc(raw_ts: Optional[str], default_tz_name: str = "IST") -> Tuple[Optional[datetime], str]:
@@ -96,8 +124,16 @@ def parse_timestamp_to_utc(raw_ts: Optional[str], default_tz_name: str = "IST") 
         return None, detected_tz
 
 
-def extract_timestamp_from_text(text: str, default_tz_name: str = "IST") -> Tuple[Optional[str], Optional[datetime], str]:
-    """Find the most informative timestamp in a text snippet and normalize it."""
+def extract_timestamp_from_text(
+    text: str,
+    default_tz_name: str = "IST",
+    document_date_hint: Optional[str] = None,
+) -> Tuple[Optional[str], Optional[datetime], str]:
+    """Find the most informative timestamp in a text snippet and normalize it.
+
+    Only uses `document_date_hint` when the text itself already contains an explicit
+    clock time (e.g., '09:14 AM' or 'at 09:21'); never invents timestamps when omitted.
+    """
     if not text:
         return None, None, "UNKNOWN"
 
@@ -109,20 +145,31 @@ def extract_timestamp_from_text(text: str, default_tz_name: str = "IST") -> Tupl
             if dt_utc is not None:
                 return raw, dt_utc, tz_label
 
-    # Fallback: check for explicit time with timezone (e.g., "10:30 IST")
+    # Fallback 1: explicit time with AM/PM or TZ indicator
     m_time = TIME_ONLY_PATTERN.search(text)
+    raw_time = None
     if m_time:
-        raw_time = m_time.group(0).strip()
-        # Only accept time-only if it actually has AM/PM or a TZ indicator to avoid matching random numbers like 25:00
-        if any(tok in raw_time.upper() for tok in ("IST", "UTC", "GMT", "AM", "PM", "+", "-")):
-            # Look for a date elsewhere in the text to combine
-            m_date = DATE_ONLY_PATTERN.search(text)
-            if m_date:
-                combined = f"{m_date.group(0)} {raw_time}"
-                dt_utc, tz_label = parse_timestamp_to_utc(combined, default_tz_name=default_tz_name)
-                if dt_utc is not None:
-                    return combined, dt_utc, tz_label
-            return raw_time, None, _detect_tz_label(raw_time)
+        cand = m_time.group(0).strip()
+        if any(tok in cand.upper() for tok in ("IST", "UTC", "GMT", "AM", "PM", "+", "-")):
+            raw_time = cand
+
+    # Fallback 2: explicit 24h clock time anchored by a temporal preposition ("at 09:21")
+    if not raw_time:
+        m_ctx = CONTEXTUAL_TIME_PATTERN.search(text)
+        if m_ctx:
+            raw_time = m_ctx.group(1).strip()
+
+    if raw_time:
+        m_date = DATE_ONLY_PATTERN.search(text)
+        date_str = m_date.group(0) if m_date else document_date_hint
+        if date_str:
+            combined = f"{date_str} {raw_time}"
+            dt_utc, tz_label = parse_timestamp_to_utc(combined, default_tz_name=default_tz_name)
+            if dt_utc is not None:
+                if not m_date and document_date_hint and "(assumed)" in tz_label:
+                    tz_label = f"{default_tz_name} (doc date; assumed)"
+                return raw_time if not m_date else combined, dt_utc, tz_label
+        return raw_time, None, _detect_tz_label(raw_time)
 
     return None, None, "UNKNOWN"
 

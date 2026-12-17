@@ -6,6 +6,7 @@ embeddings while preserving every original finding ID and source record.
 """
 
 from difflib import SequenceMatcher
+import re
 from typing import Any, Dict, List
 
 from sqlalchemy.orm import Session
@@ -144,9 +145,23 @@ def build_finding_groups(
                 cand_sig = "|".join(sorted(filter(None, [cand_cf.record_a_id, cand_cf.record_b_id])))
                 same_type = base_cf.inconsistency_type == cand_cf.inconsistency_type
                 same_pair = bool(base_sig and base_sig == cand_sig)
+                evs_base = set(filter(None, [base_cf.record_a_evidence_id, base_cf.record_b_evidence_id]))
+                evs_cand = set(filter(None, [cand_cf.record_a_evidence_id, cand_cf.record_b_evidence_id]))
+                same_evidence_pair = bool(evs_base and evs_base == evs_cand and len(evs_base) >= 2)
+                # Extract explicit HH:MM clock times / parenthetical locations so distinct events
+                # (e.g. 09:31 Mailbox Search vs 09:33 Session Activity) are never collapsed.
+                times_base = set(re.findall(r"\b\d{2}:\d{2}\b", base_cf.title))
+                times_cand = set(re.findall(r"\b\d{2}:\d{2}\b", cand_cf.title))
+                distinct_times = bool(times_base and times_cand and times_base != times_cand)
+                ids_base = set(re.findall(r"\b(?:TXN|UTR|REF|ACC|ACCT)[-_]?\d+\b", f"{base_cf.title} {base_cf.explanation}", re.IGNORECASE))
+                ids_cand = set(re.findall(r"\b(?:TXN|UTR|REF|ACC|ACCT)[-_]?\d+\b", f"{cand_cf.title} {cand_cf.explanation}", re.IGNORECASE))
+                shared_strong_id = bool(ids_base and ids_cand and (ids_base & ids_cand))
                 sem_sim = float(cf_sim_mat[i][j])
                 title_sim = SequenceMatcher(None, base_cf.title.lower(), cand_cf.title.lower()).ratio()
-                if same_type and (same_pair or cf_group_id.get(i) == cf_group_id.get(j) or sem_sim >= 0.80 or title_sim >= 0.82):
+                if same_type and not distinct_times and (
+                    (same_pair and (sem_sim >= 0.72 or title_sim >= 0.72))
+                    or (same_evidence_pair and (sem_sim >= 0.86 or (shared_strong_id and sem_sim >= 0.75)))
+                ):
                     cf_indices.append(j)
                     cf_visited.add(j)
 

@@ -528,6 +528,25 @@ def detect_evidence_gaps(
                 uncertainty_note="Forwarded or copy-pasted text exports frequently omit transport headers.",
                 fp_keys=[ev.id, "missing_eml_headers"],
             )
+        elif ev.file_format == "EML" and meta.get("missing_transport_headers"):
+            missing_hdrs = meta.get("missing_transport_headers") or []
+            ev_recs = [r for r in records if r.evidence_id == ev.id][:1]
+            add_gap(
+                category="MISSING_SOURCE_INFORMATION",
+                title=f"Email '{ev.original_filename}' missing transport headers ({', '.join(missing_hdrs[:3])})",
+                description=(
+                    f"Email '{ev.original_filename}' preserves From/To headers but omits server-side transport metadata "
+                    f"({', '.join(missing_hdrs)}), limiting relay IP tracing and SPF/DKIM verification."
+                ),
+                severity="MEDIUM",
+                expected_evidence_type="Original mail-server EML with Received, Message-ID, and Authentication-Results",
+                related_entities=[{"type": "EVIDENCE_FILE", "value": ev.original_filename}],
+                related_records=ev_recs,
+                detection_method="RFC-822 transport & authentication header completeness check",
+                confidence=0.88,
+                uncertainty_note="Mail exports or reconstructed samples often omit SMTP Received chains.",
+                fp_keys=[ev.id, "missing_eml_transport"],
+            )
 
     # 8. MISSING_CORROBORATION (EvidenceX + AI denial/risk stance + NetworkX graph degree check)
     for cf in consistency_findings:

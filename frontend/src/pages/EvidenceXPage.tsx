@@ -11,6 +11,7 @@ export const EvidenceXPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [typeFilter, setTypeFilter] = useState('');
   const [severityFilter, setSeverityFilter] = useState('');
+  const [notesDraft, setNotesDraft] = useState<Record<string, string>>({});
 
   const loadConsistency = useCallback(async () => {
     if (!activeInvestigationId) {
@@ -24,6 +25,11 @@ export const EvidenceXPage: React.FC = () => {
         severity: severityFilter || undefined,
       });
       setData(res);
+      const initialNotes: Record<string, string> = {};
+      res.findings.forEach((f) => {
+        initialNotes[f.id] = f.reviewer_notes || '';
+      });
+      setNotesDraft(initialNotes);
     } catch (err) {
       notify('error', `Failed to load consistency findings: ${err instanceof Error ? err.message : 'Error'}`);
     } finally {
@@ -39,11 +45,15 @@ export const EvidenceXPage: React.FC = () => {
     findingId: string,
     status: 'ACCEPTED' | 'REJECTED' | 'INCONCLUSIVE'
   ) => {
+    const reviewerIdentity =
+      (userProfile?.display_name && userProfile.display_name !== 'Lead Investigator'
+        ? userProfile.display_name
+        : userProfile?.email) || 'Local Investigator';
     try {
       await api.reviewFinding(findingId, {
         review_status: status,
-        reviewer_notes: `Reviewed from EvidenceX comparison view as ${status}`,
-        reviewer: userProfile?.display_name || 'Lead Investigator',
+        reviewer_notes: (notesDraft[findingId] || '').trim() || `Reviewed from EvidenceX comparison view as ${status}`,
+        reviewer: reviewerIdentity,
         target_type: 'CONSISTENCY_FINDING',
       });
       notify('success', `Marked inconsistency ${findingId} as ${status}.`);
@@ -232,6 +242,17 @@ export const EvidenceXPage: React.FC = () => {
                 <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
                   Methodology: {cf.matching_methodology} | Uncertainty: {cf.uncertainty_indicator}
                 </div>
+              </div>
+
+              <div className="pt-1">
+                <input
+                  type="text"
+                  value={notesDraft[cf.id] ?? ''}
+                  onChange={(e) => setNotesDraft((prev) => ({ ...prev, [cf.id]: e.target.value }))}
+                  placeholder="Add investigator verification notes..."
+                  className="w-full px-3 py-1.5 text-xs rounded-md tm-input"
+                  aria-label={`Verification notes for ${cf.id}`}
+                />
               </div>
             </div>
           ))}

@@ -217,6 +217,13 @@ export interface TimelineResponse {
       present_stages: string[];
       missing_stages: string[];
       completeness_ratio: number;
+      stage_coverage_ratio?: number;
+      timestamp_completeness_ratio?: number;
+      total_events?: number;
+      dated_events?: number;
+      missing_timestamp_count?: number;
+      discrepancy_count?: number;
+      formula?: string;
     };
   };
 }

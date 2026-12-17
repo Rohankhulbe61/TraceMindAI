@@ -40,19 +40,23 @@ def build_ecve_findings(
             continue
         ent_summary = ", ".join(f"{e['entity_type']}: {e['value']}" for e in ents[:5])
         title = f"Observed record from {rec.source_filename} ({rec.page_or_row})"
-        info = rec.content[:320] + (f" [Entities: {ent_summary}]" if ent_summary else "")
+        explicit_excerpt = rec.content[:320]
+        info = f"Explicit source statement: \"{explicit_excerpt}\"" + (
+            f" | Machine-extracted entities (verify against source): {ent_summary}" if ent_summary else ""
+        )
+        ev_quality = "DATED_UTC" if rec.timestamp_normalized else ("PARTIAL_TIMESTAMP" if rec.timestamp_raw else "UNDATED_TEXT")
 
         ecve_items.append(
             ECVEFinding(
                 id=generate_id("FND"),
                 investigation_id=investigation_id,
                 ecve_level="OBSERVED_FACT",
-                title=title,
+                title=(title or "")[:255],
                 extracted_information=info,
                 evidence_ids_json=[rec.evidence_id],
-                source_filename=rec.source_filename,
+                source_filename=(rec.source_filename or "")[:255],
                 source_record_id=rec.id,
-                page_or_timestamp=f"{rec.page_or_row}" + (f" | {rec.timestamp_raw}" if rec.timestamp_raw else ""),
+                page_or_timestamp=(f"{rec.page_or_row}" + (f" | {rec.timestamp_raw}" if rec.timestamp_raw else ""))[:128],
                 matching_methodology="Direct extraction from working evidence copy",
                 supporting_records_json=[
                     {
@@ -64,8 +68,22 @@ def build_ecve_findings(
                     }
                 ],
                 algorithmic_score=None,
-                score_breakdown_json={"note": "Direct observation; no similarity scoring applied."},
-                uncertainty_indicator="LOW_UNCERTAINTY",
+                score_breakdown_json={
+                    "tier": "LEVEL_1_OBSERVED_FACT",
+                    "explicit_statement": explicit_excerpt,
+                    "machine_extracted_entities": [
+                        {
+                            "entity_type": e.get("entity_type"),
+                            "value": e.get("value"),
+                            "method": e.get("extraction_method", "ner"),
+                        }
+                        for e in ents[:8]
+                    ],
+                    "evidence_quality": ev_quality,
+                    "correlation_strength": None,
+                    "note": "Direct observation only; machine-extracted entities are separated from verbatim text and require source verification.",
+                },
+                uncertainty_indicator="LOW_UNCERTAINTY" if rec.timestamp_normalized else "MODERATE_UNCERTAINTY",
                 review_status="PENDING",
             )
         )
@@ -74,33 +92,70 @@ def build_ecve_findings(
     for corr in correlations:
         ra: EvidenceRecord = corr["record_a"]
         rb: EvidenceRecord = corr["record_b"]
-        score = corr["combined_score"]
+        score = float(corr["combined_score"])
         methods_str = ", ".join(corr["methods"])
         ent_desc = ", ".join(f"{m['type']}={m['value']}" for m in corr["entity_matches"][:4])
 
         breakdown = dict(corr["breakdown"])
-        signals = [float(breakdown.get("semantic_E", 0.0) or 0.0), float(breakdown.get("entity_M", 0.0) or 0.0)]
-        if breakdown.get("temporal_T") is not None:
-            signals.append(float(breakdown["temporal_T"]))
-        active_signals = sum(1 for s in signals if s >= 0.35)
+        sem_val = float(breakdown.get("semantic_E", 0.0) or 0.0)
+        ent_val = float(breakdown.get("entity_M", 0.0) or 0.0)
+        temp_val = breakdown.get("temporal_T")
+        signals = [sem_val, ent_val]
+        active_list: List[str] = []
+        if sem_val >= 0.40:
+            active_list.append(f"semantic_E={sem_val:.2f}")
+        if ent_val >= 0.35:
+            active_list.append(f"entity_M={ent_val:.2f}")
+        if temp_val is not None:
+            t_float = float(temp_val)
+            signals.append(t_float)
+            if t_float >= 0.45:
+                active_list.append(f"temporal_T={t_float:.2f}")
+
+        active_signals = len(active_list)
         mean_sig = sum(signals) / len(signals)
         dispersion = math.sqrt(sum((s - mean_sig) ** 2 for s in signals) / len(signals))
-        breakdown["signal_agreement_count"] = active_signals
-        breakdown["signal_dispersion"] = round(dispersion, 4)
 
-        if score >= 0.65 and active_signals >= 2:
-            uncertainty = "LOW_UNCERTAINTY"
-        elif score >= 0.44 or active_signals >= 2:
-            uncertainty = "MODERATE_UNCERTAINTY"
-        else:
+        # Strict uncertainty & strength calibration:
+        # Low overlap (e.g. S=0.39), single active signal, OR temporal-only match without entity anchor
+        # and semantic < 0.65 must remain WEAK_SINGLE_SIGNAL / HIGH_UNCERTAINTY.
+        if active_signals <= 1 or score < 0.45 or (ent_val == 0.0 and sem_val < 0.65):
+            correlation_strength = "WEAK_SINGLE_SIGNAL"
             uncertainty = "HIGH_UNCERTAINTY"
+            strength_label = "Weak single-signal or low-overlap indicator without entity anchor (NOT strong corroboration)"
+        elif score >= 0.68 and active_signals >= 2 and ent_val >= 0.35 and sem_val >= 0.55:
+            correlation_strength = "STRONG_CORROBORATION"
+            uncertainty = "LOW_UNCERTAINTY"
+            strength_label = "Multi-signal overlap across independent entity, semantic, and temporal attributes"
+        else:
+            correlation_strength = "MODERATE_CORROBORATION"
+            uncertainty = "MODERATE_UNCERTAINTY"
+            strength_label = "Moderate multi-signal overlap requiring review"
+
+        if ra.timestamp_normalized and rb.timestamp_normalized:
+            ev_quality = "BOTH_DATED_UTC"
+        elif ra.timestamp_normalized or rb.timestamp_normalized:
+            ev_quality = "PARTIAL_TIMESTAMPS"
+        else:
+            ev_quality = "UNDATED_RECORDS"
+
+        breakdown["signal_agreement_count"] = active_signals
+        breakdown["active_signals"] = active_list
+        breakdown["signal_dispersion"] = round(dispersion, 4)
+        breakdown["correlation_strength"] = correlation_strength
+        breakdown["evidence_quality"] = ev_quality
+        breakdown["confidence_formula"] = (
+            "Weighted overlap S = wE*E + wM*M + wT*T; uncertainty reflects active signal agreement "
+            "(<=1 signal or S<0.45 => HIGH_UNCERTAINTY). Algorithmic score is NOT probability of truth."
+        )
 
         title = f"Potential cross-source link: {ra.source_filename} <-> {rb.source_filename}"
         info = (
             f"Record in '{ra.source_filename}' ({ra.page_or_row}) and record in '{rb.source_filename}' ({rb.page_or_row}) "
-            f"exhibit algorithmic correlation (S={score:.2f}, active_signals={active_signals}/{len(signals)}). "
+            f"show {strength_label} (overlap S={score:.2f}, active_signals={active_signals}/{len(signals)} "
+            f"[{', '.join(active_list) or 'sub-threshold signals'}], evidence_quality={ev_quality}). "
             + (f"Shared signals: {ent_desc}. " if ent_desc else "Linked via semantic phrasing similarity. ")
-            + "Algorithmic score reflects textual/entity overlap only and requires investigator verification."
+            + "Overlap metric reflects feature similarity only — not probability of truth or guilt — and requires investigator verification."
         )
 
         ecve_items.append(
@@ -108,13 +163,13 @@ def build_ecve_findings(
                 id=generate_id("FND"),
                 investigation_id=investigation_id,
                 ecve_level="CORRELATED_FINDING",
-                title=title,
+                title=(title or "")[:255],
                 extracted_information=info,
                 evidence_ids_json=sorted({ra.evidence_id, rb.evidence_id}),
-                source_filename=f"{ra.source_filename}, {rb.source_filename}",
+                source_filename=f"{ra.source_filename}, {rb.source_filename}"[:255],
                 source_record_id=ra.id,
-                page_or_timestamp=f"{ra.page_or_row} / {rb.page_or_row}",
-                matching_methodology=methods_str,
+                page_or_timestamp=f"{ra.page_or_row} / {rb.page_or_row}"[:128],
+                matching_methodology=(methods_str or "")[:255],
                 supporting_records_json=[
                     {
                         "record_id": ra.id,
@@ -135,7 +190,7 @@ def build_ecve_findings(
                 ],
                 algorithmic_score=score,
                 score_breakdown_json=breakdown,
-                uncertainty_indicator=uncertainty,
+                uncertainty_indicator=(uncertainty or "")[:64],
                 review_status="PENDING",
             )
         )
@@ -165,26 +220,65 @@ def build_ecve_findings(
             if cf.record_b_evidence_id not in ev_ids:
                 ev_ids.append(cf.record_b_evidence_id)
 
+        if cf.inconsistency_type == "CONFLICTING_STATEMENTS":
+            counter_ev = (
+                f"Alternative/counter context: '{cf.record_a_source}' reflects employee perspective while '{cf.record_b_source or 'log'}' "
+                "reflects system authentication telemetry; apparent conflict could reflect credential compromise without user knowledge or unrecognized VPN/session reuse."
+            )
+            assumptions = [
+                "Unverified assumption: Both records refer to the same user session or incident window.",
+                "Unverified assumption: System IP/location metadata accurately reflects physical/network origin.",
+            ]
+        elif cf.inconsistency_type == "ENTITY_MISMATCH":
+            counter_ev = (
+                "Alternative/counter context: IP geolocation is only an investigative indicator requiring verification "
+                "(e.g., VPN, carrier NAT, mobile handoff, or proxy relay) and is never proof of physical location or actor identity."
+            )
+            assumptions = [
+                "Unverified assumption: Logged IP geolocation reflects distinct endpoints rather than VPN/proxy routing or ISP NAT.",
+            ]
+        elif cf.inconsistency_type == "TIMESTAMP_MISMATCH":
+            counter_ev = (
+                "Alternative/counter context: Differences may result from informal human time recall ('approximately'), clock skew, or timezone omission."
+            )
+            assumptions = [
+                "Unverified assumption: Both sources captured the same underlying event.",
+            ]
+        else:
+            counter_ev = (
+                "Alternative/counter context: Omitted headers, query details, or summary items frequently stem from export redaction or manual reporting condensation rather than tampering."
+            )
+            assumptions = [
+                "Unverified assumption: Missing log or header fields existed in upstream mail/server systems prior to collection.",
+            ]
+
         ecve_items.append(
             ECVEFinding(
                 id=generate_id("FND"),
                 investigation_id=investigation_id,
                 ecve_level="INVESTIGATIVE_HYPOTHESIS",
-                title=f"Review Hypothesis: {cf.title}",
+                title=f"Review Hypothesis: {cf.title}"[:255],
                 extracted_information=(
-                    f"{cf.explanation} [Investigative prompt: Verify primary source records and institutional logs "
-                    "to determine whether this discrepancy stems from benign operational variance or requires escalation.]"
+                    f"Supporting evidence ({cf.record_a_source}"
+                    + (f" vs {cf.record_b_source}" if cf.record_b_source else "")
+                    + f"): {cf.explanation} {counter_ev} "
+                    + " ".join(f"[{a}]" for a in assumptions)
+                    + " Hypothesis for investigator examination only — no factual certainty or guilt probability is assigned."
                 ),
                 evidence_ids_json=ev_ids,
-                source_filename=cf.record_a_source + (f", {cf.record_b_source}" if cf.record_b_source else ""),
+                source_filename=(cf.record_a_source + (f", {cf.record_b_source}" if cf.record_b_source else ""))[:255],
                 source_record_id=cf.record_a_id,
-                page_or_timestamp=cf.record_a_location + (f" vs {cf.record_b_location}" if cf.record_b_location else ""),
-                matching_methodology=f"EvidenceX synthesis ({cf.matching_methodology})",
+                page_or_timestamp=(cf.record_a_location + (f" vs {cf.record_b_location}" if cf.record_b_location else ""))[:128],
+                matching_methodology=f"EvidenceX synthesis ({cf.matching_methodology})"[:255],
                 supporting_records_json=supp,
                 algorithmic_score=None,
                 score_breakdown_json={
                     "inconsistency_type": cf.inconsistency_type,
                     "review_priority": cf.severity,
+                    "supporting_evidence": [f"{s['source_filename']} ({s['location']})" for s in supp],
+                    "contradicting_or_alternative_evidence": [counter_ev],
+                    "unverified_assumptions": assumptions,
+                    "guilt_probability_assigned": False,
                     "note": "Investigative hypothesis for human examination; not a factual or legal determination.",
                 },
                 uncertainty_indicator="REQUIRES_CORROBORATION",
@@ -235,17 +329,18 @@ def build_ecve_findings(
                         id=generate_id("FND"),
                         investigation_id=investigation_id,
                         ecve_level="INVESTIGATIVE_HYPOTHESIS",
-                        title=f"Multi-source {theme_lbl.lower().replace('_', ' ')} cluster hypothesis ({len(comm_ev_ids)} files)",
+                        title=f"Multi-source {theme_lbl.lower().replace('_', ' ')} cluster hypothesis ({len(comm_ev_ids)} files)"[:255],
                         extracted_information=(
                             f"Graph modularity clustering grouped {len(comm)} correlated records across {len(comm_ev_ids)} distinct evidence files "
-                            f"(dominant AI theme: {theme_lbl}, p={theme_conf:.2f}; central hub record: {hub_supp.get('source_filename', 'N/A')} "
-                            f"{hub_supp.get('location', '')}). Investigators should verify each chronological link before adopting this hypothesis."
+                            f"(dominant topic classification: {theme_lbl}, theme_fit={theme_conf:.2f}; central hub record: {hub_supp.get('source_filename', 'N/A')} "
+                            f"{hub_supp.get('location', '')}). [Unverified assumption: Co-occurring records in the same cluster belong to a single causal episode "
+                            "until verified by an investigator.] Hypothesis only; no guilt probability assigned."
                         ),
                         evidence_ids_json=comm_ev_ids,
                         source_filename="Multiple sources",
                         source_record_id=hub_id,
-                        page_or_timestamp=f"Graph cluster ({len(comm)} nodes)",
-                        matching_methodology=f"NetworkX modularity community + {theme_backend}",
+                        page_or_timestamp=f"Graph cluster ({len(comm)} nodes)"[:128],
+                        matching_methodology=f"NetworkX modularity community + {theme_backend}"[:255],
                         supporting_records_json=comm_supp,
                         algorithmic_score=None,
                         score_breakdown_json={
@@ -253,7 +348,15 @@ def build_ecve_findings(
                             "cluster_files": len(comm_ev_ids),
                             "dominant_theme": theme_lbl,
                             "theme_confidence": theme_conf,
-                            "note": "Multi-source graph cluster prompt for investigator review.",
+                            "supporting_evidence": [f"{s.get('source_filename')} ({s.get('location')})" for s in comm_supp],
+                            "contradicting_or_alternative_evidence": [
+                                "Individual cluster edges may represent coincidental keyword/temporal overlap across routine activity."
+                            ],
+                            "unverified_assumptions": [
+                                "Assumes algorithmic cluster proximity corresponds to a connected operational sequence."
+                            ],
+                            "guilt_probability_assigned": False,
+                            "note": "Multi-source graph cluster prompt for investigator review; not a factual conclusion.",
                         },
                         uncertainty_indicator="REQUIRES_CORROBORATION",
                         review_status="PENDING",

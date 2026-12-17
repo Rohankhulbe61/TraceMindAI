@@ -1,5 +1,6 @@
 """Engine 3: EvidenceX - Explainable cross-source consistency and discrepancy analysis."""
 
+from datetime import datetime, timezone
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -17,6 +18,15 @@ from app.utils.security import generate_id
 AMOUNT_NUM_RE = re.compile(r"(?:₹|INR|Rs\.?|USD|\$)\s?([\d,]+(?:\.\d{1,2})?)", re.IGNORECASE)
 AFFIRM_WORDS = ("authorized", "approved", "confirmed", "valid", "verified", "initiated by user")
 DENIAL_WORDS = ("unauthorized", "not authorized", "never requested", "did not initiate", "denied", "disputed", "unknown")
+
+
+def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
+    """Normalize SQLite-naive or Postgres-aware datetimes into UTC for safe comparison."""
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
 
 
 def _extract_numeric_amounts(record: EvidenceRecord, nlp_sig: Optional[Dict[str, Any]] = None) -> List[Tuple[str, float]]:
@@ -127,22 +137,22 @@ def analyze_consistency(
             ConsistencyFinding(
                 id=generate_id("CON"),
                 investigation_id=investigation_id,
-                inconsistency_type=inc_type,
-                title=title,
+                inconsistency_type=(inc_type or "")[:64],
+                title=(title or "")[:255],
                 explanation=explanation,
-                severity=severity,
-                uncertainty_indicator=uncertainty,
+                severity=(severity or "")[:32],
+                uncertainty_indicator=(uncertainty or "")[:128],
                 record_a_id=rec_a.id,
                 record_a_evidence_id=rec_a.evidence_id,
-                record_a_source=rec_a.source_filename,
-                record_a_location=rec_a.page_or_row,
-                record_a_summary=rec_a.content[:400],
+                record_a_source=(rec_a.source_filename or "")[:255],
+                record_a_location=(rec_a.page_or_row or "")[:64],
+                record_a_summary=(rec_a.content or "")[:400],
                 record_b_id=rec_b.id if rec_b else None,
                 record_b_evidence_id=rec_b.evidence_id if rec_b else None,
-                record_b_source=rec_b.source_filename if rec_b else None,
-                record_b_location=rec_b.page_or_row if rec_b else None,
-                record_b_summary=rec_b.content[:400] if rec_b else None,
-                matching_methodology=methodology,
+                record_b_source=(rec_b.source_filename or "")[:255] if rec_b else None,
+                record_b_location=(rec_b.page_or_row or "")[:64] if rec_b else None,
+                record_b_summary=(rec_b.content or "")[:400] if rec_b else None,
+                matching_methodology=(methodology or "")[:255],
                 review_status="PENDING",
             )
         )
@@ -214,8 +224,10 @@ def analyze_consistency(
                         )
 
                 # Collect timestamp pairs for outlier + threshold evaluation
-                if ra.timestamp_normalized and rb.timestamp_normalized:
-                    diff_mins = abs((ra.timestamp_normalized - rb.timestamp_normalized).total_seconds()) / 60.0
+                ta_utc = _as_utc(ra.timestamp_normalized)
+                tb_utc = _as_utc(rb.timestamp_normalized)
+                if ta_utc and tb_utc:
+                    diff_mins = abs((ta_utc - tb_utc).total_seconds()) / 60.0
                     ts_candidate_pairs.append((txn_id, ra, rb, diff_mins))
 
                 # Check conflicting authorization/status statements via spaCy negation + ML stance classifier
@@ -341,11 +353,31 @@ def analyze_consistency(
                         f"ACC_PERSON:{acc_id}:{pair}",
                     )
 
-    # 3. METADATA_DISCREPANCY (e.g. Email header Date vs body timestamp or multi-IP auth)
+    # 3. METADATA_DISCREPANCY (e.g. Email X-Originating-IP vs logs, missing EML transport headers, cross-log IP shifts)
     rec_map = {r.id: r for r in records}
+    ev_map = {e.id: e for e in evidence_files}
     for ev in evidence_files:
         if ev.file_format == "EML":
             meta = ev.metadata_json or {}
+            header_rec = next((r for r in records if r.evidence_id == ev.id), None)
+            missing_hdrs = meta.get("missing_transport_headers") or []
+            if missing_hdrs and header_rec:
+                add_finding(
+                    "MISSING_INFORMATION",
+                    f"Missing email transport/authentication headers in {ev.original_filename}",
+                    (
+                        f"Email header in '{ev.original_filename}' ({header_rec.page_or_row}) omits server transport and "
+                        f"authentication headers ({', '.join(missing_hdrs)}). Without relay Received headers or SPF/DKIM/DMARC "
+                        "records, sender IP origin and mail-server authenticity require external gateway logs for verification."
+                    ),
+                    "MEDIUM",
+                    "HIGH_UNCERTAINTY (missing email transport provenance)",
+                    header_rec,
+                    None,
+                    "RFC-822 EML transport & authentication header completeness check",
+                    f"EML_MISSING_HDRS:{ev.id}",
+                )
+
             if meta.get("date") and meta.get("x_originating_ip"):
                 sender_email = (meta.get("from") or "").lower()
                 x_ip = meta.get("x_originating_ip", "").strip("[] ")
@@ -355,7 +387,6 @@ def analyze_consistency(
                     ips = _get_entity_values(rec, "IP_ADDRESS")
                     emails = _get_entity_values(rec, "EMAIL")
                     if x_ip and ips and x_ip not in ips and any(em in sender_email for em in emails):
-                        header_rec = next((r for r in records if r.evidence_id == ev.id), None)
                         if header_rec:
                             add_finding(
                                 "METADATA_DISCREPANCY",
@@ -373,25 +404,250 @@ def analyze_consistency(
                                 f"META_IP:{ev.id}:{rec.id}",
                             )
 
-    # 4. MISSING_INFORMATION (missing timestamps from ChronoTrace)
+    # 3b. Cross-source user IP / location shift & log corroboration checks
+    recs_by_user_ip: Dict[str, List[EvidenceRecord]] = {}
+    for rec in records:
+        ips = _get_entity_values(rec, "IP_ADDRESS")
+        if not ips:
+            continue
+        struct = rec.structured_json or {}
+        user_val = str(struct.get("user") or "").strip().lower()
+        if not user_val:
+            persons = _get_entity_values(rec, "PERSON")
+            user_val = persons[0] if persons else ""
+        if user_val:
+            recs_by_user_ip.setdefault(user_val, []).append(rec)
+
+    for user_key, u_recs in recs_by_user_ip.items():
+        by_ip: Dict[str, List[EvidenceRecord]] = {}
+        for r in u_recs:
+            for ip in _get_entity_values(r, "IP_ADDRESS"):
+                by_ip.setdefault(ip, []).append(r)
+        ip_keys = sorted(by_ip.keys())
+        if len(ip_keys) >= 2:
+            # Compare primary/earliest internal vs anomalous external IP transitions
+            ordered_pairs = []
+            for idx_a in range(len(ip_keys)):
+                for idx_b in range(idx_a + 1, len(ip_keys)):
+                    ip_a, ip_b = ip_keys[idx_a], ip_keys[idx_b]
+                    ra = sorted(
+                        by_ip[ip_a],
+                        key=lambda r: (0 if "success" in (r.content or "").lower() else 1, _as_utc(r.timestamp_normalized).timestamp() if r.timestamp_normalized else 0.0),
+                    )[0]
+                    rb = sorted(
+                        by_ip[ip_b],
+                        key=lambda r: (0 if "success" in (r.content or "").lower() else 1, _as_utc(r.timestamp_normalized).timestamp() if r.timestamp_normalized else 0.0),
+                    )[0]
+                    ordered_pairs.append((ip_a, ip_b, ra, rb))
+            for ip_a, ip_b, ra, rb in ordered_pairs[:2]:
+                loc_a = (ra.structured_json or {}).get("location") or "unspecified location"
+                loc_b = (rb.structured_json or {}).get("location") or "unspecified location"
+                delta_note = ""
+                ta_utc = _as_utc(ra.timestamp_normalized)
+                tb_utc = _as_utc(rb.timestamp_normalized)
+                if ta_utc and tb_utc:
+                    mins = abs((tb_utc - ta_utc).total_seconds()) / 60.0
+                    delta_note = f" within {mins:.0f} minutes"
+                add_finding(
+                    "ENTITY_MISMATCH",
+                    f"Concurrent/rapid IP and location shift indicator for {user_key}: {ip_a} vs {ip_b}",
+                    (
+                        f"User '{user_key}' appears alongside IP {ip_a} (reported location '{loc_a}') in '{ra.source_filename}' ({ra.page_or_row}) "
+                        f"and IP {ip_b} (reported location '{loc_b}') in '{rb.source_filename}' ({rb.page_or_row}){delta_note}. "
+                        "IP geolocation is an investigative indicator requiring verification (e.g., via VPN, proxy, DHCP, or ISP logs) — "
+                        "never proof of physical location or user identity."
+                    ),
+                    "HIGH",
+                    "MODERATE_UNCERTAINTY (IP geolocation indicator; requires network/ISP verification)",
+                    ra,
+                    rb,
+                    "Exact user & IPv4 entity extraction + UTC temporal window check",
+                    f"IP_SHIFT:{user_key}:{ip_a}:{ip_b}",
+                )
+
+    # 3c. Employee statement / narrative claims vs primary authentication & chat records
+    statement_recs = [
+        r for r in records
+        if "statement" in (r.source_filename or "").lower() or (ev_map.get(r.evidence_id) and ev_map[r.evidence_id].file_format == "DOCX")
+    ]
+    auth_success_recs = [
+        r for r in records
+        if (ev_map.get(r.evidence_id) and ev_map[r.evidence_id].file_format == "CSV")
+        and any(w in (r.content or "").lower() for w in ("success", "authentication", "mailbox access", "mailbox read"))
+        and _get_entity_values(r, "IP_ADDRESS")
+    ]
+    for st_rec in statement_recs:
+        st_low = (st_rec.content or "").lower()
+        st_locs = set(_get_entity_values(st_rec, "LOCATION"))
+        pol_st, _, reason_st, st_backend = polarity_by_rec.get(st_rec.id, ("NEUTRAL", 0.5, "neutral", "none"))
+        has_negative_cue = any(
+            neg in st_low
+            for neg in ("do not recogni", "did not knowingly", "not ", "never ", "unauthori", "without ", "dispute")
+        )
+        is_denial_claim = has_negative_cue and (
+            pol_st == "DENIAL"
+            or "do not recognise" in st_low
+            or "do not recognize" in st_low
+            or "did not knowingly" in st_low
+        )
+        if is_denial_claim and auth_success_recs:
+            # Prefer external/anomalous login log (after baseline) matching mentioned location or non-baseline login
+            ordered_logs = sorted(
+                auth_success_recs,
+                key=lambda lr: (
+                    0 if "login" in (lr.source_filename or "").lower() else 1,
+                    1 if lr.record_index == 0 and "login" in (lr.source_filename or "").lower() else 0,
+                    lr.record_index,
+                ),
+            )
+            matched_log = next(
+                (lr for lr in ordered_logs if st_locs & set(_get_entity_values(lr, "LOCATION"))),
+                None,
+            )
+            if not matched_log and ("password" in st_low or "login" in st_low):
+                matched_log = next(
+                    (lr for lr in ordered_logs if "login" in (lr.content or "").lower() or "authentication" in (lr.content or "").lower()),
+                    None,
+                )
+            if matched_log:
+                ips_str = ", ".join(_get_entity_values(matched_log, "IP_ADDRESS"))
+                locs_str = ", ".join(_get_entity_values(matched_log, "LOCATION")) or "logged endpoint"
+                claim_kind = "location non-recognition" if st_locs else "credential non-disclosure"
+                add_finding(
+                    "CONFLICTING_STATEMENTS",
+                    f"Statement {claim_kind} ({st_rec.page_or_row}) vs logged access ({ips_str})",
+                    (
+                        f"'{st_rec.source_filename}' ({st_rec.page_or_row}) states {claim_kind} "
+                        f"({reason_st}), whereas '{matched_log.source_filename}' ({matched_log.page_or_row}) records successful "
+                        f"activity from {ips_str} ({locs_str}) at {matched_log.timestamp_raw}. Requires verification to distinguish compromised credentials from benign remote access."
+                    ),
+                    "HIGH",
+                    "MODERATE_UNCERTAINTY (employee statement vs primary server log)",
+                    st_rec,
+                    matched_log,
+                    f"Statement denial analysis ({st_backend}) vs authenticated IP/location log",
+                    f"STMT_AUTH_CONFLICT:{st_rec.id}:{matched_log.id}",
+                )
+
+    # Compare narrative time approximation vs dated chat/log escalation of the same observation
+    chat_alert_recs = [
+        r for r in records
+        if "chat" in (r.source_filename or "").lower()
+        and r.timestamp_normalized is not None
+        and any(w in (r.content or "").lower() for w in ("accessed my mailbox", "unauthorised", "unauthorized", "suspicious"))
+    ]
+    for st_rec in statement_recs:
+        if not st_rec.timestamp_normalized:
+            continue
+        if not any(w in (st_rec.content or "").lower() for w in ("unusual activity", "mailbox", "noticed")):
+            continue
+        for ch_rec in chat_alert_recs:
+            st_utc = _as_utc(st_rec.timestamp_normalized)
+            ch_utc = _as_utc(ch_rec.timestamp_normalized)
+            if not (st_utc and ch_utc):
+                continue
+            diff_mins = abs((st_utc - ch_utc).total_seconds()) / 60.0
+            if 2.0 <= diff_mins <= 30.0:
+                add_finding(
+                    "TIMESTAMP_MISMATCH",
+                    f"Minor reporting time variance ({diff_mins:.0f} mins): statement vs chat escalation",
+                    (
+                        f"'{ch_rec.source_filename}' ({ch_rec.page_or_row}) records concern at '{ch_rec.timestamp_raw}', "
+                        f"whereas '{st_rec.source_filename}' ({st_rec.page_or_row}) states unusual mailbox activity at "
+                        f"approximately '{st_rec.timestamp_raw}' ({diff_mins:.0f}-minute difference). "
+                        "Consistent with approximate human recall versus system chat timestamps."
+                    ),
+                    "LOW",
+                    "LOW_UNCERTAINTY (recall approximation vs recorded chat time)",
+                    st_rec,
+                    ch_rec,
+                    "Normalized UTC timestamp delta between narrative statement and chat log",
+                    f"STMT_CHAT_TIME:{min(st_rec.id, ch_rec.id)}:{max(st_rec.id, ch_rec.id)}",
+                )
+
+    # 3d. Incident report vs primary machine telemetry completeness & omissions
+    report_recs = [r for r in records if "incident" in (r.source_filename or "").lower() or "report" in (r.source_filename or "").lower()]
+    if report_recs:
+        report_filename = report_recs[0].source_filename
+        report_full = " ".join((r.content or "").lower() for r in report_recs)
+        report_anchor = next((r for r in report_recs if "summary" in (r.content or "").lower() or "it records" in (r.content or "").lower()), report_recs[0])
+
+        # Identify primary technical log events omitted from the IT incident summary
+        primary_csv_recs = [
+            r for r in records
+            if ev_map.get(r.evidence_id) and ev_map[r.evidence_id].file_format == "CSV" and r.timestamp_raw
+        ]
+        for csv_rec in primary_csv_recs:
+            hm_match = re.search(r"\b(\d{2}:\d{2})\b", csv_rec.timestamp_raw or "")
+            if not hm_match:
+                continue
+            hm = hm_match.group(1)
+            if hm not in report_full:
+                add_finding(
+                    "METADATA_DISCREPANCY",
+                    f"Incident report omits primary log event at {hm} ({csv_rec.source_filename})",
+                    (
+                        f"'{csv_rec.source_filename}' ({csv_rec.page_or_row}) documents event '{csv_rec.content[:140]}' at {csv_rec.timestamp_raw}, "
+                        f"which is not listed in '{report_filename}'. Narrative IT summaries frequently omit baseline or follow-on network events and should be reconciled with raw logs."
+                    ),
+                    "MEDIUM",
+                    "LOW_UNCERTAINTY (deterministic timestamp/activity coverage comparison)",
+                    report_anchor,
+                    csv_rec,
+                    "Incident report timeline bullet coverage vs primary CSV log timestamps",
+                    f"REPORT_OMITS_LOG:{csv_rec.id}",
+                )
+
+    # 3e. Granular network actions without corresponding application audit logs
+    login_ts_set = {
+        (r.timestamp_normalized.strftime("%Y-%m-%d %H:%M") if r.timestamp_normalized else "")
+        for r in records
+        if "login" in (r.source_filename or "").lower() and r.timestamp_normalized
+    }
+    for net_rec in records:
+        if "network" in (net_rec.source_filename or "").lower() and net_rec.timestamp_normalized:
+            net_min = net_rec.timestamp_normalized.strftime("%Y-%m-%d %H:%M")
+            low_n = (net_rec.content or "").lower()
+            if net_min not in login_ts_set and any(act in low_n for act in ("mailbox search", "session activity")):
+                add_finding(
+                    "MISSING_INFORMATION",
+                    f"Mail-server detail log missing for {net_rec.source_filename} ({net_rec.page_or_row})",
+                    (
+                        f"'{net_rec.source_filename}' ({net_rec.page_or_row}) records '{net_rec.content}' at {net_rec.timestamp_raw}, "
+                        "but no fine-grained mailbox search query, accessed folder, or session audit log entry appears in authentication logs or uploaded server exports."
+                    ),
+                    "MEDIUM",
+                    "HIGH_UNCERTAINTY (missing granular server-side audit log)",
+                    net_rec,
+                    None,
+                    "Network telemetry vs application/authentication audit log cross-check",
+                    f"NET_AUDIT_MISSING:{net_rec.id}",
+                )
+
+    # 4. MISSING_INFORMATION (group undated event claims concisely per file instead of duplicating per line)
+    undated_by_file: Dict[str, List[EvidenceRecord]] = {}
     for evt in timeline_events:
         if evt.timestamp_status == "MISSING_TIMESTAMP":
             rec = rec_map.get(evt.record_id)
             if rec:
-                add_finding(
-                    "MISSING_INFORMATION",
-                    f"Missing or incomplete timestamp in {evt.source_filename} ({evt.source_location})",
-                    (
-                        f"Record '{evt.source_location}' in '{evt.source_filename}' lacks a complete parseable timestamp "
-                        f"(raw value: '{evt.original_timestamp or 'None'}'). Without a verified timestamp, chronological placement "
-                        "carries elevated uncertainty and requires corroborating log entries."
-                    ),
-                    "LOW",
-                    "HIGH_UNCERTAINTY (missing temporal field)",
-                    rec,
-                    None,
-                    "ChronoTrace timestamp completeness check",
-                    f"MISSING_TS:{rec.id}",
-                )
+                undated_by_file.setdefault(rec.evidence_id, []).append(rec)
+
+    for ev_id, recs_missing in undated_by_file.items():
+        rep = recs_missing[0]
+        locs = ", ".join(r.page_or_row for r in recs_missing[:6])
+        add_finding(
+            "MISSING_INFORMATION",
+            f"Undated event claim(s) in {rep.source_filename} ({locs})",
+            (
+                f"{len(recs_missing)} event statement(s) in '{rep.source_filename}' ({locs}) lack an explicit timestamp "
+                f"(e.g., \"{rep.content[:140]}\"). Exact chronological ordering requires corroborating system or communication logs."
+            ),
+            "LOW",
+            "HIGH_UNCERTAINTY (missing temporal metadata)",
+            rep,
+            None,
+            "ChronoTrace undated-claim completeness summary",
+            f"MISSING_TS_FILE:{ev_id}",
+        )
 
     return findings

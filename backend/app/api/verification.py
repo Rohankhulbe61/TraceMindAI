@@ -20,6 +20,17 @@ from app.services.verification_service import apply_review_action
 router = APIRouter(prefix="/api/verification", tags=["ECVE Verification"])
 
 
+def _resolve_reviewer_identity(requested: Optional[str], user: WorkspaceUser) -> str:
+    req = (requested or "").strip()
+    if req and req != "Lead Investigator":
+        return req
+    if user.name and user.name.strip() and user.name.strip() != "Lead Investigator":
+        return user.name.strip()
+    if user.email and user.email.strip():
+        return user.email.strip()
+    return "Local Investigator"
+
+
 @router.post("/{finding_id}/review")
 def review_finding(
     finding_id: str,
@@ -44,7 +55,10 @@ def review_finding(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Finding not found.")
     get_owned_investigation(db, target_inv_id, current_user.uid)
 
-    result = apply_review_action(db, finding_id, payload)
+    resolved_payload = payload.model_copy(
+        update={"reviewer": _resolve_reviewer_identity(payload.reviewer, current_user)}
+    )
+    result = apply_review_action(db, finding_id, resolved_payload)
     record_activity(
         db,
         owner_uid=current_user.uid,

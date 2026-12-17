@@ -34,12 +34,32 @@ def verify_evidence_integrity(evidence: EvidenceFile) -> Dict[str, Any]:
 
     orig_hash = compute_sha256_file(orig_path) if orig_exists else None
     work_hash = compute_sha256_file(work_path) if work_exists else None
+    used_cloud_store = False
+
+    if (not orig_exists or not work_exists) and evidence.cloud_storage_path:
+        from app.services.storage_service import derive_working_object_ref, fetch_object_bytes
+
+        if not orig_exists:
+            orig_bytes = fetch_object_bytes(evidence.cloud_storage_path)
+            if orig_bytes is not None:
+                orig_exists = True
+                orig_hash = compute_sha256_bytes(orig_bytes)
+                used_cloud_store = True
+        if not work_exists:
+            work_ref = derive_working_object_ref(evidence.cloud_storage_path)
+            work_bytes = fetch_object_bytes(work_ref) if work_ref else None
+            if work_bytes is not None:
+                work_exists = True
+                work_hash = compute_sha256_bytes(work_bytes)
+                used_cloud_store = True
 
     verified = bool(
         orig_exists
         and orig_hash == evidence.sha256_hash
         and (not work_exists or work_hash == evidence.sha256_hash)
     )
+
+    source_desc = "durable cloud object storage" if used_cloud_store else "local working/original copies"
 
     return {
         "evidence_id": evidence.id,
@@ -52,7 +72,7 @@ def verify_evidence_integrity(evidence: EvidenceFile) -> Dict[str, Any]:
         "integrity_verified": verified,
         "checked_at": datetime.now(timezone.utc),
         "disclaimer": (
-            "Prototype integrity check comparing stored SHA-256 against local working/original "
-            "copies. Not a certified forensic chain-of-custody or write-blocker acquisition."
+            f"Prototype integrity check comparing stored SHA-256 against {source_desc}. "
+            "Not a certified forensic chain-of-custody or write-blocker acquisition."
         ),
     }

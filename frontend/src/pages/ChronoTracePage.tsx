@@ -231,7 +231,22 @@ export const ChronoTracePage: React.FC = () => {
           <div className="rounded-lg p-4 space-y-2 tm-surface">
             <div className="text-xs font-semibold">Sequence Completeness</div>
             <div className="text-lg font-bold tabular-nums">
-              {Math.round(timeline.insights.sequence_completeness.completeness_ratio * 100)}% stages covered
+              {Math.round(timeline.insights.sequence_completeness.completeness_ratio * 100)}% temporal completeness
+            </div>
+            <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+              Stage coverage:{' '}
+              {Math.round(
+                (timeline.insights.sequence_completeness.stage_coverage_ratio ??
+                  timeline.insights.sequence_completeness.completeness_ratio) * 100
+              )}
+              % • Timestamp completeness:{' '}
+              {Math.round(
+                (timeline.insights.sequence_completeness.timestamp_completeness_ratio ??
+                  (timeline.total_events > 0
+                    ? (timeline.total_events - timeline.missing_timestamp_count) / timeline.total_events
+                    : 0)) * 100
+              )}
+              % ({timeline.missing_timestamp_count} missing)
             </div>
             <div className="flex flex-wrap gap-1.5 text-[11px]">
               {timeline.insights.sequence_completeness.present_stages.map((s) => (
