@@ -1,7 +1,7 @@
 """Pipeline orchestrator executing TraceMind Core, ChronoTrace, EvidenceX, and ECVE."""
 
 from datetime import datetime, timezone
-from typing import Dict, Optional
+from typing import Dict, List, Optional
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -76,6 +76,16 @@ def run_investigation_analysis(
         )
 
 
+def filter_analyzable_evidence(evidence_files: List[EvidenceFile]) -> List[EvidenceFile]:
+    """Exclude ZIP archive containers from text/analytical engines so only extracted evidence is analyzed."""
+    return [
+        ev
+        for ev in evidence_files
+        if not bool(getattr(ev, "is_archive_container", False))
+        and (ev.file_format or "").upper() != "ZIP"
+    ]
+
+
 def _run_investigation_analysis_impl(
     db: Session,
     investigation: Investigation,
@@ -91,11 +101,12 @@ def _run_investigation_analysis_impl(
     eff_wt = w_t if w_t is not None else (profile.weight_temporal if profile else cfg.weight_temporal)
     eff_thr = threshold if threshold is not None else (profile.correlation_threshold if profile else cfg.correlation_threshold)
 
-    evidence_files = (
+    all_evidence_files = (
         db.query(EvidenceFile)
         .filter(EvidenceFile.investigation_id == investigation.id)
         .all()
     )
+    evidence_files = filter_analyzable_evidence(all_evidence_files)
     records = (
         db.query(EvidenceRecord)
         .filter(EvidenceRecord.investigation_id == investigation.id)

@@ -55,6 +55,12 @@ class Settings(BaseSettings):
     db_url: str = _resolve_default_db_url()
     upload_dir: str = str(RUNTIME_WRITABLE_DIR / "uploads")
     max_file_size_mb: int = 25
+    max_archive_compressed_mb: int = 50
+    max_archive_uncompressed_mb: int = 100
+    max_archive_file_count: int = 100
+    max_archive_single_file_mb: int = 25
+    max_archive_compression_ratio: float = 50.0
+    archive_staged_ttl_seconds: int = 900
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174"
 
     # Optional durable object storage (server-only env vars; never exposed to frontend)
@@ -103,6 +109,22 @@ class Settings(BaseSettings):
     @property
     def max_file_size_bytes(self) -> int:
         return self.max_file_size_mb * 1024 * 1024
+
+    @property
+    def max_archive_compressed_bytes(self) -> int:
+        return self.max_archive_compressed_mb * 1024 * 1024
+
+    @property
+    def max_archive_uncompressed_bytes(self) -> int:
+        return self.max_archive_uncompressed_mb * 1024 * 1024
+
+    @property
+    def max_archive_single_file_bytes(self) -> int:
+        return self.max_archive_single_file_mb * 1024 * 1024
+
+    @property
+    def archive_staging_dir(self) -> Path:
+        return Path(self.upload_dir) / "archive_staging"
 
     @property
     def originals_dir(self) -> Path:

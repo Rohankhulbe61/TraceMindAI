@@ -75,18 +75,84 @@ export interface EvidenceFile {
   owner_uid: string;
   investigation_id: string;
   original_filename: string;
-  file_format: 'PDF' | 'EML' | 'TXT' | 'CSV' | 'DOCX';
+  file_format: 'PDF' | 'EML' | 'TXT' | 'CSV' | 'DOCX' | 'ZIP';
   mime_type: string;
   file_size: number;
   sha256_hash: string;
   storage_mode: 'LOCAL' | 'CLOUD';
   cloud_storage_path?: string | null;
+  is_archive_container?: boolean;
+  parent_archive_id?: string | null;
+  parent_archive_sha256?: string | null;
+  archive_relative_path?: string | null;
+  extracted_at?: string | null;
   processing_status: string;
   extraction_status: string;
   metadata_json: Record<string, unknown>;
   error_message: string | null;
   uploaded_at: string;
   record_count: number;
+}
+
+export interface ArchiveEntryPreview {
+  archive_path: string;
+  filename: string;
+  detected_format: string | null;
+  compressed_size: number;
+  file_size: number;
+  sha256_hash: string | null;
+  validation_status: 'VALID' | 'SKIPPED' | 'REJECTED' | 'DUPLICATE';
+  reason: string;
+  duplicate_evidence_id?: string | null;
+  duplicate_filename?: string | null;
+}
+
+export interface ArchivePreviewResponse {
+  preview_token: string;
+  investigation_id: string;
+  archive_filename: string;
+  archive_size: number;
+  archive_sha256: string;
+  archive_duplicate_evidence_id?: string | null;
+  detected_files: number;
+  supported_files: number;
+  unsupported_files: number;
+  rejected_files: number;
+  duplicate_files: number;
+  total_uncompressed_size: number;
+  has_encrypted_entries: boolean;
+  can_import: boolean;
+  rejection_reason?: string | null;
+  entries: ArchiveEntryPreview[];
+}
+
+export interface ArchiveUploadSessionResponse {
+  staging_id: string;
+  investigation_id: string;
+  upload_mode: 'direct_supabase' | 'multipart_fallback';
+  upload_url?: string | null;
+  archive_filename: string;
+  expires_at: string;
+  max_archive_compressed_bytes: number;
+}
+
+export interface ArchiveImportFailureItem {
+  archive_path: string;
+  filename: string;
+  reason: string;
+}
+
+export interface ArchiveImportResponse {
+  investigation_id: string;
+  archive_evidence: EvidenceFile;
+  extracted_evidence: EvidenceFile[];
+  imported_count: number;
+  skipped_count: number;
+  failed_count: number;
+  duplicate_count: number;
+  rejected_count: number;
+  failed_items: ArchiveImportFailureItem[];
+  retryable: boolean;
 }
 
 export interface EvidenceRecord {

@@ -104,6 +104,11 @@ def get_postgres_migration_statements() -> list[str]:
         "ALTER TABLE evidence_files ADD COLUMN IF NOT EXISTS owner_uid VARCHAR(128) NOT NULL DEFAULT 'local-default'",
         "ALTER TABLE evidence_files ADD COLUMN IF NOT EXISTS storage_mode VARCHAR(16) NOT NULL DEFAULT 'LOCAL'",
         "ALTER TABLE evidence_files ADD COLUMN IF NOT EXISTS cloud_storage_path VARCHAR(512)",
+        "ALTER TABLE evidence_files ADD COLUMN IF NOT EXISTS is_archive_container BOOLEAN NOT NULL DEFAULT FALSE",
+        "ALTER TABLE evidence_files ADD COLUMN IF NOT EXISTS parent_archive_id VARCHAR(64)",
+        "ALTER TABLE evidence_files ADD COLUMN IF NOT EXISTS parent_archive_sha256 VARCHAR(64)",
+        "ALTER TABLE evidence_files ADD COLUMN IF NOT EXISTS archive_relative_path VARCHAR(512)",
+        "ALTER TABLE evidence_files ADD COLUMN IF NOT EXISTS extracted_at TIMESTAMPTZ",
     ]
 
 
@@ -131,6 +136,16 @@ def ensure_schema_migrations(target_engine=engine) -> None:
             conn.execute(text("ALTER TABLE evidence_files ADD COLUMN storage_mode VARCHAR(16) NOT NULL DEFAULT 'LOCAL'"))
         if ev_cols and "cloud_storage_path" not in ev_cols:
             conn.execute(text("ALTER TABLE evidence_files ADD COLUMN cloud_storage_path VARCHAR(512)"))
+        if ev_cols and "is_archive_container" not in ev_cols:
+            conn.execute(text("ALTER TABLE evidence_files ADD COLUMN is_archive_container BOOLEAN NOT NULL DEFAULT 0"))
+        if ev_cols and "parent_archive_id" not in ev_cols:
+            conn.execute(text("ALTER TABLE evidence_files ADD COLUMN parent_archive_id VARCHAR(64)"))
+        if ev_cols and "parent_archive_sha256" not in ev_cols:
+            conn.execute(text("ALTER TABLE evidence_files ADD COLUMN parent_archive_sha256 VARCHAR(64)"))
+        if ev_cols and "archive_relative_path" not in ev_cols:
+            conn.execute(text("ALTER TABLE evidence_files ADD COLUMN archive_relative_path VARCHAR(512)"))
+        if ev_cols and "extracted_at" not in ev_cols:
+            conn.execute(text("ALTER TABLE evidence_files ADD COLUMN extracted_at DATETIME"))
 
         # Ensure any newly added ORM tables are also created when migrations run directly
         Base.metadata.create_all(bind=target_engine)

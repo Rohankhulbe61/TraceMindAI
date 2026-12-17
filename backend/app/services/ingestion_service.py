@@ -1,8 +1,9 @@
 """Evidence ingestion service: validation, SHA-256 hashing, original preservation, working copy."""
 
+from datetime import datetime
 import shutil
 from pathlib import Path
-from typing import Tuple
+from typing import List, Optional, Tuple
 
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
@@ -90,6 +91,14 @@ def ingest_evidence_bytes(
     owner_uid: str = "local-default",
     storage_mode: str = "LOCAL",
     cloud_storage_path: str | None = None,
+    *,
+    parent_archive_id: Optional[str] = None,
+    parent_archive_sha256: Optional[str] = None,
+    archive_relative_path: Optional[str] = None,
+    extracted_at: Optional[datetime] = None,
+    auto_commit: bool = True,
+    created_cloud_refs: Optional[List[str]] = None,
+    created_disk_paths: Optional[List[Path]] = None,
 ) -> EvidenceFile:
     """Ingest raw file bytes safely: hash, store immutable original, copy to working, extract."""
     safe_name, file_format = validate_upload_payload(filename, content_type, raw_bytes)
@@ -107,7 +116,11 @@ def ingest_evidence_bytes(
 
     # Write immutable original first, then duplicate to working copy
     original_path.write_bytes(raw_bytes)
+    if created_disk_paths is not None:
+        created_disk_paths.append(original_path)
     shutil.copy2(original_path, working_path)
+    if created_disk_paths is not None:
+        created_disk_paths.append(working_path)
 
     effective_storage_mode = storage_mode if storage_mode in {"LOCAL", "CLOUD"} else "LOCAL"
     effective_cloud_path = cloud_storage_path
@@ -118,7 +131,11 @@ def ingest_evidence_bytes(
         orig_key = build_object_key("originals", investigation.id, stored_filename)
         work_key = build_object_key("working", investigation.id, stored_filename)
         _, orig_ref = store_object_bytes(orig_key, raw_bytes, mime)
-        store_object_bytes(work_key, raw_bytes, mime)
+        if orig_ref and created_cloud_refs is not None:
+            created_cloud_refs.append(orig_ref)
+        _, work_ref = store_object_bytes(work_key, raw_bytes, mime)
+        if work_ref and created_cloud_refs is not None:
+            created_cloud_refs.append(work_ref)
         if orig_ref:
             effective_storage_mode = "CLOUD"
             effective_cloud_path = orig_ref
@@ -136,6 +153,11 @@ def ingest_evidence_bytes(
         working_path=str(working_path),
         storage_mode=effective_storage_mode,
         cloud_storage_path=effective_cloud_path,
+        is_archive_container=False,
+        parent_archive_id=parent_archive_id,
+        parent_archive_sha256=parent_archive_sha256,
+        archive_relative_path=archive_relative_path,
+        extracted_at=extracted_at,
         processing_status="UPLOADED",
         extraction_status="PENDING",
         extracted_text="",
@@ -144,17 +166,31 @@ def ingest_evidence_bytes(
     db.add(evidence)
     db.flush()
 
+    upload_details = {"original_filename": safe_name, "file_format": file_format, "file_size": len(raw_bytes)}
+    if parent_archive_id:
+        upload_details.update(
+            {
+                "parent_archive_id": parent_archive_id,
+                "parent_archive_sha256": parent_archive_sha256,
+                "archive_relative_path": archive_relative_path,
+            }
+        )
+
     log_provenance_event(
         db,
         investigation_id=investigation.id,
         evidence_id=evidence.id,
         owner_uid=owner_uid,
-        action_type="UPLOADED",
-        title=f"Uploaded '{safe_name}' ({file_format}, {len(raw_bytes)} bytes) and assigned ID {evidence.id}",
+        action_type="EXTRACTED_FROM_ARCHIVE" if parent_archive_id else "UPLOADED",
+        title=(
+            f"Extracted '{safe_name}' from archive {parent_archive_id} ({file_format}, {len(raw_bytes)} bytes)"
+            if parent_archive_id
+            else f"Uploaded '{safe_name}' ({file_format}, {len(raw_bytes)} bytes) and assigned ID {evidence.id}"
+        ),
         integrity_status="VERIFIED",
         sha256_hash=sha256_hash,
-        actor="Local Investigator",
-        details={"original_filename": safe_name, "file_format": file_format, "file_size": len(raw_bytes)},
+        actor="TraceMind Archive Extractor" if parent_archive_id else "Local Investigator",
+        details=upload_details,
     )
     log_provenance_event(
         db,
@@ -183,6 +219,14 @@ def ingest_evidence_bytes(
 
     try:
         full_text, metadata, extracted_records = extract_evidence_content(working_path, file_format)
+        if parent_archive_id:
+            metadata = {
+                **metadata,
+                "parent_archive_id": parent_archive_id,
+                "parent_archive_sha256": parent_archive_sha256,
+                "archive_relative_path": archive_relative_path,
+                "extracted_at": extracted_at.isoformat() if extracted_at else None,
+            }
         evidence.extracted_text = full_text
         evidence.metadata_json = metadata
         evidence.extraction_status = "EXTRACTED" if extracted_records or full_text else "PARTIAL"
@@ -232,6 +276,9 @@ def ingest_evidence_bytes(
             details={"error": str(exc)},
         )
 
-    db.commit()
-    db.refresh(evidence)
+    if auto_commit:
+        db.commit()
+        db.refresh(evidence)
+    else:
+        db.flush()
     return evidence

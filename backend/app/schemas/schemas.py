@@ -127,6 +127,11 @@ class EvidenceFileResponse(BaseModel):
     sha256_hash: str
     storage_mode: str
     cloud_storage_path: Optional[str] = None
+    is_archive_container: bool = False
+    parent_archive_id: Optional[str] = None
+    parent_archive_sha256: Optional[str] = None
+    archive_relative_path: Optional[str] = None
+    extracted_at: Optional[datetime] = None
     processing_status: str
     extraction_status: str
     metadata_json: Dict[str, Any] = Field(default_factory=dict)
@@ -135,6 +140,92 @@ class EvidenceFileResponse(BaseModel):
     record_count: int = 0
 
     model_config = {"from_attributes": True}
+
+
+class ArchiveEntryPreview(BaseModel):
+    archive_path: str
+    filename: str
+    detected_format: Optional[str] = None
+    compressed_size: int = 0
+    file_size: int = 0
+    sha256_hash: Optional[str] = None
+    validation_status: Literal["VALID", "SKIPPED", "REJECTED", "DUPLICATE"]
+    reason: str
+    duplicate_evidence_id: Optional[str] = None
+    duplicate_filename: Optional[str] = None
+
+
+class ArchivePreviewResponse(BaseModel):
+    preview_token: str
+    investigation_id: str
+    archive_filename: str
+    archive_size: int
+    archive_sha256: str
+    archive_duplicate_evidence_id: Optional[str] = None
+    detected_files: int
+    supported_files: int
+    unsupported_files: int
+    rejected_files: int
+    duplicate_files: int
+    total_uncompressed_size: int
+    has_encrypted_entries: bool = False
+    can_import: bool
+    rejection_reason: Optional[str] = None
+    entries: List[ArchiveEntryPreview] = Field(default_factory=list)
+
+
+class ArchiveImportRequest(BaseModel):
+    investigation_id: str
+    preview_token: str
+    selected_paths: Optional[List[str]] = None
+    storage_mode: Literal["LOCAL", "CLOUD"] = "LOCAL"
+
+
+class ArchiveUploadSessionRequest(BaseModel):
+    investigation_id: str
+    filename: str = Field(..., min_length=1, max_length=255)
+    file_size: int = Field(..., ge=1)
+    content_type: str = Field(default="application/zip", max_length=128)
+
+
+class ArchiveUploadSessionResponse(BaseModel):
+    staging_id: str
+    investigation_id: str
+    upload_mode: Literal["direct_supabase", "multipart_fallback"]
+    upload_url: Optional[str] = None
+    archive_filename: str
+    expires_at: datetime
+    max_archive_compressed_bytes: int
+
+
+class ArchivePreviewStagedRequest(BaseModel):
+    investigation_id: str
+    staging_id: str
+
+
+class ArchiveCleanupResponse(BaseModel):
+    checked: int
+    cleaned: int
+    errors: int
+
+
+class ArchiveImportFailureItem(BaseModel):
+    archive_path: str
+    filename: str
+    reason: str
+
+
+class ArchiveImportResponse(BaseModel):
+    investigation_id: str
+    archive_evidence: EvidenceFileResponse
+    extracted_evidence: List[EvidenceFileResponse] = Field(default_factory=list)
+    imported_count: int
+    skipped_count: int
+    failed_count: int
+    duplicate_count: int
+    rejected_count: int
+    failed_items: List[ArchiveImportFailureItem] = Field(default_factory=list)
+    retryable: bool = False
 
 
 class EvidenceRecordResponse(BaseModel):

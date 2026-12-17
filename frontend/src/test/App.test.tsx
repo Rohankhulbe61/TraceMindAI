@@ -906,4 +906,203 @@ describe('TraceMind AI Direct Local Workspace Tests', () => {
     expect(screen.getByText('From: alice@corp.local')).toBeInTheDocument();
     expect(screen.queryByText(/Could not load evidence preview/i)).not.toBeInTheDocument();
   });
+
+  it('previews and confirms ZIP archive import in Evidence Vault and renders container relationships', async () => {
+    localStorage.setItem('tracemind_active_inv', 'INV-ZIP-UI');
+    let evidenceList: Array<Record<string, unknown>> = [];
+    let directPutCalled = false;
+
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/api/health')) {
+        return new Response(JSON.stringify({ status: 'healthy', database_backend: 'postgresql', object_storage_backend: 'supabase' }), { status: 200 });
+      }
+      if (url.includes('/api/profile')) return new Response(JSON.stringify(mockProfile), { status: 200 });
+      if (url.includes('/api/dashboard')) return new Response(JSON.stringify(mockDashboardEmpty), { status: 200 });
+      if (url.includes('/api/investigations')) {
+        return new Response(
+          JSON.stringify([
+            {
+              id: 'INV-ZIP-UI',
+              owner_uid: 'local-default',
+              title: 'Archive UI Case',
+              description: '',
+              notes: '',
+              status: 'ACTIVE',
+              is_demo: false,
+              created_at: '2026-12-17T10:00:00Z',
+              updated_at: '2026-12-17T10:00:00Z',
+              evidence_count: evidenceList.length,
+              record_count: 1,
+              finding_count: 0,
+              pending_review_count: 0,
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      if (url.includes('/api/notifications')) return new Response('[]', { status: 200 });
+      if (url.includes('/api/evidence/archive/upload-session')) {
+        return new Response(
+          JSON.stringify({
+            staging_id: 'STG-UI-01',
+            investigation_id: 'INV-ZIP-UI',
+            upload_mode: 'direct_supabase',
+            upload_url:
+              'https://mock-proj.supabase.co/storage/v1/object/upload/sign/tracemind-evidence/staging_archives/INV-ZIP-UI/STG-UI-01/bundle.zip?token=sig_ui_1',
+            archive_filename: 'bundle.zip',
+            expires_at: '2026-12-17T10:30:00Z',
+            max_archive_compressed_bytes: 52428800,
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('/storage/v1/object/upload/sign/')) {
+        const hdrs = new Headers(init?.headers);
+        expect(init?.method).toBe('PUT');
+        expect(hdrs.has('apikey')).toBe(false);
+        expect(hdrs.has('Authorization')).toBe(false);
+        directPutCalled = true;
+        return new Response(JSON.stringify({ Key: 'staging_archives/INV-ZIP-UI/STG-UI-01/bundle.zip' }), {
+          status: 200,
+        });
+      }
+      if (url.includes('/api/evidence/archive/preview-staged') || url.includes('/api/evidence/archive/preview')) {
+        expect(directPutCalled || url.includes('/api/evidence/archive/preview')).toBe(true);
+        return new Response(
+          JSON.stringify({
+            preview_token: 'STG-UI-01',
+            investigation_id: 'INV-ZIP-UI',
+            archive_filename: 'bundle.zip',
+            archive_size: 2048,
+            archive_sha256: 'a'.repeat(64),
+            detected_files: 2,
+            supported_files: 1,
+            unsupported_files: 1,
+            rejected_files: 0,
+            duplicate_files: 0,
+            total_uncompressed_size: 512,
+            has_encrypted_entries: false,
+            can_import: true,
+            entries: [
+              {
+                archive_path: 'logs/auth.txt',
+                filename: 'auth.txt',
+                detected_format: 'TXT',
+                compressed_size: 120,
+                file_size: 256,
+                sha256_hash: 'b'.repeat(64),
+                validation_status: 'VALID',
+                reason: 'Validated TXT evidence ready for registration.',
+              },
+              {
+                archive_path: 'image.png',
+                filename: 'image.png',
+                detected_format: 'PNG',
+                compressed_size: 900,
+                file_size: 900,
+                sha256_hash: null,
+                validation_status: 'SKIPPED',
+                reason: "Unsupported file format '.png'.",
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('/api/evidence/archive/import')) {
+        const container = {
+          id: 'EVD-ARCH-01',
+          owner_uid: 'local-default',
+          investigation_id: 'INV-ZIP-UI',
+          original_filename: 'bundle.zip',
+          file_format: 'ZIP',
+          mime_type: 'application/zip',
+          file_size: 2048,
+          sha256_hash: 'a'.repeat(64),
+          storage_mode: 'CLOUD',
+          is_archive_container: true,
+          processing_status: 'CONTAINER',
+          extraction_status: 'CONTAINER_PRESERVED',
+          metadata_json: {},
+          error_message: null,
+          uploaded_at: '2026-12-17T10:01:00Z',
+          record_count: 0,
+        };
+        const child = {
+          id: 'EVD-CHILD-01',
+          owner_uid: 'local-default',
+          investigation_id: 'INV-ZIP-UI',
+          original_filename: 'auth.txt',
+          file_format: 'TXT',
+          mime_type: 'text/plain',
+          file_size: 256,
+          sha256_hash: 'b'.repeat(64),
+          storage_mode: 'CLOUD',
+          is_archive_container: false,
+          parent_archive_id: 'EVD-ARCH-01',
+          parent_archive_sha256: 'a'.repeat(64),
+          archive_relative_path: 'logs/auth.txt',
+          processing_status: 'PROCESSED',
+          extraction_status: 'EXTRACTED',
+          metadata_json: {},
+          error_message: null,
+          uploaded_at: '2026-12-17T10:01:00Z',
+          record_count: 1,
+        };
+        evidenceList = [container, child];
+        return new Response(
+          JSON.stringify({
+            investigation_id: 'INV-ZIP-UI',
+            archive_evidence: container,
+            extracted_evidence: [child],
+            imported_count: 1,
+            skipped_count: 1,
+            failed_count: 0,
+            duplicate_count: 0,
+            rejected_count: 0,
+            failed_items: [],
+            retryable: false,
+          }),
+          { status: 201 }
+        );
+      }
+      if (url.includes('/api/evidence')) {
+        return new Response(JSON.stringify(evidenceList), { status: 200 });
+      }
+      return new Response('{}', { status: 200 });
+    }) as typeof fetch;
+
+    const { container } = render(
+      <ThemeProvider>
+        <MemoryRouter>
+          <WorkspaceProvider>
+            <EvidenceRepositoryPage />
+          </WorkspaceProvider>
+        </MemoryRouter>
+      </ThemeProvider>
+    );
+
+    await waitFor(() => expect(screen.getByText(/Import Evidence Archive \(\.ZIP\)/i)).toBeInTheDocument());
+    const zipInput = container.querySelector('input[accept=".zip,application/zip"]') as HTMLInputElement;
+    expect(zipInput).not.toBeNull();
+
+    const user = userEvent.setup();
+    const fakeZip = new File(['PK\x03\x04stub'], 'bundle.zip', { type: 'application/zip' });
+    await user.upload(zipInput, fakeZip);
+
+    await waitFor(() => expect(screen.getByText('Secure ZIP Evidence Archive Import')).toBeInTheDocument());
+    expect(directPutCalled).toBe(true);
+    expect(screen.getByText('logs/auth.txt • TXT • 0.3 KB')).toBeInTheDocument();
+    expect(screen.getByText("Unsupported file format '.png'.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Confirm & Import \(1 File\)/i }));
+    await waitFor(() => expect(screen.getByText(/Archive Container Preserved \(EVD-ARCH-01\)/i)).toBeInTheDocument());
+
+    await user.click(screen.getByRole('button', { name: /^Close$/i }));
+    await waitFor(() => {
+      expect(screen.getAllByText(/Archive Container • 1 extracted file\(s\)/i).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/From bundle\.zip/i).length).toBeGreaterThan(0);
+    });
+  });
 });

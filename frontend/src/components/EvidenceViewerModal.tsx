@@ -140,6 +140,18 @@ export const EvidenceViewerModal: React.FC = () => {
                 <span>Format: {preview.evidence.file_format}</span>
                 <span>Size: {(preview.evidence.file_size / 1024).toFixed(1)} KB</span>
                 <span>Mode: {preview.evidence.storage_mode}</span>
+                {preview.evidence.parent_archive_id && (
+                  <span
+                    className="px-2 py-0.5 rounded font-mono"
+                    style={{
+                      backgroundColor: 'var(--bg-input)',
+                      border: '1px solid var(--border-subtle)',
+                    }}
+                  >
+                    Archive: {preview.evidence.parent_archive_id}
+                    {preview.evidence.archive_relative_path ? ` (${preview.evidence.archive_relative_path})` : ''}
+                  </span>
+                )}
                 {evidencePreviewTarget.highlightLocation && (
                   <span
                     className="px-2 py-0.5 rounded"

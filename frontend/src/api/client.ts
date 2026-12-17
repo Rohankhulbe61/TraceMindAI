@@ -2,6 +2,9 @@ import type {
   ActivityEvent,
   AnalysisConfig,
   AnalysisRunSummary,
+  ArchiveImportResponse,
+  ArchivePreviewResponse,
+  ArchiveUploadSessionResponse,
   ConsistencyResponse,
   DashboardMetrics,
   ECVEFinding,
@@ -108,7 +111,16 @@ async function fetchBlob(path: string, method = 'GET'): Promise<Blob> {
 
 export const api = {
   health: () =>
-    request<{ status: string; service: string; workspace_mode?: string; disclaimer: string }>('/api/health'),
+    request<{
+      status: string;
+      service: string;
+      workspace_mode?: string;
+      database_backend?: string;
+      object_storage_backend?: string;
+      durable_persistence?: boolean;
+      ephemeral_fallback_active?: boolean;
+      disclaimer: string;
+    }>('/api/health'),
 
   // Local Workspace Profile
   getProfile: () => request<UserProfile>('/api/profile'),
@@ -177,6 +189,75 @@ export const api = {
       body: fd,
     });
   },
+  createArchiveUploadSession: (investigationId: string, file: File) =>
+    request<ArchiveUploadSessionResponse>('/api/evidence/archive/upload-session', {
+      method: 'POST',
+      body: JSON.stringify({
+        investigation_id: investigationId,
+        filename: file.name,
+        file_size: file.size,
+        content_type: file.type || 'application/zip',
+      }),
+    }),
+  uploadArchiveToSignedUrl: async (uploadUrl: string, file: File) => {
+    const res = await fetch(uploadUrl, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': file.type || 'application/zip',
+      },
+      body: file,
+    });
+    if (!res.ok) {
+      throw new Error(`Direct cloud archive upload failed (HTTP ${res.status})`);
+    }
+  },
+  previewStagedArchive: (investigationId: string, stagingId: string) =>
+    request<ArchivePreviewResponse>('/api/evidence/archive/preview-staged', {
+      method: 'POST',
+      body: JSON.stringify({
+        investigation_id: investigationId,
+        staging_id: stagingId,
+      }),
+    }),
+  previewArchive: (investigationId: string, file: File) => {
+    const fd = new FormData();
+    fd.append('investigation_id', investigationId);
+    fd.append('file', file);
+    return request<ArchivePreviewResponse>('/api/evidence/archive/preview', {
+      method: 'POST',
+      body: fd,
+    });
+  },
+  uploadAndPreviewArchive: async (
+    investigationId: string,
+    file: File,
+    onSessionAuthorized?: (stagingId: string, uploadMode: 'direct_supabase' | 'multipart_fallback') => void
+  ): Promise<ArchivePreviewResponse> => {
+    const session = await api.createArchiveUploadSession(investigationId, file);
+    onSessionAuthorized?.(session.staging_id, session.upload_mode);
+    if (session.upload_mode === 'direct_supabase' && session.upload_url) {
+      await api.uploadArchiveToSignedUrl(session.upload_url, file);
+      return api.previewStagedArchive(investigationId, session.staging_id);
+    }
+    return api.previewArchive(investigationId, file);
+  },
+  importArchive: (payload: {
+    investigation_id: string;
+    preview_token: string;
+    selected_paths?: string[];
+    storage_mode?: 'LOCAL' | 'CLOUD';
+  }) =>
+    request<ArchiveImportResponse>('/api/evidence/archive/import', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  cancelArchivePreview: (investigationId: string, previewToken: string) =>
+    request<void>(
+      `/api/evidence/archive/preview/${encodeURIComponent(investigationId)}/${encodeURIComponent(previewToken)}`,
+      { method: 'DELETE' }
+    ),
+  deleteEvidence: (evidenceId: string) =>
+    request<void>(`/api/evidence/${encodeURIComponent(evidenceId)}`, { method: 'DELETE' }),
   previewEvidence: (evidenceId: string) =>
     request<EvidencePreview>(`/api/evidence/${encodeURIComponent(evidenceId)}/preview`),
   checkIntegrity: (evidenceId: string) =>

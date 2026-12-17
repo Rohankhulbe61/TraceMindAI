@@ -50,6 +50,7 @@ from app.schemas.schemas import (
     ReadinessAssessmentResponse,
 )
 from app.services.activity_service import record_activity
+from app.services.analysis_orchestrator import filter_analyzable_evidence
 from app.services.gap_detection_service import detect_evidence_gaps, review_evidence_gap
 from app.services.integrity_service import verify_evidence_integrity
 from app.services.narrative_service import build_investigation_narrative
@@ -66,10 +67,13 @@ router = APIRouter(prefix="/api", tags=["Advanced Intelligence"])
 
 
 def _recompute_readiness_for_inv(db: Session, investigation_id: str) -> ReadinessAssessment:
+    analyzable_files = filter_analyzable_evidence(
+        db.query(EvidenceFile).filter(EvidenceFile.investigation_id == investigation_id).all()
+    )
     return compute_readiness_assessment(
         db,
         investigation_id,
-        evidence_files=db.query(EvidenceFile).filter(EvidenceFile.investigation_id == investigation_id).all(),
+        evidence_files=analyzable_files,
         timeline_events=db.query(TimelineEvent).filter(TimelineEvent.investigation_id == investigation_id).all(),
         consistency_findings=db.query(ConsistencyFinding).filter(ConsistencyFinding.investigation_id == investigation_id).all(),
         ecve_findings=db.query(ECVEFinding).filter(ECVEFinding.investigation_id == investigation_id).all(),
@@ -98,7 +102,9 @@ def get_evidence_gaps(
     )
     # Auto-run initial gap detection on legacy analyzed investigations if empty but records exist
     if not all_gaps:
-        ev_files = db.query(EvidenceFile).filter(EvidenceFile.investigation_id == investigation_id).all()
+        ev_files = filter_analyzable_evidence(
+            db.query(EvidenceFile).filter(EvidenceFile.investigation_id == investigation_id).all()
+        )
         recs = db.query(EvidenceRecord).filter(EvidenceRecord.investigation_id == investigation_id).all()
         if ev_files and recs:
             all_gaps = detect_evidence_gaps(
@@ -153,7 +159,7 @@ def refresh_evidence_gaps(
     detect_evidence_gaps(
         db,
         investigation_id,
-        db.query(EvidenceFile).filter(EvidenceFile.investigation_id == investigation_id).all(),
+        filter_analyzable_evidence(db.query(EvidenceFile).filter(EvidenceFile.investigation_id == investigation_id).all()),
         db.query(EvidenceRecord).filter(EvidenceRecord.investigation_id == investigation_id).all(),
         db.query(ExtractedEntity).filter(ExtractedEntity.investigation_id == investigation_id).all(),
         db.query(TimelineEvent).filter(TimelineEvent.investigation_id == investigation_id).all(),
@@ -323,7 +329,9 @@ def get_investigation_narrative(
         narrative = build_investigation_narrative(
             db,
             inv,
-            evidence_files=db.query(EvidenceFile).filter(EvidenceFile.investigation_id == investigation_id).all(),
+            evidence_files=filter_analyzable_evidence(
+                db.query(EvidenceFile).filter(EvidenceFile.investigation_id == investigation_id).all()
+            ),
             records=db.query(EvidenceRecord).filter(EvidenceRecord.investigation_id == investigation_id).all(),
             entities=db.query(ExtractedEntity).filter(ExtractedEntity.investigation_id == investigation_id).all(),
             timeline_events=db.query(TimelineEvent).filter(TimelineEvent.investigation_id == investigation_id).all(),
@@ -354,7 +362,9 @@ def update_investigation_narrative(
         narrative = build_investigation_narrative(
             db,
             inv,
-            evidence_files=db.query(EvidenceFile).filter(EvidenceFile.investigation_id == investigation_id).all(),
+            evidence_files=filter_analyzable_evidence(
+                db.query(EvidenceFile).filter(EvidenceFile.investigation_id == investigation_id).all()
+            ),
             records=db.query(EvidenceRecord).filter(EvidenceRecord.investigation_id == investigation_id).all(),
             entities=db.query(ExtractedEntity).filter(ExtractedEntity.investigation_id == investigation_id).all(),
             timeline_events=db.query(TimelineEvent).filter(TimelineEvent.investigation_id == investigation_id).all(),
@@ -383,7 +393,9 @@ def regenerate_investigation_narrative(
     narrative = build_investigation_narrative(
         db,
         inv,
-        evidence_files=db.query(EvidenceFile).filter(EvidenceFile.investigation_id == investigation_id).all(),
+        evidence_files=filter_analyzable_evidence(
+            db.query(EvidenceFile).filter(EvidenceFile.investigation_id == investigation_id).all()
+        ),
         records=db.query(EvidenceRecord).filter(EvidenceRecord.investigation_id == investigation_id).all(),
         entities=db.query(ExtractedEntity).filter(ExtractedEntity.investigation_id == investigation_id).all(),
         timeline_events=db.query(TimelineEvent).filter(TimelineEvent.investigation_id == investigation_id).all(),

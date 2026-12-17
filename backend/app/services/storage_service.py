@@ -265,3 +265,54 @@ def delete_object_pair(original_ref: Optional[str]) -> None:
 
 def derive_working_object_ref(original_ref: Optional[str]) -> Optional[str]:
     return _derive_working_ref(original_ref or "")
+
+
+def create_supabase_signed_upload_url(key: str) -> Dict[str, str]:
+    """Generate a short-lived signed Supabase Storage upload URL without exposing service credentials.
+
+    Raises RuntimeError if Supabase Storage is not active or bucket privacy check fails.
+    """
+    if settings.active_object_storage_backend != "supabase":
+        raise RuntimeError("Supabase durable storage is not configured.")
+    bucket = settings.supabase_storage_bucket
+    _ensure_supabase_private_bucket(bucket)
+
+    base = settings.supabase_url.rstrip("/")
+    encoded_bucket = url_parse.quote(bucket, safe="")
+    encoded_key = url_parse.quote(key, safe="/")
+    sign_endpoint = f"{base}/storage/v1/object/upload/sign/{encoded_bucket}/{encoded_key}"
+    # No x-upsert header so Supabase refuses overwriting any existing object at the same key
+    req = url_request.Request(
+        sign_endpoint,
+        data=b"{}",
+        headers=_supabase_headers("application/json"),
+        method="POST",
+    )
+    with url_request.urlopen(req, timeout=15) as resp:
+        payload = json.loads(resp.read().decode("utf-8") or "{}")
+
+    signed_path = str(payload.get("url") or "")
+    if not signed_path:
+        raise RuntimeError("Supabase signed upload response did not return an upload URL.")
+
+    if signed_path.startswith("http://") or signed_path.startswith("https://"):
+        full_url = signed_path
+    elif signed_path.startswith("/storage/v1"):
+        full_url = f"{base}{signed_path}"
+    else:
+        if not signed_path.startswith("/"):
+            signed_path = f"/{signed_path}"
+        full_url = f"{base}/storage/v1{signed_path}"
+
+    return {
+        "upload_url": full_url,
+        "storage_ref": f"supabase://{bucket}/{key}",
+        "object_key": key,
+    }
+
+
+def delete_staging_object(storage_ref: Optional[str]) -> None:
+    """Safely delete ONLY objects under staging_archives/, never registered originals/working/reports."""
+    if not storage_ref or "/staging_archives/" not in storage_ref:
+        return
+    delete_object_pair(storage_ref)

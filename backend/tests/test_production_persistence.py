@@ -46,6 +46,7 @@ def _install_mock_cloud_storage(monkeypatch, expected_supabase_key: str = "mock-
     buckets: Dict[str, dict] = {}
     objects: Dict[str, bytes] = {}
     blobs: Dict[str, bytes] = {}
+    signed_tokens: Dict[str, str] = {}
     storage_service._SUPABASE_BUCKET_VERIFIED.clear()
 
     def fake_urlopen(req, timeout=10):
@@ -55,11 +56,32 @@ def _install_mock_cloud_storage(monkeypatch, expected_supabase_key: str = "mock-
 
         # Simulated Supabase Storage REST API
         if url.startswith("https://mock-proj.supabase.co/storage/v1/"):
+            # Signed PUT upload by browser uses token query param WITHOUT service-role apikey/authorization headers
+            if "/storage/v1/object/upload/sign/" in url and method == "PUT":
+                assert "apikey" not in headers and "authorization" not in headers
+                parsed = url_parse.urlsplit(url)
+                rel = url_parse.unquote(parsed.path.split("/storage/v1/object/upload/sign/", 1)[1])
+                qs = url_parse.parse_qs(parsed.query)
+                tok = (qs.get("token") or [""])[0]
+                if not tok or signed_tokens.get(tok) != rel:
+                    raise url_error.HTTPError(url, 403, "Forbidden", {}, BytesIO(b""))
+                if rel in objects:
+                    raise url_error.HTTPError(url, 409, "Conflict: cannot overwrite existing object", {}, BytesIO(b""))
+                objects[rel] = bytes(req.data or b"")
+                return _MockHTTPResponse(200, json.dumps({"Key": rel}).encode("utf-8"))
+
             assert headers.get("apikey") == expected_supabase_key
             if expected_supabase_key.startswith("sb_secret_"):
                 assert "authorization" not in headers
             else:
                 assert headers.get("authorization") == f"Bearer {expected_supabase_key}"
+
+            if "/storage/v1/object/upload/sign/" in url and method == "POST":
+                rel = url_parse.unquote(url.split("/storage/v1/object/upload/sign/", 1)[1])
+                tok = f"sig_{len(signed_tokens) + 1}_{abs(hash(rel)) % 100000}"
+                signed_tokens[tok] = rel
+                signed_rel = f"/object/upload/sign/{url_parse.quote(rel, safe='/')}?token={tok}"
+                return _MockHTTPResponse(200, json.dumps({"url": signed_rel}).encode("utf-8"))
 
             if url.startswith("https://mock-proj.supabase.co/storage/v1/bucket"):
                 if method == "GET":

@@ -24,7 +24,7 @@ from app.schemas.schemas import (
     SearchResponse,
 )
 from app.services.activity_service import record_activity
-from app.services.analysis_orchestrator import run_investigation_analysis
+from app.services.analysis_orchestrator import filter_analyzable_evidence, run_investigation_analysis
 from app.services.correlation_service import build_evidence_graph, search_records
 
 router = APIRouter(prefix="/api/analysis", tags=["Analysis"])
@@ -40,11 +40,19 @@ def run_analysis(
     with db_write_lock:
         inv = get_owned_investigation(db, investigation_id, current_user.uid)
 
-        ev_count = db.query(EvidenceFile).filter(EvidenceFile.investigation_id == investigation_id).count()
+        ev_count = (
+            db.query(EvidenceFile)
+            .filter(
+                EvidenceFile.investigation_id == investigation_id,
+                EvidenceFile.is_archive_container.is_(False),
+                EvidenceFile.file_format != "ZIP",
+            )
+            .count()
+        )
         if ev_count == 0:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Cannot run analysis: no evidence files uploaded for this investigation.",
+                detail="Cannot run analysis: no analyzable evidence files uploaded for this investigation.",
             )
 
         req = payload or AnalysisRunRequest()
@@ -132,7 +140,9 @@ def get_analysis_graph(
 ):
     get_owned_investigation(db, investigation_id, current_user.uid)
 
-    evidence_files = db.query(EvidenceFile).filter(EvidenceFile.investigation_id == investigation_id).all()
+    evidence_files = filter_analyzable_evidence(
+        db.query(EvidenceFile).filter(EvidenceFile.investigation_id == investigation_id).all()
+    )
     records = db.query(EvidenceRecord).filter(EvidenceRecord.investigation_id == investigation_id).all()
     entities = db.query(ExtractedEntity).filter(ExtractedEntity.investigation_id == investigation_id).all()
     timeline_events = db.query(TimelineEvent).filter(TimelineEvent.investigation_id == investigation_id).all()

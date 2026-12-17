@@ -116,6 +116,11 @@ class EvidenceFile(Base):
     working_path = Column(String(512), nullable=False)
     storage_mode = Column(String(16), default="LOCAL", nullable=False)
     cloud_storage_path = Column(String(512), nullable=True)
+    is_archive_container = Column(Boolean, default=False, nullable=False)
+    parent_archive_id = Column(String(64), nullable=True, index=True)
+    parent_archive_sha256 = Column(String(64), nullable=True)
+    archive_relative_path = Column(String(512), nullable=True)
+    extracted_at = Column(DateTime(timezone=True), nullable=True)
     processing_status = Column(String(32), default="UPLOADED", nullable=False)
     extraction_status = Column(String(32), default="PENDING", nullable=False)
     extracted_text = Column(Text, default="", nullable=False)
@@ -488,3 +493,26 @@ class ReadinessAssessment(Base):
     computed_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     investigation = relationship("Investigation", back_populates="readiness_record")
+
+
+class ArchiveStagingSession(Base):
+    """Server-controlled staging session tracking direct/multipart archive uploads and TTL cleanup."""
+
+    __tablename__ = "archive_staging_sessions"
+
+    id = Column(String(64), primary_key=True, index=True)
+    investigation_id = Column(
+        String(64), ForeignKey("investigations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    owner_uid = Column(String(128), default="local-default", nullable=False, index=True)
+    archive_filename = Column(String(255), nullable=False)
+    expected_size = Column(Integer, nullable=False, default=0)
+    archive_sha256 = Column(String(64), nullable=True)
+    storage_backend = Column(String(32), nullable=False, default="local")
+    storage_ref = Column(String(512), nullable=True)
+    local_stage_dir = Column(String(512), nullable=True)
+    status = Column(String(32), nullable=False, default="AUTHORIZED", index=True)
+    expires_at = Column(DateTime(timezone=True), nullable=False, index=True)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+    cleaned_at = Column(DateTime(timezone=True), nullable=True)

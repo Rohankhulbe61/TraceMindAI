@@ -26,12 +26,27 @@ from app.models.entities import (
     TimelineEvent,
 )
 from app.schemas.schemas import (
+    ArchiveCleanupResponse,
+    ArchiveImportRequest,
+    ArchiveImportResponse,
+    ArchivePreviewResponse,
+    ArchivePreviewStagedRequest,
+    ArchiveUploadSessionRequest,
+    ArchiveUploadSessionResponse,
     EvidenceFileResponse,
     EvidencePreviewResponse,
     EvidenceRecordResponse,
     IntegrityCheckResponse,
 )
 from app.services.activity_service import record_activity
+from app.services.archive_service import (
+    cancel_archive_preview,
+    cleanup_expired_staging_sessions,
+    create_archive_upload_session,
+    import_zip_archive,
+    preview_staged_zip_archive,
+    preview_zip_archive,
+)
 from app.services.ingestion_service import ingest_evidence_bytes
 from app.services.integrity_service import verify_evidence_integrity
 from app.services.provenance_service import log_provenance_event
@@ -52,6 +67,11 @@ def _enrich_evidence(db: Session, ev: EvidenceFile) -> EvidenceFileResponse:
         sha256_hash=ev.sha256_hash,
         storage_mode=ev.storage_mode or "LOCAL",
         cloud_storage_path=ev.cloud_storage_path,
+        is_archive_container=bool(getattr(ev, "is_archive_container", False)),
+        parent_archive_id=getattr(ev, "parent_archive_id", None),
+        parent_archive_sha256=getattr(ev, "parent_archive_sha256", None),
+        archive_relative_path=getattr(ev, "archive_relative_path", None),
+        extracted_at=getattr(ev, "extracted_at", None),
         processing_status=ev.processing_status,
         extraction_status=ev.extraction_status,
         metadata_json=ev.metadata_json or {},
@@ -112,6 +132,116 @@ async def upload_evidence(
         notify_message=f"Evidence processing completed for {len(uploaded_items)} file(s) ({storage_mode.upper()} mode).",
     )
     return uploaded_items
+
+
+@router.post("/archive/upload-session", response_model=ArchiveUploadSessionResponse)
+def authorize_archive_upload_session(
+    payload: ArchiveUploadSessionRequest,
+    db: Session = Depends(get_db),
+    current_user: WorkspaceUser = Depends(get_current_user),
+):
+    inv = get_owned_investigation(db, payload.investigation_id, current_user.uid)
+    session_info = create_archive_upload_session(
+        db=db,
+        investigation=inv,
+        filename=payload.filename,
+        file_size=payload.file_size,
+        content_type=payload.content_type,
+        owner_uid=current_user.uid,
+    )
+    return ArchiveUploadSessionResponse(**session_info)
+
+
+@router.post("/archive/preview-staged", response_model=ArchivePreviewResponse)
+def preview_direct_staged_archive(
+    payload: ArchivePreviewStagedRequest,
+    db: Session = Depends(get_db),
+    current_user: WorkspaceUser = Depends(get_current_user),
+):
+    inv = get_owned_investigation(db, payload.investigation_id, current_user.uid)
+    preview = preview_staged_zip_archive(
+        db=db,
+        investigation=inv,
+        staging_id=payload.staging_id,
+        owner_uid=current_user.uid,
+    )
+    return ArchivePreviewResponse(**preview)
+
+
+@router.post("/archive/cleanup", response_model=ArchiveCleanupResponse)
+def run_archive_staging_cleanup(
+    db: Session = Depends(get_db),
+    current_user: WorkspaceUser = Depends(get_current_user),
+):
+    stats = cleanup_expired_staging_sessions(db, owner_uid=current_user.uid)
+    return ArchiveCleanupResponse(**stats)
+
+
+@router.post("/archive/preview", response_model=ArchivePreviewResponse)
+async def preview_archive_upload(
+    investigation_id: str = Form(...),
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: WorkspaceUser = Depends(get_current_user),
+):
+    inv = get_owned_investigation(db, investigation_id, current_user.uid)
+    raw_bytes = await file.read()
+    preview = preview_zip_archive(
+        db=db,
+        investigation=inv,
+        filename=file.filename or "evidence_archive.zip",
+        content_type=file.content_type or "application/zip",
+        raw_bytes=raw_bytes,
+        owner_uid=current_user.uid,
+    )
+    return ArchivePreviewResponse(**preview)
+
+
+@router.post("/archive/import", response_model=ArchiveImportResponse, status_code=status.HTTP_201_CREATED)
+def confirm_archive_import(
+    payload: ArchiveImportRequest,
+    db: Session = Depends(get_db),
+    current_user: WorkspaceUser = Depends(get_current_user),
+):
+    with db_write_lock:
+        inv = get_owned_investigation(db, payload.investigation_id, current_user.uid)
+        result = import_zip_archive(
+            db=db,
+            investigation=inv,
+            preview_token=payload.preview_token,
+            selected_paths=payload.selected_paths,
+            owner_uid=current_user.uid,
+            storage_mode=payload.storage_mode.upper(),
+            enrich_fn=_enrich_evidence,
+        )
+        record_activity(
+            db,
+            owner_uid=current_user.uid,
+            event_type="ARCHIVE_IMPORTED",
+            title=f"Imported {result['imported_count']} evidence file(s) from archive '{result['archive_evidence'].original_filename}' into {inv.id}",
+            actor_email=current_user.email,
+            investigation_id=inv.id,
+            target_id=result["archive_evidence"].id,
+            notify_level="success" if result["failed_count"] == 0 else "warning",
+            notify_message=(
+                f"Archive import complete: {result['imported_count']} imported, "
+                f"{result['skipped_count']} skipped, {result['duplicate_count']} duplicate(s), "
+                f"{result['failed_count']} failed."
+            ),
+        )
+        return ArchiveImportResponse(**result)
+
+
+@router.delete("/archive/preview/{investigation_id}/{preview_token}", status_code=status.HTTP_204_NO_CONTENT)
+def discard_archive_preview(
+    investigation_id: str,
+    preview_token: str,
+    db: Session = Depends(get_db),
+    current_user: WorkspaceUser = Depends(get_current_user),
+):
+    inv = get_owned_investigation(db, investigation_id, current_user.uid)
+    cancel_archive_preview(db, inv.id, preview_token, current_user.uid)
+    return None
 
 
 @router.get("", response_model=List[EvidenceFileResponse])
@@ -219,8 +349,23 @@ def delete_evidence_item(
         ev = get_owned_evidence(db, evidence_id, current_user.uid)
         inv_id = ev.investigation_id
         fname = ev.original_filename
+        is_container = bool(getattr(ev, "is_archive_container", False))
         paths_to_remove = [Path(p) for p in (ev.original_path, ev.working_path) if p]
         cloud_ref_to_remove = ev.cloud_storage_path
+
+        # Preserving extracted child evidence & provenance when deleting a parent archive container
+        if is_container:
+            child_files = (
+                db.query(EvidenceFile)
+                .filter(EvidenceFile.investigation_id == inv_id, EvidenceFile.parent_archive_id == evidence_id)
+                .all()
+            )
+            for child in child_files:
+                child.metadata_json = {
+                    **(child.metadata_json or {}),
+                    "parent_archive_deleted": True,
+                    "parent_archive_filename": fname,
+                }
 
         # Remove derived records referencing deleted evidence_id across non-FK JSON/reference tables
         db.query(ConsistencyFinding).filter(
@@ -264,11 +409,15 @@ def delete_evidence_item(
             investigation_id=inv_id,
             owner_uid=current_user.uid,
             evidence_id=None,
-            action_type="EVIDENCE_DELETED",
-            title=f"Deleted evidence file {fname} ({evidence_id}) and cleared derived findings",
+            action_type="ARCHIVE_CONTAINER_DELETED" if is_container else "EVIDENCE_DELETED",
+            title=(
+                f"Deleted archive container {fname} ({evidence_id}); extracted child evidence preserved"
+                if is_container
+                else f"Deleted evidence file {fname} ({evidence_id}) and cleared derived findings"
+            ),
             actor=current_user.name if current_user.name != "Lead Investigator" else current_user.email,
             integrity_status="REMOVED",
-            details={"deleted_evidence_id": evidence_id, "filename": fname},
+            details={"deleted_evidence_id": evidence_id, "filename": fname, "is_archive_container": is_container},
         )
         db.commit()
 
