@@ -195,4 +195,4 @@ npx.cmd vitest run
 
 - **Lead Developer & System Architect:** [@Rohankhulbe61](https://github.com/Rohankhulbe61)
 - **AI Deployment Contributor:** [@jainnsparsh](https://github.com/jainnsparsh)
-- Developed for **Surakshit Bharat Innovation Challenge 2026** (BPR&D – CDTI Ghaziabad & Amity University Uttar Pradesh).
+- Developed for **Surakshit Bharat Innovation Challenge 2026** (BPR&D – CDTI Ghaziabad & Amity University Uttar Pradesh)
