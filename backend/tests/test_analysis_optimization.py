@@ -1,4 +1,4 @@
-﻿from datetime import timezone
+from datetime import timezone
 from types import SimpleNamespace
 
 from app.services import correlation_service
