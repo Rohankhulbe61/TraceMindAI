@@ -90,6 +90,7 @@ def inspect_supabase_bucket(bucket: Optional[str] = None) -> Dict[str, object]:
                 "private": not is_public,
                 "public": is_public,
                 "bucket": str(body.get("name") or target_bucket),
+                "file_size_limit": body.get("file_size_limit"),
             }
     except url_error.HTTPError as exc:
         if exc.code in (400, 404):
@@ -179,7 +180,7 @@ def _supabase_delete(storage_ref: str) -> None:
         with url_request.urlopen(req, timeout=15):
             pass
     except url_error.HTTPError as exc:
-        if exc.code not in (400, 404):
+        if exc.code != 404:
             raise
 
 
@@ -332,3 +333,17 @@ def delete_staging_object(storage_ref: Optional[str]) -> None:
     if not storage_ref or "/staging_archives/" not in storage_ref:
         return
     delete_object_pair(storage_ref)
+
+
+def assert_owned_object(ref: str, uid: str, investigation_id: str, kind: str) -> None:
+    """Check the provider, bucket and full owner prefix before destructive operations."""
+    if ref.startswith("supabase://"):
+        expected = f"supabase://{settings.supabase_storage_bucket}/{kind}/{sanitize_owner_segment(uid)}/{investigation_id}/"
+        if ref.startswith(expected) and ".." not in ref.split("/"):
+            return
+    elif ref.startswith("vercel-blob://"):
+        parsed = url_parse.urlsplit(ref[len("vercel-blob://"):])
+        prefix = f"/{kind}/{sanitize_owner_segment(uid)}/{investigation_id}/"
+        if parsed.scheme == "https" and parsed.hostname and (parsed.hostname == "blob.vercel-storage.com" or parsed.hostname.endswith(".blob.vercel-storage.com")) and parsed.path.startswith(prefix):
+            return
+    raise ValueError("Storage object ownership mismatch")

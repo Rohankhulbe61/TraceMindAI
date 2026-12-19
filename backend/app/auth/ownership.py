@@ -43,4 +43,10 @@ def get_owned_evidence(db: Session, evidence_id: str, owner_uid: str) -> Evidenc
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Evidence file not found or access denied.",
         )
+    if ev.cloud_storage_path:
+        from app.services.storage_service import assert_owned_object
+        try:
+            assert_owned_object(ev.cloud_storage_path, owner_uid, ev.investigation_id, "originals")
+        except ValueError as exc:
+            raise HTTPException(403, "Evidence storage ownership mismatch.") from exc
     return ev

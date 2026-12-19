@@ -32,12 +32,12 @@ import type {
   VerificationOverview,
 } from '../types/api';
 
-const RAW_API_BASE = (import.meta.env.VITE_API_BASE || '').trim();
-export const API_BASE = RAW_API_BASE.replace(/\/+$/, '');
+import { applicationUrl, resolveApiBase } from './destination';
+
+export const API_BASE = resolveApiBase(import.meta.env.VITE_API_BASE || '', import.meta.env.PROD);
 
 export function buildApiUrl(path: string): string {
-  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
-  return `${API_BASE}${normalizedPath}`;
+  return applicationUrl(API_BASE, path);
 }
 
 export interface ApiErrorInfo {
@@ -230,6 +230,7 @@ async function executeAuthorizedFetch(path: string, opts?: RequestOptions): Prom
     }
     return fetch(url, {
       ...opts,
+      redirect: 'error',
       headers,
     });
   };
@@ -375,6 +376,8 @@ export const api = {
   uploadArchiveToSignedUrl: async (uploadUrl: string, file: File) => {
     const res = await fetch(uploadUrl, {
       method: 'PUT',
+      credentials: 'omit',
+      redirect: 'error',
       headers: {
         'Content-Type': file.type || 'application/zip',
       },

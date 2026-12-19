@@ -1,28 +1,30 @@
 """Backend-enforced resource quotas, atomic reservations, and usage reporting."""
 
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 import hashlib
 import math
-import threading
 from typing import Any, Dict, Literal, Optional
 
 from fastapi import HTTPException, status
 from sqlalchemy import func, text
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.auth.supabase_auth import WorkspaceUser
 from app.config import settings
 from app.models.entities import (
+    ArchiveStagingSession,
+    GuestWorkspace,
     EvidenceFile,
     EvidenceRecord,
     Investigation,
     QuotaReservation,
+    WorkspaceOperation,
 )
 from app.services.evidence_classification import classify_evidence_role
 from app.utils.security import generate_id
 
-_QUOTA_LOCK = threading.Lock()
-_ACTIVE_RESERVATION_STATUSES = ("RESERVED", "COMPLETED")
+_ACTIVE_RESERVATION_STATUSES = ("RESERVED", "RUNNING", "COMPLETED", "FAILED")
 
 
 def _utcnow() -> datetime:
@@ -37,19 +39,83 @@ def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
     return dt.astimezone(timezone.utc)
 
 
-def _acquire_db_quota_guard(db: Session, lock_key: str) -> None:
-    """Acquire a transaction-scoped PostgreSQL advisory lock when running on PostgreSQL."""
-    if not settings.is_postgres:
-        return
+def acquire_guard(db: Session, key: str) -> None:
+    """Serialize the following decision and mutation until commit or rollback."""
+    if db.get_bind().dialect.name == "postgresql":
+        lock_id = int.from_bytes(hashlib.sha256(key.encode()).digest()[:8], "big", signed=True)
+        db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": lock_id})
+    else:
+        db.execute(text("UPDATE quota_reservations SET units = units WHERE 0=1"))
+
+
+def check_workspace(db: Session, user: WorkspaceUser) -> None:
+    if user.account_type == "guest":
+        gw = db.query(GuestWorkspace).filter(GuestWorkspace.uid == user.uid).first()
+        if not gw or gw.status != "ACTIVE" or _as_utc(gw.expires_at) <= _utcnow():
+            code = "GUEST_WORKSPACE_DELETED" if (gw and gw.status in {"DELETED", "DELETING"}) else "GUEST_WORKSPACE_EXPIRED"
+            msg = (
+                "Guest workspace is being deleted or has been deleted."
+                if code == "GUEST_WORKSPACE_DELETED"
+                else "Guest workspace expired."
+            )
+            raise HTTPException(403, detail={"code": code, "message": msg})
+
+
+@contextmanager
+def workspace_operation(
+    db: Session,
+    user: WorkspaceUser,
+    op_type: str,
+    investigation_id: Optional[str] = None,
+):
+    """Register a short-lived cross-replica lease preventing cleanup races during I/O.
+
+    Checks workspace eligibility under the workspace guard, commits the lease immediately
+    (never holding DB locks across cloud HTTP uploads or PDF rendering), and removes
+    the lease using an independent session in finally so rollbacks cannot leak leases.
+    """
+    bind = db.get_bind()
+    lease_factory = sessionmaker(bind=bind, autocommit=False, autoflush=False, expire_on_commit=False)
+    op_id = generate_id("WOP")
+    now = _utcnow()
+    expires_at = now + timedelta(seconds=settings.workspace_operation_ttl_seconds)
+
+    with lease_factory() as lease_db:
+        try:
+            acquire_guard(lease_db, f"ws:{user.uid}")
+            check_workspace(lease_db, user)
+            lease_db.add(
+                WorkspaceOperation(
+                    id=op_id,
+                    owner_uid=user.uid,
+                    investigation_id=investigation_id,
+                    op_type=op_type[:32],
+                    created_at=now,
+                    expires_at=expires_at,
+                )
+            )
+            lease_db.commit()
+        except HTTPException:
+            lease_db.rollback()
+            raise
+        except Exception as exc:
+            lease_db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Workspace coordination is temporarily unavailable. Please retry.",
+            ) from exc
+
     try:
-        bind = db.get_bind()
-        if bind is not None and bind.dialect.name == "postgresql":
-            digest = hashlib.sha256(lock_key.encode("utf-8")).digest()
-            key_int = int.from_bytes(digest[:8], "big", signed=True)
-            db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": key_int})
-    except Exception:
-        # Fallback gracefully if connection/dialect does not support advisory locks
-        pass
+        yield op_id
+    finally:
+        try:
+            with lease_factory() as cleanup_db:
+                cleanup_db.query(WorkspaceOperation).filter(WorkspaceOperation.id == op_id).delete(
+                    synchronize_session=False
+                )
+                cleanup_db.commit()
+        except Exception:
+            pass
 
 
 def get_effective_limits(account_type: str) -> Dict[str, Any]:
@@ -162,12 +228,10 @@ def _window_reset_info(
         q = q.filter(QuotaReservation.owner_uid == owner_uid)
     if account_type is not None:
         q = q.filter(QuotaReservation.account_type == account_type)
-    timestamps = [row[0] for row in q.order_by(QuotaReservation.created_at.asc()).all()]
-    if not timestamps:
-        return 0, None
-    oldest = _as_utc(timestamps[0])
+    count, oldest = q.with_entities(func.count(), func.min(QuotaReservation.created_at)).one()
+    oldest = _as_utc(oldest)
     reset_at = (oldest + window) if oldest else None
-    return len(timestamps), reset_at
+    return count, reset_at
 
 
 def _raise_quota_exceeded(
@@ -203,30 +267,30 @@ def enforce_investigation_creation_quota(db: Session, user: WorkspaceUser) -> No
     max_inv = limits["max_investigations"]
     if max_inv is None:
         return
-    with _QUOTA_LOCK:
-        _acquire_db_quota_guard(db, f"inv:{user.uid}")
-        used = (
-            db.query(func.count(Investigation.id))
-            .filter(Investigation.owner_uid == user.uid)
-            .scalar()
-            or 0
+    acquire_guard(db, f"inv:{user.uid}")
+    check_workspace(db, user)
+    used = (
+        db.query(func.count(Investigation.id))
+        .filter(Investigation.owner_uid == user.uid)
+        .scalar()
+        or 0
+    )
+    if used >= max_inv:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail={
+                "code": "QUOTA_EXCEEDED",
+                "quota_type": "investigations",
+                "limit": max_inv,
+                "used": used,
+                "retry_after_seconds": 0,
+                "reset_at": None,
+                "message": (
+                    f"Guest workspace limit reached ({used}/{max_inv} investigations). "
+                    "Delete an existing guest investigation to create a new one."
+                ),
+            },
         )
-        if used >= max_inv:
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail={
-                    "code": "QUOTA_EXCEEDED",
-                    "quota_type": "investigations",
-                    "limit": max_inv,
-                    "used": used,
-                    "retry_after_seconds": 0,
-                    "reset_at": None,
-                    "message": (
-                        f"Guest workspace limit reached ({used}/{max_inv} investigations). "
-                        "Delete an existing guest investigation to create a new one."
-                    ),
-                },
-            )
 
 
 def enforce_upload_quota(
@@ -235,59 +299,78 @@ def enforce_upload_quota(
     investigation_id: str,
     new_files_count: int,
     new_bytes: int,
+    *, replacing_stage: Optional[str] = None,
 ) -> None:
     """Enforce emergency upload flags, per-investigation file counts, and total storage limits."""
     check_guest_feature_enabled(user, "uploads")
     limits = get_effective_limits(user.account_type)
 
-    with _QUOTA_LOCK:
-        _acquire_db_quota_guard(db, f"upload:{user.uid}")
-        existing_files = (
-            db.query(func.count(EvidenceFile.id))
-            .filter(EvidenceFile.investigation_id == investigation_id, EvidenceFile.owner_uid == user.uid)
+    guard_evidence_mutation(db, user, investigation_id)
+    existing_files = (
+        db.query(func.count(EvidenceFile.id))
+        .filter(EvidenceFile.investigation_id == investigation_id, EvidenceFile.owner_uid == user.uid)
+        .scalar()
+        or 0
+    )
+    staged = db.query(ArchiveStagingSession).filter(ArchiveStagingSession.cleaned_at.is_(None))
+    if replacing_stage:
+        staged = staged.filter(ArchiveStagingSession.id != replacing_stage)
+    existing_files += staged.filter_by(investigation_id=investigation_id).count()
+    max_files = limits["max_files_per_investigation"]
+    if max_files is not None and (existing_files + new_files_count) > max_files:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail={
+                "code": "QUOTA_EXCEEDED",
+                "quota_type": "files_per_investigation",
+                "limit": max_files,
+                "used": existing_files,
+                "message": (
+                    f"Investigation file limit exceeded ({existing_files} existing + {new_files_count} new > "
+                    f"{max_files} files per investigation)."
+                ),
+            },
+        )
+
+    max_storage_bytes = limits["max_total_storage_bytes"]
+    if max_storage_bytes is not None:
+        used_bytes = (
+            db.query(func.coalesce(func.sum(EvidenceFile.file_size), 0))
+            .filter(EvidenceFile.owner_uid == user.uid)
             .scalar()
             or 0
         )
-        max_files = limits["max_files_per_investigation"]
-        if max_files is not None and (existing_files + new_files_count) > max_files:
+        used_bytes += staged.filter_by(owner_uid=user.uid).with_entities(
+            func.coalesce(func.sum(ArchiveStagingSession.expected_size), 0)).scalar()
+        guest_ids = db.query(GuestWorkspace.uid)
+        stored = db.query(func.coalesce(func.sum(EvidenceFile.file_size), 0)).filter(
+            EvidenceFile.owner_uid.in_(guest_ids)).scalar()
+        pending = staged.filter(ArchiveStagingSession.owner_uid.in_(guest_ids)).with_entities(
+            func.coalesce(func.sum(ArchiveStagingSession.expected_size), 0)).scalar()
+        if stored + pending + new_bytes > settings.global_guest_storage_mb * 1024**2:
+            raise HTTPException(413, "Global guest storage capacity reached.")
+        if (int(used_bytes) + int(new_bytes)) > max_storage_bytes:
+            used_mb = round(int(used_bytes) / (1024 * 1024), 2)
+            limit_mb = limits["max_total_storage_mb"]
             raise HTTPException(
                 status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
                 detail={
                     "code": "QUOTA_EXCEEDED",
-                    "quota_type": "files_per_investigation",
-                    "limit": max_files,
-                    "used": existing_files,
+                    "quota_type": "total_storage_bytes",
+                    "limit": max_storage_bytes,
+                    "used": int(used_bytes),
                     "message": (
-                        f"Investigation file limit exceeded ({existing_files} existing + {new_files_count} new > "
-                        f"{max_files} files per investigation)."
+                        f"Guest storage quota exceeded ({used_mb} MB used of {limit_mb} MB). "
+                        "Delete unused evidence files or investigations to free space."
                     ),
                 },
             )
-
-        max_storage_bytes = limits["max_total_storage_bytes"]
-        if max_storage_bytes is not None:
-            used_bytes = (
-                db.query(func.coalesce(func.sum(EvidenceFile.file_size), 0))
-                .filter(EvidenceFile.owner_uid == user.uid)
-                .scalar()
-                or 0
-            )
-            if (int(used_bytes) + int(new_bytes)) > max_storage_bytes:
-                used_mb = round(int(used_bytes) / (1024 * 1024), 2)
-                limit_mb = limits["max_total_storage_mb"]
-                raise HTTPException(
-                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                    detail={
-                        "code": "QUOTA_EXCEEDED",
-                        "quota_type": "total_storage_bytes",
-                        "limit": max_storage_bytes,
-                        "used": int(used_bytes),
-                        "message": (
-                            f"Guest storage quota exceeded ({used_mb} MB used of {limit_mb} MB). "
-                            "Delete unused evidence files or investigations to free space."
-                        ),
-                    },
-                )
+        # Charge the hourly upload reservation only after all storage limits pass,
+        # and avoid double-charging when confirming a previously authorized/previewed stage.
+        if not replacing_stage:
+            check_global_hour(db, "UPLOAD", settings.global_guest_uploads_per_hour)
+            db.add(QuotaReservation(id=generate_id("QUP"), owner_uid=user.uid, account_type="guest",
+                                    resource_type="UPLOAD", status="COMPLETED", investigation_id=investigation_id))
 
 
 def enforce_analysis_record_limit(db: Session, user: WorkspaceUser, investigation_id: str) -> None:
@@ -337,126 +420,127 @@ def reserve_analysis_quota(
     limits = get_effective_limits(user.account_type)
     now = _utcnow()
 
-    with _QUOTA_LOCK:
-        _acquire_db_quota_guard(db, "quota:analysis:global")
+    acquire_guard(db, "analysis")
+    check_workspace(db, user)
 
-        # 1. Per-user hourly limit
-        used_hr, reset_hr = _window_reset_info(
+    # 1. Per-user hourly limit
+    used_hr, reset_hr = _window_reset_info(
+        db,
+        owner_uid=user.uid,
+        account_type=None,
+        resource_type="ANALYSIS",
+        window=timedelta(hours=1),
+        now=now,
+    )
+    limit_hr = int(limits["max_analyses_per_hour"])
+    if used_hr >= limit_hr:
+        mins = max(1, int(math.ceil(((_as_utc(reset_hr) - now).total_seconds()) / 60))) if reset_hr else 60
+        _raise_quota_exceeded(
+            quota_type="analyses_per_hour",
+            limit=limit_hr,
+            used=used_hr,
+            reset_at=reset_hr,
+            message=(
+                f"{'Guest' if user.account_type == 'guest' else 'Investigator'} analysis limit reached. "
+                f"You have used all {limit_hr} analyses available during this hour. "
+                f"You can continue exploring your existing investigation results. "
+                f"New analyses will become available in {mins} minute(s)."
+            ),
+        )
+
+    # 2. Per-user daily limit
+    used_day, reset_day = _window_reset_info(
+        db,
+        owner_uid=user.uid,
+        account_type=None,
+        resource_type="ANALYSIS",
+        window=timedelta(days=1),
+        now=now,
+    )
+    limit_day = int(limits["max_analyses_per_day"])
+    if used_day >= limit_day:
+        hrs = max(1, int(math.ceil(((_as_utc(reset_day) - now).total_seconds()) / 3600))) if reset_day else 24
+        _raise_quota_exceeded(
+            quota_type="analyses_per_day",
+            limit=limit_day,
+            used=used_day,
+            reset_at=reset_day,
+            message=(
+                f"Daily analysis limit reached ({used_day}/{limit_day}). "
+                f"You can continue exploring existing results. "
+                f"New analyses will become available in approximately {hrs} hour(s)."
+            ),
+        )
+
+    # 3. Global guest protection pool (preserves capacity for permanent investigators)
+    if user.account_type == "guest":
+        g_hr_used, g_hr_reset = _window_reset_info(
             db,
-            owner_uid=user.uid,
-            account_type=None,
+            owner_uid=None,
+            account_type="guest",
             resource_type="ANALYSIS",
             window=timedelta(hours=1),
             now=now,
         )
-        limit_hr = int(limits["max_analyses_per_hour"])
-        if used_hr >= limit_hr:
-            mins = max(1, int(math.ceil(((_as_utc(reset_hr) - now).total_seconds()) / 60))) if reset_hr else 60
+        if g_hr_used >= settings.global_guest_analyses_per_hour:
             _raise_quota_exceeded(
-                quota_type="analyses_per_hour",
-                limit=limit_hr,
-                used=used_hr,
-                reset_at=reset_hr,
+                quota_type="global_guest_analyses_per_hour",
+                limit=settings.global_guest_analyses_per_hour,
+                used=g_hr_used,
+                reset_at=g_hr_reset,
                 message=(
-                    f"{'Guest' if user.account_type == 'guest' else 'Investigator'} analysis limit reached. "
-                    f"You have used all {limit_hr} analyses available during this hour. "
-                    f"You can continue exploring your existing investigation results. "
-                    f"New analyses will become available in {mins} minute(s)."
+                    "Global guest analysis capacity for this hour is currently full. "
+                    "Existing investigation results remain available to explore."
                 ),
             )
 
-        # 2. Per-user daily limit
-        used_day, reset_day = _window_reset_info(
+        g_day_used, g_day_reset = _window_reset_info(
             db,
-            owner_uid=user.uid,
-            account_type=None,
+            owner_uid=None,
+            account_type="guest",
             resource_type="ANALYSIS",
             window=timedelta(days=1),
             now=now,
         )
-        limit_day = int(limits["max_analyses_per_day"])
-        if used_day >= limit_day:
-            hrs = max(1, int(math.ceil(((_as_utc(reset_day) - now).total_seconds()) / 3600))) if reset_day else 24
+        if g_day_used >= settings.global_guest_analyses_per_day:
             _raise_quota_exceeded(
-                quota_type="analyses_per_day",
-                limit=limit_day,
-                used=used_day,
-                reset_at=reset_day,
+                quota_type="global_guest_analyses_per_day",
+                limit=settings.global_guest_analyses_per_day,
+                used=g_day_used,
+                reset_at=g_day_reset,
                 message=(
-                    f"Daily analysis limit reached ({used_day}/{limit_day}). "
-                    f"You can continue exploring existing results. "
-                    f"New analyses will become available in approximately {hrs} hour(s)."
+                    "Daily global guest ML capacity has been reached. "
+                    "Approved investigators retain reserved capacity."
                 ),
             )
 
-        # 3. Global guest protection pool (preserves capacity for permanent investigators)
-        if user.account_type == "guest":
-            g_hr_used, g_hr_reset = _window_reset_info(
-                db,
-                owner_uid=None,
-                account_type="guest",
-                resource_type="ANALYSIS",
-                window=timedelta(hours=1),
-                now=now,
-            )
-            if g_hr_used >= settings.global_guest_analyses_per_hour:
-                _raise_quota_exceeded(
-                    quota_type="global_guest_analyses_per_hour",
-                    limit=settings.global_guest_analyses_per_hour,
-                    used=g_hr_used,
-                    reset_at=g_hr_reset,
-                    message=(
-                        "Global guest analysis capacity for this hour is currently full. "
-                        "Existing investigation results remain available to explore."
-                    ),
-                )
-
-            g_day_used, g_day_reset = _window_reset_info(
-                db,
-                owner_uid=None,
-                account_type="guest",
-                resource_type="ANALYSIS",
-                window=timedelta(days=1),
-                now=now,
-            )
-            if g_day_used >= settings.global_guest_analyses_per_day:
-                _raise_quota_exceeded(
-                    quota_type="global_guest_analyses_per_day",
-                    limit=settings.global_guest_analyses_per_day,
-                    used=g_day_used,
-                    reset_at=g_day_reset,
-                    message=(
-                        "Daily global guest ML capacity has been reached. "
-                        "Approved investigators retain reserved capacity."
-                    ),
-                )
-
-        res = QuotaReservation(
-            id=generate_id("QTA"),
-            owner_uid=user.uid,
-            account_type=user.account_type,
-            resource_type="ANALYSIS",
-            status="RESERVED",
-            investigation_id=investigation_id,
-            job_id=job_id,
-            units=1,
-            created_at=now,
-            updated_at=now,
-        )
-        db.add(res)
+    res = QuotaReservation(
+        id=generate_id("QTA"),
+        owner_uid=user.uid,
+        account_type=user.account_type,
+        resource_type="ANALYSIS",
+        status="RESERVED",
+        investigation_id=investigation_id,
+        job_id=job_id,
+        units=1,
+        created_at=now,
+        updated_at=now,
+    )
+    db.add(res)
+    if job_id is None:
         db.commit()
-        db.refresh(res)
-        return res
+    else:
+        db.flush()
+    return res
 
 
-def finalize_quota_reservation(db: Session, reservation_id: str, new_status: str) -> None:
-    """Update a QuotaReservation status (e.g., COMPLETED, RELEASED, FAILED) cleanly."""
-    with _QUOTA_LOCK:
-        res = db.query(QuotaReservation).filter(QuotaReservation.id == reservation_id).first()
-        if res is not None:
-            res.status = new_status
-            res.updated_at = _utcnow()
-            db.commit()
+def check_global_hour(db: Session, resource: str, limit: int) -> None:
+    used, reset = _window_reset_info(db, owner_uid=None, account_type="guest",
+                                     resource_type=resource, window=timedelta(hours=1), now=_utcnow())
+    if used >= limit:
+        _raise_quota_exceeded(quota_type=f"global_guest_{resource.lower()}_per_hour",
+                              limit=limit, used=used, reset_at=reset,
+                              message="Hourly guest capacity reached. Please retry later.")
 
 
 def reserve_report_quota(db: Session, user: WorkspaceUser, investigation_id: str) -> QuotaReservation:
@@ -466,44 +550,46 @@ def reserve_report_quota(db: Session, user: WorkspaceUser, investigation_id: str
     limit_hr = int(limits["max_reports_per_hour"])
     now = _utcnow()
 
-    with _QUOTA_LOCK:
-        _acquire_db_quota_guard(db, f"quota:report:{user.uid}")
-        used_hr, reset_hr = _window_reset_info(
-            db,
-            owner_uid=user.uid,
-            account_type=None,
-            resource_type="REPORT",
-            window=timedelta(hours=1),
-            now=now,
+    acquire_guard(db, "reports")
+    check_workspace(db, user)
+    used_hr, reset_hr = _window_reset_info(
+        db,
+        owner_uid=user.uid,
+        account_type=None,
+        resource_type="REPORT",
+        window=timedelta(hours=1),
+        now=now,
+    )
+    if used_hr >= limit_hr:
+        mins = max(1, int(math.ceil(((_as_utc(reset_hr) - now).total_seconds()) / 60))) if reset_hr else 60
+        _raise_quota_exceeded(
+            quota_type="reports_per_hour",
+            limit=limit_hr,
+            used=used_hr,
+            reset_at=reset_hr,
+            message=(
+                f"Hourly report generation limit reached ({used_hr}/{limit_hr}). "
+                f"New PDF exports will be available in {mins} minute(s)."
+            ),
         )
-        if used_hr >= limit_hr:
-            mins = max(1, int(math.ceil(((_as_utc(reset_hr) - now).total_seconds()) / 60))) if reset_hr else 60
-            _raise_quota_exceeded(
-                quota_type="reports_per_hour",
-                limit=limit_hr,
-                used=used_hr,
-                reset_at=reset_hr,
-                message=(
-                    f"Hourly report generation limit reached ({used_hr}/{limit_hr}). "
-                    f"New PDF exports will be available in {mins} minute(s)."
-                ),
-            )
 
-        res = QuotaReservation(
-            id=generate_id("QTR"),
-            owner_uid=user.uid,
-            account_type=user.account_type,
-            resource_type="REPORT",
-            status="COMPLETED",
-            investigation_id=investigation_id,
-            units=1,
-            created_at=now,
-            updated_at=now,
-        )
-        db.add(res)
-        db.commit()
-        db.refresh(res)
-        return res
+    if user.account_type == "guest":
+        check_global_hour(db, "REPORT", settings.global_guest_reports_per_hour)
+    res = QuotaReservation(
+        id=generate_id("QTR"),
+        owner_uid=user.uid,
+        account_type=user.account_type,
+        resource_type="REPORT",
+        status="COMPLETED",
+        investigation_id=investigation_id,
+        units=1,
+        created_at=now,
+        updated_at=now,
+    )
+    db.add(res)
+    db.commit()
+    db.refresh(res)
+    return res
 
 
 def get_usage_summary(db: Session, user: WorkspaceUser) -> Dict[str, Any]:
@@ -568,3 +654,16 @@ def get_usage_summary(db: Session, user: WorkspaceUser) -> Dict[str, Any]:
             "guest_reports_enabled": settings.guest_reports_enabled,
         },
     }
+
+
+def guard_evidence_mutation(db: Session, user: WorkspaceUser, investigation_id: str) -> None:
+    """Keep evidence stable while a queued or running pipeline owns the investigation."""
+    from app.models.entities import AnalysisJob
+    acquire_guard(db, "analysis")
+    acquire_guard(db, "storage")
+    check_workspace(db, user)
+    if db.query(AnalysisJob.id).filter(
+        AnalysisJob.investigation_id == investigation_id,
+        AnalysisJob.status.in_(["QUEUED", "RUNNING"]),
+    ).first():
+        raise HTTPException(409, "Wait for analysis completion or cancel the queued job before changing evidence.")

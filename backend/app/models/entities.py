@@ -626,3 +626,40 @@ class CleanupAuditLog(Base):
     items_removed_json = Column(JSON, default=dict, nullable=False)
     error_message = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class WorkspaceOperation(Base):
+    """Cross-replica lease recording active uploads, imports, reports, or mutations for cleanup fencing."""
+
+    __tablename__ = "workspace_operations"
+    __table_args__ = (
+        Index("ix_workspace_ops_owner_expires", "owner_uid", "expires_at"),
+        Index("ix_workspace_ops_inv_expires", "investigation_id", "expires_at"),
+    )
+
+    id = Column(String(64), primary_key=True, index=True)
+    owner_uid = Column(String(128), nullable=False, index=True)
+    investigation_id = Column(String(64), nullable=True, index=True)
+    op_type = Column(String(32), nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False, index=True)
+
+
+class InteractiveCache(Base):
+    """Workspace-owned cached results for interactive ML read endpoints (invalidated on data change)."""
+
+    __tablename__ = "interactive_caches"
+    __table_args__ = (
+        Index("ix_interactive_cache_lookup", "owner_uid", "investigation_id", "cache_key", unique=True),
+    )
+
+    id = Column(String(64), primary_key=True, index=True)
+    owner_uid = Column(String(128), nullable=False, index=True)
+    investigation_id = Column(
+        String(64), ForeignKey("investigations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    cache_key = Column(String(128), nullable=False)
+    data_version = Column(String(128), nullable=False)
+    payload_json = Column(JSON, default=dict, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False, index=True)

@@ -20,7 +20,8 @@ from app.api import (
     verification,
 )
 from app.config import BASE_DIR, IS_VERCEL, settings
-from app.database import engine, ensure_runtime_initialized
+from app.services.analysis_job_service import poll_queue
+from app.database import SessionLocal, engine, ensure_runtime_initialized
 from app.services.demo_service import write_sample_files_to_disk
 
 
@@ -49,7 +50,16 @@ async def lifespan(app: FastAPI):
             and os.environ.get("TRACEMIND_PRELOAD_MODELS", "true").lower() == "true"
         ):
             threading.Thread(target=_preload_ml_models, name="ml-preload", daemon=True).start()
-    yield
+    stopped = threading.Event()
+    dispatcher = threading.Thread(target=poll_queue, args=(SessionLocal, stopped), daemon=True)
+    if not app.dependency_overrides:
+        dispatcher.start()
+    try:
+        yield
+    finally:
+        stopped.set()
+        if dispatcher.is_alive():
+            dispatcher.join(timeout=5)
 
 
 app = FastAPI(
@@ -69,6 +79,17 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def add_security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    if request.url.path.startswith("/api/"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
 
 app.include_router(auth.router)
 app.include_router(system.router)

@@ -1,3 +1,5 @@
+import { Captcha } from '../components/auth/Captcha';
+import { isCaptchaEnabled } from '../components/auth/captchaUtils';
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -44,15 +46,20 @@ export const GuestInitPage: React.FC = () => {
   const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string>();
+  const [challenge, setChallenge] = useState(0);
+  const needsChallenge = isCaptchaEnabled();
 
-  const runInit = async () => {
+  const runInit = async (token?: string) => {
     setError(null);
     setRetrying(true);
     try {
-      const res = await continueAsGuest();
+      const res = await continueAsGuest(token);
       if (res.ok) {
         navigate('/dashboard', { replace: true });
       } else {
+        setCaptchaToken(undefined);
+        setChallenge((n) => n + 1);
         setError(res.error || 'Could not initialize guest workspace.');
       }
     } finally {
@@ -65,18 +72,57 @@ export const GuestInitPage: React.FC = () => {
       navigate('/dashboard', { replace: true });
       return;
     }
-    if (status === 'unauthenticated' && isConfigured) {
+    // Only auto-start anonymous signup when no interactive CAPTCHA challenge is required.
+    if (status === 'unauthenticated' && isConfigured && !needsChallenge) {
       void runInit();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, isConfigured]);
+  }, [status, isConfigured, needsChallenge]);
 
   return (
     <AuthShell
       title="Initializing Guest Workspace"
       subtitle="Provisioning an isolated temporary forensic workspace"
     >
-      {error ? (
+      {needsChallenge && status === 'unauthenticated' ? (
+        <div className="space-y-4">
+          <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+            Complete the verification check to start an isolated temporary guest workspace.
+          </p>
+          <Captcha key={challenge} onChange={setCaptchaToken} />
+          {error && (
+            <div
+              className="rounded-xl p-3.5 text-xs flex items-start gap-2.5"
+              style={{
+                backgroundColor: 'var(--status-critical-bg)',
+                border: '1px solid var(--status-critical-border)',
+                color: 'var(--status-critical)',
+              }}
+            >
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{error}</span>
+            </div>
+          )}
+          <div className="flex gap-2.5">
+            <button
+              type="button"
+              onClick={() => void runInit(captchaToken)}
+              disabled={retrying || !isConfigured}
+              className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold tm-btn-champagne cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${retrying ? 'animate-spin' : ''}`} />
+              Continue as Guest
+            </button>
+            <Link
+              to="/"
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-medium tm-btn-glass"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Back
+            </Link>
+          </div>
+        </div>
+      ) : error ? (
         <div className="space-y-4">
           <div
             className="rounded-xl p-3.5 text-xs flex items-start gap-2.5"
@@ -92,7 +138,7 @@ export const GuestInitPage: React.FC = () => {
           <div className="flex gap-2.5">
             <button
               type="button"
-              onClick={() => void runInit()}
+              onClick={() => void runInit(captchaToken)}
               disabled={retrying || !isConfigured}
               className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold tm-btn-champagne cursor-pointer disabled:opacity-50"
             >
@@ -121,6 +167,8 @@ export const GuestInitPage: React.FC = () => {
 };
 
 export const ForgotPasswordPage: React.FC = () => {
+  const [captchaToken, setCaptchaToken] = useState<string>();
+  const [challenge, setChallenge] = useState(0);
   const { sendPasswordReset, isConfigured } = useAuth();
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
@@ -136,8 +184,10 @@ export const ForgotPasswordPage: React.FC = () => {
     setError(null);
     setLoading(true);
     try {
-      const res = await sendPasswordReset(email);
+      const res = await sendPasswordReset(email, captchaToken);
       if (!res.ok) {
+        setCaptchaToken(undefined);
+        setChallenge((n) => n + 1);
         setError(res.error || 'Failed to send password reset email.');
         return;
       }
@@ -178,6 +228,7 @@ export const ForgotPasswordPage: React.FC = () => {
         </div>
       ) : (
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
+          <Captcha key={challenge} onChange={setCaptchaToken} />
           {error && (
             <div
               className="rounded-xl p-3 text-xs flex items-start gap-2"

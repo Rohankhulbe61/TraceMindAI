@@ -252,6 +252,49 @@ class Settings(BaseSettings):
         ),
     )
 
+    analysis_accepting_jobs: bool = True
+    trusted_proxy_cidrs: str = ""
+    global_guest_storage_mb: int = Field(default=1024, ge=1)
+    global_guest_uploads_per_hour: int = Field(default=200, ge=1)
+    global_guest_reports_per_hour: int = Field(default=50, ge=1)
+    max_request_mb: int = Field(default=105, ge=1)
+    allow_auth_user_deletion: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("TRACEMIND_ALLOW_AUTH_USER_DELETION", "ALLOW_AUTH_USER_DELETION"),
+    )
+    workspace_operation_ttl_seconds: int = Field(
+        default=300,
+        ge=30,
+        validation_alias=AliasChoices(
+            "TRACEMIND_WORKSPACE_OPERATION_TTL_SECONDS",
+            "WORKSPACE_OPERATION_TTL_SECONDS",
+        ),
+    )
+    interactive_cache_ttl_seconds: int = Field(
+        default=1800,
+        ge=60,
+        validation_alias=AliasChoices(
+            "TRACEMIND_INTERACTIVE_CACHE_TTL_SECONDS",
+            "INTERACTIVE_CACHE_TTL_SECONDS",
+        ),
+    )
+    local_report_ttl_seconds: int = Field(
+        default=3600,
+        ge=60,
+        validation_alias=AliasChoices(
+            "TRACEMIND_LOCAL_REPORT_TTL_SECONDS",
+            "LOCAL_REPORT_TTL_SECONDS",
+        ),
+    )
+    local_evidence_cache_ttl_seconds: int = Field(
+        default=3600,
+        ge=60,
+        validation_alias=AliasChoices(
+            "TRACEMIND_LOCAL_EVIDENCE_CACHE_TTL_SECONDS",
+            "LOCAL_EVIDENCE_CACHE_TTL_SECONDS",
+        ),
+    )
+
     # Global Azure Resource Protection
     global_max_concurrent_analyses: int = Field(
         default=1,
@@ -314,7 +357,7 @@ class Settings(BaseSettings):
 
     @property
     def is_auth_configured(self) -> bool:
-        return bool(self.normalized_supabase_url or (self.supabase_jwks_url or "").strip() or (self.supabase_jwt_secret or "").strip())
+        return bool(self.normalized_supabase_url)
 
     @property
     def active_object_storage_backend(self) -> str:
@@ -334,10 +377,10 @@ class Settings(BaseSettings):
 
     @property
     def cors_origin_list(self) -> List[str]:
-        origins = [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+        origins = [origin.strip() for origin in self.cors_origins.split(",") if origin.strip() and origin.strip() != "*"]
         if (self.frontend_url or "").strip():
             f_origin = self.frontend_url.strip().rstrip("/")
-            if f_origin not in origins:
+            if f_origin != "*" and f_origin not in origins:
                 origins.append(f_origin)
         for env_key in ("VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL"):
             host = os.environ.get(env_key, "").strip()

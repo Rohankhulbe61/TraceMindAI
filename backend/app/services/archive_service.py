@@ -57,28 +57,13 @@ def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
     return dt.astimezone(timezone.utc)
 
 
-def _cleanup_expired_local_staging() -> None:
-    staging_root = settings.archive_staging_dir
-    if not staging_root.exists():
-        return
-    now_ts = datetime.now(timezone.utc).timestamp()
-    ttl = max(60, int(settings.archive_staged_ttl_seconds))
-    for item in staging_root.iterdir():
-        try:
-            if item.is_dir() and (now_ts - item.stat().st_mtime) > ttl:
-                shutil.rmtree(item, ignore_errors=True)
-        except Exception:
-            pass
-
-
 def cleanup_expired_staging_sessions(db: Session, *, owner_uid: Optional[str] = None) -> Dict[str, int]:
     """Idempotently remove expired, cancelled, or rejected archive staging objects without touching registered evidence."""
-    _cleanup_expired_local_staging()
     now_utc = datetime.now(timezone.utc)
     query = db.query(ArchiveStagingSession).filter(
         ArchiveStagingSession.cleaned_at.is_(None),
         or_(
-            ArchiveStagingSession.status.in_(["CANCELLED", "EXPIRED", "REJECTED"]),
+            ArchiveStagingSession.status.in_(["CANCELLED", "EXPIRED", "REJECTED", "IMPORTED"]),
             ArchiveStagingSession.status.in_(["AUTHORIZED", "PREVIEWED"]),
         ),
     )
@@ -90,17 +75,24 @@ def cleanup_expired_staging_sessions(db: Session, *, owner_uid: Optional[str] = 
     cleaned = 0
     errors = 0
     for sess in candidates:
-        if sess.status == "IMPORTED":
+        if _live_signed_capability(sess, now_utc):
             continue
         exp = _as_utc(sess.expires_at)
         is_abandoned_expired = sess.status in {"AUTHORIZED", "PREVIEWED"} and exp is not None and exp <= now_utc
-        if not is_abandoned_expired and sess.status not in {"CANCELLED", "EXPIRED", "REJECTED"}:
+        if not is_abandoned_expired and sess.status not in {"CANCELLED", "EXPIRED", "REJECTED", "IMPORTED"}:
             continue
         checked += 1
         try:
             if sess.local_stage_dir:
-                shutil.rmtree(Path(sess.local_stage_dir), ignore_errors=True)
+                stage_path = Path(sess.local_stage_dir).resolve()
+                allowed_root = settings.archive_staging_dir.resolve() / sanitize_owner_segment(sess.owner_uid)
+                if not stage_path.is_relative_to(allowed_root):
+                    raise ValueError("Staging path ownership mismatch")
+                if stage_path.exists():
+                    shutil.rmtree(stage_path, ignore_errors=True)
             if sess.storage_ref:
+                from app.services.storage_service import assert_owned_object
+                assert_owned_object(sess.storage_ref, sess.owner_uid, sess.investigation_id, "staging_archives")
                 delete_staging_object(sess.storage_ref)
             if is_abandoned_expired:
                 sess.status = "EXPIRED"
@@ -659,10 +651,6 @@ def create_archive_upload_session(
     max_compressed_bytes: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Issue a short-lived server-authorized staging session (and signed Supabase upload URL when enabled)."""
-    try:
-        cleanup_expired_staging_sessions(db)
-    except Exception:
-        db.rollback()
 
     eff_max_compressed = max_compressed_bytes or settings.max_archive_compressed_bytes
     safe_zip_name, _ = _validate_zip_upload_request(
@@ -673,6 +661,7 @@ def create_archive_upload_session(
     expires_at = now_utc + timedelta(seconds=settings.archive_staged_ttl_seconds)
 
     if settings.active_object_storage_backend == "supabase":
+        expires_at = now_utc + timedelta(hours=2, minutes=5)
         key = build_object_key(
             "staging_archives", investigation.id, f"{staging_id}/{safe_zip_name}", owner_uid=owner_uid
         )
@@ -682,7 +671,7 @@ def create_archive_upload_session(
             investigation_id=investigation.id,
             owner_uid=owner_uid,
             archive_filename=safe_zip_name,
-            expected_size=file_size,
+            expected_size=eff_max_compressed,
             storage_backend="supabase",
             storage_ref=signed["storage_ref"],
             status="AUTHORIZED",
@@ -700,17 +689,6 @@ def create_archive_upload_session(
             "max_archive_compressed_bytes": eff_max_compressed,
         }
 
-    sess = ArchiveStagingSession(
-        id=staging_id,
-        investigation_id=investigation.id,
-        owner_uid=owner_uid,
-        archive_filename=safe_zip_name,
-        expected_size=file_size,
-        storage_backend=settings.active_object_storage_backend,
-        status="AUTHORIZED",
-        expires_at=expires_at,
-    )
-    db.add(sess)
     db.commit()
     return {
         "staging_id": staging_id,
@@ -723,7 +701,14 @@ def create_archive_upload_session(
     }
 
 
+def _live_signed_capability(sess, now):
+    return bool(sess.storage_ref and f"/{sess.id}/" in sess.storage_ref
+                and sess.storage_backend == "supabase" and _as_utc(sess.expires_at) > now)
+
+
 def _cleanup_staging_artifacts(sess: ArchiveStagingSession) -> None:
+    if _live_signed_capability(sess, datetime.now(timezone.utc)):
+        return
     if sess.local_stage_dir:
         shutil.rmtree(Path(sess.local_stage_dir), ignore_errors=True)
     if sess.storage_ref:
@@ -743,7 +728,7 @@ def _get_valid_staging_session(
 ) -> ArchiveStagingSession:
     if not re.fullmatch(r"[A-Za-z0-9_-]{8,64}", staging_id or ""):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid archive staging identifier.")
-    sess = db.query(ArchiveStagingSession).filter(ArchiveStagingSession.id == staging_id).first()
+    sess = db.query(ArchiveStagingSession).filter(ArchiveStagingSession.id == staging_id).with_for_update().first()
     if not sess:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -788,10 +773,6 @@ def preview_staged_zip_archive(
     max_single_file_bytes: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Validate and preview an archive uploaded directly to private Supabase Storage via staging_id."""
-    try:
-        cleanup_expired_staging_sessions(db)
-    except Exception:
-        db.rollback()
 
     sess = _get_valid_staging_session(
         db,
@@ -829,7 +810,7 @@ def preview_staged_zip_archive(
     except HTTPException:
         _cleanup_staging_artifacts(sess)
         sess.status = "REJECTED"
-        sess.cleaned_at = datetime.now(timezone.utc)
+        sess.cleaned_at = None if _live_signed_capability(sess, datetime.now(timezone.utc)) else datetime.now(timezone.utc)
         db.commit()
         raise
 
@@ -837,7 +818,7 @@ def preview_staged_zip_archive(
     if not inspection["can_import"]:
         _cleanup_staging_artifacts(sess)
         sess.status = "REJECTED"
-        sess.cleaned_at = datetime.now(timezone.utc)
+        sess.cleaned_at = None if _live_signed_capability(sess, datetime.now(timezone.utc)) else datetime.now(timezone.utc)
     else:
         sess.status = "PREVIEWED"
     db.commit()
@@ -906,10 +887,6 @@ def preview_zip_archive(
     max_single_file_bytes: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Validate and inspect a multipart ZIP archive in isolated temporary storage without registering DB evidence."""
-    try:
-        cleanup_expired_staging_sessions(db)
-    except Exception:
-        db.rollback()
 
     safe_zip_name, _ = _validate_zip_upload_request(
         filename, content_type, len(raw_bytes), max_compressed_bytes=max_compressed_bytes
@@ -981,7 +958,7 @@ def cancel_archive_preview(db: Session, investigation_id: str, preview_token: st
         return
     _cleanup_staging_artifacts(sess)
     sess.status = "CANCELLED"
-    sess.cleaned_at = datetime.now(timezone.utc)
+    sess.cleaned_at = None if _live_signed_capability(sess, datetime.now(timezone.utc)) else datetime.now(timezone.utc)
     db.commit()
 
 
@@ -1225,7 +1202,7 @@ def import_zip_archive(
             )
 
             sess.status = "IMPORTED"
-            sess.cleaned_at = datetime.now(timezone.utc)
+            sess.cleaned_at = None if _live_signed_capability(sess, datetime.now(timezone.utc)) else datetime.now(timezone.utc)
             db.commit()
             db.refresh(archive_ev)
             for child in imported_children:

@@ -29,12 +29,18 @@ from app.services.activity_service import record_activity
 from app.services.analysis_job_service import (
     cancel_analysis_job,
     execute_analysis_sync,
-    recover_stale_jobs,
     serialize_job,
     submit_analysis_job,
 )
 from app.services.analysis_orchestrator import filter_analyzable_evidence
 from app.services.correlation_service import build_evidence_graph, search_records
+from app.services.interactive_guard import (
+    acquire_interactive_ml_slot,
+    compute_cache_key,
+    compute_investigation_data_version,
+    get_cached_result,
+    set_cached_result,
+)
 
 router = APIRouter(prefix="/api/analysis", tags=["Analysis"])
 
@@ -109,7 +115,6 @@ def get_active_investigation_job(
     current_user: WorkspaceUser = Depends(get_current_user),
 ):
     get_owned_investigation(db, investigation_id, current_user.uid)
-    recover_stale_jobs(db)
     job = (
         db.query(AnalysisJob)
         .filter(
@@ -131,7 +136,6 @@ def get_analysis_job_status(
     db: Session = Depends(get_db),
     current_user: WorkspaceUser = Depends(get_current_user),
 ):
-    recover_stale_jobs(db)
     job = (
         db.query(AnalysisJob)
         .filter(AnalysisJob.id == job_id, AnalysisJob.owner_uid == current_user.uid)
@@ -243,18 +247,39 @@ def get_analysis_graph(
 @router.get("/{investigation_id}/search", response_model=SearchResponse)
 def search_investigation_evidence(
     investigation_id: str,
-    q: str = Query(..., min_length=1),
+    q: str = Query(..., min_length=1, max_length=256),
     mode: str = Query(default="hybrid", pattern="^(hybrid|semantic|entity|transaction|email|keyword)$"),
     db: Session = Depends(get_db),
     current_user: WorkspaceUser = Depends(get_current_user),
 ):
     get_owned_investigation(db, investigation_id, current_user.uid)
+    data_version = compute_investigation_data_version(db, investigation_id)
+    cache_key = compute_cache_key("semantic_search", {"q": q.strip().lower(), "mode": mode})
+    cached = get_cached_result(
+        db,
+        owner_uid=current_user.uid,
+        investigation_id=investigation_id,
+        cache_key=cache_key,
+        data_version=data_version,
+    )
+    if cached is not None:
+        return SearchResponse(**cached)
 
     records = db.query(EvidenceRecord).filter(EvidenceRecord.investigation_id == investigation_id).all()
-    results, _ = search_records(records, query=q, mode=mode)
-    return SearchResponse(
+    with acquire_interactive_ml_slot(db, raise_on_busy=True):
+        results, _ = search_records(records, query=q, mode=mode)
+    payload = {
+        "investigation_id": investigation_id,
+        "query": q,
+        "search_mode": mode,
+        "results": results,
+    }
+    set_cached_result(
+        db,
+        owner_uid=current_user.uid,
         investigation_id=investigation_id,
-        query=q,
-        search_mode=mode,
-        results=results,
+        cache_key=cache_key,
+        data_version=data_version,
+        payload=payload,
     )
+    return SearchResponse(**payload)
