@@ -6,6 +6,7 @@ Supports three runtime tiers gracefully:
 3. Pure-Python sublinear unigram+bigram TF-IDF (zero heavy binary dependencies for serverless)
 """
 
+from app.services.performance import timed
 from collections import Counter
 import math
 import re
@@ -59,6 +60,7 @@ def _pure_python_tfidf_vectors(texts: List[str]) -> Tuple[List[Dict[str, float]]
     return vectors, idf
 
 
+@timed("pairwise_cosine_matrix")
 def pairwise_cosine_matrix(matrix) -> List[List[float]]:
     """Compute NxN cosine similarity matrix for dense arrays or pure-Python sparse vectors."""
     try:
@@ -87,6 +89,7 @@ def pairwise_cosine_matrix(matrix) -> List[List[float]]:
         return out
 
 
+@timed("get_embedding_model")
 def get_embedding_model() -> Tuple[Optional[object], str]:
     """Lazily load SentenceTransformer model; prefer local cache first, then fall back cleanly."""
     global _ST_MODEL, _ST_STATUS
@@ -107,6 +110,7 @@ def get_embedding_model() -> Tuple[Optional[object], str]:
     return _ST_MODEL, _ST_STATUS
 
 
+@timed("encode_texts_batch")
 def encode_texts_batch(texts: List[str]):
     """Encode arbitrary text snippets into normalized vectors using the active ML/TF-IDF backend."""
     if not texts:
@@ -166,6 +170,7 @@ def compute_cross_cosine_matrix(texts_a: List[str], texts_b: List[str]) -> Tuple
         return out, "pure-python-tfidf-fallback"
 
 
+@timed("ensure_record_embeddings")
 def ensure_record_embeddings(records: List[EvidenceRecord]):
     """Ensure every EvidenceRecord has a cached embedding or compute normalized TF-IDF matrix."""
     if not records:

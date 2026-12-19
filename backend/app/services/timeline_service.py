@@ -1,5 +1,6 @@
 """Engine 2: ChronoTrace - AI-assisted digital incident timeline reconstruction."""
 
+from app.services.performance import timed
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Tuple
 from app.models.entities import EvidenceFile, EvidenceRecord, TimelineEvent
@@ -114,6 +115,7 @@ def is_event_worthy_record(record: EvidenceRecord, nlp_signals: Optional[Dict] =
     return any(kw in txt for kw in EVENT_KEYWORDS)
 
 
+@timed("reconstruct_timeline")
 def reconstruct_timeline(
     investigation_id: str,
     evidence_files: List[EvidenceFile],

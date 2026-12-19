@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from typing import Dict, List, Optional
 from sqlalchemy.orm import Session
 
+from app.services.performance import profile, timed
 from app.config import settings
 from app.database import db_write_lock
 from app.models.entities import (
@@ -66,7 +67,7 @@ def run_investigation_analysis(
     threshold: Optional[float] = None,
 ) -> Dict:
     """Execute the complete AI processing pipeline on an investigation's working evidence."""
-    with db_write_lock:
+    with profile("analysis"), db_write_lock:
         return _run_investigation_analysis_impl(
             db=db,
             investigation=investigation,
@@ -84,6 +85,34 @@ def filter_analyzable_evidence(evidence_files: List[EvidenceFile]) -> List[Evide
         for ev in evidence_files
         if classify_evidence_role(ev) == "INCIDENT_EVIDENCE"
     ]
+
+
+@timed("entity_extraction")
+def _extract_entities(db, investigation, records):
+    nlp_backend = "none"
+    extracted_entity_rows = []
+    for rec in records:
+        ents, nlp_backend = extract_entities_for_record(
+            rec.content, rec.structured_json, rec.page_or_row
+        )
+        rec.entities_json = ents
+        for ent in ents:
+            extracted_entity_rows.append(
+                ExtractedEntity(
+                    id=generate_id("ENT"),
+                    investigation_id=investigation.id,
+                    evidence_id=rec.evidence_id,
+                    record_id=rec.id,
+                    entity_type=ent["entity_type"],
+                    value=ent["value"],
+                    normalized_value=ent["normalized_value"],
+                    page_or_row=ent["page_or_row"],
+                    extraction_method=ent["extraction_method"],
+                )
+            )
+    if extracted_entity_rows:
+        db.bulk_save_objects(extracted_entity_rows)
+    return extracted_entity_rows, nlp_backend
 
 
 def _run_investigation_analysis_impl(
@@ -150,29 +179,7 @@ def _run_investigation_analysis_impl(
     db.flush()
 
     # STEP 3: Entity Extraction
-    nlp_backend = "none"
-    extracted_entity_rows = []
-    for rec in records:
-        ents, nlp_backend = extract_entities_for_record(
-            rec.content, rec.structured_json, rec.page_or_row
-        )
-        rec.entities_json = ents
-        for ent in ents:
-            extracted_entity_rows.append(
-                ExtractedEntity(
-                    id=generate_id("ENT"),
-                    investigation_id=investigation.id,
-                    evidence_id=rec.evidence_id,
-                    record_id=rec.id,
-                    entity_type=ent["entity_type"],
-                    value=ent["value"],
-                    normalized_value=ent["normalized_value"],
-                    page_or_row=ent["page_or_row"],
-                    extraction_method=ent["extraction_method"],
-                )
-            )
-    if extracted_entity_rows:
-        db.bulk_save_objects(extracted_entity_rows)
+    extracted_entity_rows, nlp_backend = _extract_entities(db, investigation, records)
 
     # STEP 4 & 5: Embeddings (cached) + Cross-Source Correlation
     correlations, emb_backend = discover_cross_source_correlations(
@@ -290,7 +297,7 @@ def _run_investigation_analysis_impl(
 
     now = datetime.now(timezone.utc)
     investigation.last_analyzed_at = now
-    db.commit()
+    timed("commit")(db.commit)()
 
     return {
         "investigation_id": investigation.id,

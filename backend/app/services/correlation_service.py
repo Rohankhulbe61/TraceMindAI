@@ -1,5 +1,6 @@
 """Engine 1: TraceMind Core - Cross-source evidence correlation, search, and NetworkX graph."""
 
+from app.services.performance import timed
 from datetime import datetime, timezone
 import math
 from typing import Any, Dict, List, Optional, Tuple
@@ -85,6 +86,7 @@ def compute_hybrid_score(
     return round(combined, 4), breakdown
 
 
+@timed("discover_cross_source_correlations")
 def discover_cross_source_correlations(
     records: List[EvidenceRecord],
     w_e: float = 0.45,

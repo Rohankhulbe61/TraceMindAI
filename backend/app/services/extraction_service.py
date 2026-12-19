@@ -18,6 +18,7 @@ from app.services.timestamp_utils import (
     extract_timestamp_from_text,
     parse_timestamp_to_utc,
 )
+from app.services.performance import profile
 from app.utils.security import sanitize_text
 
 
@@ -30,6 +31,7 @@ def _strip_html(raw_html: str) -> str:
     return re.sub(r"\s+", " ", html.unescape(text)).strip()
 
 
+@profile("evidence_preprocessing")
 def extract_evidence_content(working_path: Path, file_format: str) -> Tuple[str, Dict[str, Any], List[Dict[str, Any]]]:
     """Extract full text, metadata, and granular source-referenced records from a working copy.
 

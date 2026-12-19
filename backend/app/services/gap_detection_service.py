@@ -12,6 +12,7 @@ STRICT FORENSIC GUARDRAILS:
   prior investigator decisions and GapResolutionHistory across analysis re-runs.
 """
 
+from app.services.performance import timed
 import hashlib
 import re
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -77,6 +78,7 @@ def _rec_source_ref(rec: EvidenceRecord) -> Dict[str, Any]:
     }
 
 
+@timed("detect_evidence_gaps")
 def detect_evidence_gaps(
     db: Session,
     investigation_id: str,

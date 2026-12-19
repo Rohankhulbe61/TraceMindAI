@@ -6,6 +6,7 @@ Algorithmic Correlations, Investigative Hypotheses, and Unresolved Evidence Gaps
 Never alters source evidence or fabricates missing events.
 """
 
+from app.services.performance import timed
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Tuple
 from sqlalchemy.orm import Session
@@ -44,6 +45,7 @@ def _rank_cites_salience(items: List[Dict[str, Any]], top_k: int) -> Tuple[List[
     return chosen + rest, backend
 
 
+@timed("build_investigation_narrative")
 def build_investigation_narrative(
     db: Session,
     investigation: Investigation,

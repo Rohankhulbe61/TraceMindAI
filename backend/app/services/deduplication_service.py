@@ -5,6 +5,7 @@ into reversible FindingGroups using semantic AgglomerativeClustering over
 embeddings while preserving every original finding ID and source record.
 """
 
+from app.services.performance import timed
 from difflib import SequenceMatcher
 import re
 from typing import Any, Dict, List
@@ -26,6 +27,7 @@ def _evidence_pair_signature(evidence_ids: List[str]) -> str:
     return "|".join(sorted({str(eid) for eid in (evidence_ids or [])}))
 
 
+@timed("build_finding_groups")
 def build_finding_groups(
     db: Session,
     investigation_id: str,

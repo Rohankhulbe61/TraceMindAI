@@ -13,6 +13,7 @@ STRICT FORENSIC GUARDRAIL:
   until an investigator explicitly confirms or rejects the link.
 """
 
+from app.services.performance import timed
 from difflib import SequenceMatcher
 import re
 from typing import Any, Dict, List, Set, Tuple
@@ -58,6 +59,7 @@ def _make_candidate_key(type_a: str, norm_a: str, type_b: str, norm_b: str) -> s
     return f"{pair[0][0]}:{pair[0][1]}<->{pair[1][0]}:{pair[1][1]}"
 
 
+@timed("generate_entity_resolution_candidates")
 def generate_entity_resolution_candidates(
     db: Session,
     investigation_id: str,

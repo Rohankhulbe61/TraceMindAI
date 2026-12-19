@@ -5,6 +5,7 @@ Computes an explainable investigation readiness status ('READY_FOR_REVIEW',
 regression/classification with feature attributions and forensic guardrails.
 """
 
+from app.services.performance import timed
 from datetime import datetime, timezone
 from typing import Any, Dict, List
 from sqlalchemy.orm import Session
@@ -23,6 +24,7 @@ from app.services.evidence_classification import classify_evidence_role
 from app.utils.security import generate_id
 
 
+@timed("compute_readiness_assessment")
 def compute_readiness_assessment(
     db: Session,
     investigation_id: str,

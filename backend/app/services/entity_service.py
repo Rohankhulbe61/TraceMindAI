@@ -1,5 +1,6 @@
 """Entity and identifier extraction service (hybrid spaCy + forensic regex/structural NER)."""
 
+from app.services.performance import timed
 import re
 from difflib import SequenceMatcher
 from typing import Any, Dict, List, Optional, Tuple
@@ -48,6 +49,7 @@ _SPACY_NLP = None
 _SPACY_STATUS = "uninitialized"
 
 
+@timed("get_spacy_nlp")
 def get_spacy_nlp():
     """Lazily load spaCy model once; fallback gracefully if model is not downloaded."""
     global _SPACY_NLP, _SPACY_STATUS

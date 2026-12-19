@@ -1,5 +1,6 @@
 """Engine 3: EvidenceX - Explainable cross-source consistency and discrepancy analysis."""
 
+from app.services.performance import timed
 from datetime import datetime, timezone
 import re
 from typing import Any, Dict, List, Optional, Tuple
@@ -109,6 +110,7 @@ def _determine_auth_polarity(
     return "NEUTRAL", max(stance_probs.get("NEUTRAL", 0.5), 0.5), "neutral"
 
 
+@timed("analyze_consistency")
 def analyze_consistency(
     investigation_id: str,
     evidence_files: List[EvidenceFile],
