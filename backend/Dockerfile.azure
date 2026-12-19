@@ -16,8 +16,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY backend/requirements.txt ./
 COPY backend/requirements-full.txt ./
 
+# Install CPU-only PyTorch for Azure Container Apps
 RUN pip install --upgrade pip && \
-    pip install -r requirements-full.txt
+    pip install --no-cache-dir torch \
+    --index-url https://download.pytorch.org/whl/cpu
+
+# Install remaining ML dependencies
+RUN pip install --no-cache-dir -r requirements-full.txt
+
+# Verify CPU-only installation
+RUN python -c "import torch; assert torch.version.cuda is None; print('CPU-only PyTorch:', torch.__version__)"
 
 RUN python -m spacy download en_core_web_sm
 
