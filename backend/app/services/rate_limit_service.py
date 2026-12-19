@@ -1,6 +1,7 @@
 """Thread-safe sliding-window API rate limiting for users and client IPs."""
 
 from collections import deque
+from ipaddress import ip_address, ip_network
 import math
 import threading
 import time
@@ -26,12 +27,17 @@ def reset_rate_limiter() -> None:
 
 def extract_client_ip(request: Request) -> str:
     """Extract client IP safely without trusting arbitrary headers unless proxy trust is enabled."""
-    if settings.trust_proxy_headers:
-        xff = request.headers.get("x-forwarded-for", "").strip()
-        if xff:
-            parts = [p.strip() for p in xff.split(",") if p.strip()]
-            if parts:
-                return parts[0][:64]
+    if settings.trust_proxy_headers and request.client and settings.trusted_proxy_cidrs:
+        try:
+            networks = [ip_network(item.strip()) for item in settings.trusted_proxy_cidrs.split(",")]
+            peer = ip_address(request.client.host)
+            for hop in reversed(request.headers.get("x-forwarded-for", "").split(",")):
+                if not any(peer in network for network in networks):
+                    break
+                peer = ip_address(hop.strip())
+            return str(peer)
+        except ValueError:
+            pass
     if request.client and request.client.host:
         return str(request.client.host)[:64]
     return "unknown"

@@ -423,6 +423,10 @@ def test_partial_storage_failure_db_rollback_and_supabase_roundtrip(tmp_path, mo
             orig_commit = SASession.commit
 
             def boom_commit(self):
+                # Allow the pre-flight workspace operation lease commit so we exercise
+                # import_zip_archive's own DB commit failure and cloud-object rollback.
+                if any(type(obj).__name__ == "WorkspaceOperation" for obj in self.new):
+                    return orig_commit(self)
                 raise RuntimeError("Simulated PostgreSQL commit outage")
 
             monkeypatch.setattr(SASession, "commit", boom_commit)
@@ -579,7 +583,7 @@ def test_direct_supabase_upload_large_zip_over_vercel_limit_security_and_cleanup
             assert ij["imported_count"] == 2
             arch_id = ij["archive_evidence"]["id"]
             assert ij["archive_evidence"]["sha256_hash"] == large_zip_sha
-            assert not any(f"staging_archives/{inv_a}/{staging_id}/" in k for k in objects.keys())
+            assert any(staging_id in k for k in objects.keys())
 
             # Replay of already-imported staging_id must fail cleanly (409)
             replay = client.post(
@@ -599,7 +603,7 @@ def test_direct_supabase_upload_large_zip_over_vercel_limit_security_and_cleanup
             assert arch_integ["stored_sha256"] == large_zip_sha
             assert client.get(f"/api/evidence/{arch_id}/download").content == large_zip
 
-            # 6. Cancellation deletes staged cloud object immediately
+            # 6. Cancellation retains the object until the signed capability expires
             cancel_sess = client.post(
                 "/api/evidence/archive/upload-session",
                 json={"investigation_id": inv_a, "filename": "cancel_me.zip", "file_size": 100},
@@ -615,7 +619,7 @@ def test_direct_supabase_upload_large_zip_over_vercel_limit_security_and_cleanup
             assert any(cancel_sess["staging_id"] in k for k in objects.keys())
             del_prev = client.delete(f"/api/evidence/archive/preview/{inv_a}/{cancel_sess['staging_id']}")
             assert del_prev.status_code == 204
-            assert not any(cancel_sess["staging_id"] in k for k in objects.keys())
+            assert any(cancel_sess["staging_id"] in k for k in objects.keys())
 
             # 7. Expired upload capability returns 410 and cleans staging without harming registered evidence
             exp_sess = client.post(
@@ -668,12 +672,15 @@ def test_direct_supabase_upload_large_zip_over_vercel_limit_security_and_cleanup
             try:
                 row2 = db_sess2.query(ArchiveStagingSession).filter(ArchiveStagingSession.id == abandoned["staging_id"]).first()
                 row2.expires_at = datetime.now(timezone.utc) - timedelta(minutes=5)
+                cancelled = db_sess2.get(ArchiveStagingSession, cancel_sess["staging_id"])
+                cancelled.expires_at = datetime.now(timezone.utc) - timedelta(minutes=5)
                 db_sess2.commit()
             finally:
                 db_sess2.close()
 
             c1 = client.post("/api/evidence/archive/cleanup").json()
-            assert c1["cleaned"] == 1 and c1["errors"] == 0
+            assert c1["cleaned"] == 2 and c1["errors"] == 0
+            assert not any(cancel_sess["staging_id"] in k for k in objects.keys())
             c2 = client.post("/api/evidence/archive/cleanup").json()
             assert c2["cleaned"] == 0 and c2["errors"] == 0
             assert not any(abandoned["staging_id"] in k for k in objects.keys())

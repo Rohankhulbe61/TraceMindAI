@@ -77,10 +77,15 @@ def delete_own_guest_workspace(
         delete_auth_user=False,
         reason="USER_DELETED",
     )
-    if res["status"] == "SKIPPED_ACTIVE_JOB":
+    if res["status"] in {"SKIPPED_ACTIVE_JOB", "SKIPPED_ACTIVE_OPERATION"}:
+        detail_msg = (
+            "An ML analysis job is currently running in this workspace. Wait for completion before deleting."
+            if res["status"] == "SKIPPED_ACTIVE_JOB"
+            else "Another operation (upload, import, or report export) is in progress. Please retry momentarily."
+        )
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="An ML analysis job is currently running in this workspace. Wait for completion before deleting.",
+            detail=detail_msg,
         )
     if res["status"] == "PARTIAL_FAILURE":
         raise HTTPException(

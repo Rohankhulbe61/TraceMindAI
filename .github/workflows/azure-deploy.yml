@@ -5,6 +5,8 @@ on:
     branches: [azure-test]
     paths:
       - 'backend/**'
+      - 'frontend/**'
+      - '.github/workflows/hardening.yml'
       - '.dockerignore'
       - '.github/workflows/azure-deploy.yml'
 
@@ -16,7 +18,10 @@ permissions:
   contents: read
 
 jobs:
+  verify:
+    uses: ./.github/workflows/hardening.yml
   build-test-deploy:
+    needs: verify
     if: github.ref == 'refs/heads/azure-test'
     runs-on: ubuntu-latest
     timeout-minutes: 55
@@ -30,6 +35,7 @@ jobs:
       IMAGE: tracemindregistry.azurecr.io/tracemind-backend:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
       SUFFIX: ci-${{ github.run_id }}-${{ github.run_attempt }}
       AZURE_CORE_OUTPUT: none
+      DEPLOYMENT_ACCESS_MODE: public
     steps:
       - uses: actions/checkout@v4
         with:
@@ -63,6 +69,19 @@ jobs:
           trap 'docker rm -f "$cid" >/dev/null' EXIT
           for i in {1..60}; do
             if docker exec "$cid" curl -fsS --max-time 4 http://127.0.0.1:8000/api/health 2>/dev/null | jq -e '.status == "healthy"' >/dev/null; then
+              docker exec "$cid" python -c '
+          import json, urllib.request, urllib.error
+          base="http://127.0.0.1:8000"
+          paths=json.load(urllib.request.urlopen(base+"/openapi.json"))["paths"]
+          assert "/api/auth/session" in paths
+          assert "/api/analysis/{investigation_id}/jobs" in paths
+          for route in ["/api/auth/session", "/api/investigations", "/api/usage"]:
+              try:
+                  urllib.request.urlopen(base+route)
+                  raise AssertionError("Unauthenticated request succeeded")
+              except urllib.error.HTTPError as exc:
+                  assert exc.code in (401, 503)
+          '
               exit 0
             fi
             sleep 2
@@ -79,13 +98,22 @@ jobs:
       - name: Verify target and publish versioned image
         run: |
           set -euo pipefail
-          az containerapp show -g "$GROUP" -n "$APP" -o json | jq -e '
+          case "$DEPLOYMENT_ACCESS_MODE" in
+            public|restricted) ;;
+            *) echo "Invalid deployment access mode."; exit 1 ;;
+          esac
+          az containerapp show -g "$GROUP" -n "$APP" -o json | jq -e --arg mode "$DEPLOYMENT_ACCESS_MODE" '
             (.properties.configuration.activeRevisionsMode | ascii_downcase) == "single"
             and (.properties.template.containers | length) == 1
             and (.properties.template.containers[0].image | startswith("tracemindregistry.azurecr.io/tracemind-backend:"))
-            and (.properties.configuration.ingress.ipSecurityRestrictions | length) == 1
-            and .properties.configuration.ingress.ipSecurityRestrictions[0].action == "Allow"
-            and (.properties.configuration.ingress.ipSecurityRestrictions[0].ipAddressRange | endswith("/32"))
+            and .properties.configuration.ingress.external == true
+            and (if $mode == "public" then
+              (.properties.configuration.ingress.ipSecurityRestrictions // [] | length) == 0
+            else
+              (.properties.configuration.ingress.ipSecurityRestrictions | length) == 1
+              and .properties.configuration.ingress.ipSecurityRestrictions[0].action == "Allow"
+              and (.properties.configuration.ingress.ipSecurityRestrictions[0].ipAddressRange | endswith("/32"))
+            end)
           ' >/dev/null || { echo "Unexpected app, revision mode or IP restriction. Deployment stopped."; exit 1; }
           az acr login --name "$REGISTRY"
           docker push "$IMAGE"

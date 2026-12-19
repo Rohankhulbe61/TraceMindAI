@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.auth.local_workspace import WorkspaceUser, get_current_user
 from app.auth.ownership import ensure_vercel_demo_if_empty, get_owned_investigation
 from app.database import get_db
-from app.models.entities import ConsistencyFinding, ECVEFinding, ReviewAuditLog, TimelineEvent
+from app.models.entities import ConsistencyFinding, ECVEFinding, ReadinessAssessment, ReviewAuditLog, TimelineEvent
 from app.schemas.schemas import (
     AuditLogResponse,
     ECVEFindingResponse,
@@ -59,6 +59,11 @@ def review_finding(
         update={"reviewer": _resolve_reviewer_identity(payload.reviewer, current_user)}
     )
     result = apply_review_action(db, finding_id, resolved_payload)
+    # Invalidate persisted readiness so the next GET recomputes with the updated review ratio
+    db.query(ReadinessAssessment).filter(ReadinessAssessment.investigation_id == target_inv_id).delete(
+        synchronize_session=False
+    )
+    db.commit()
     record_activity(
         db,
         owner_uid=current_user.uid,

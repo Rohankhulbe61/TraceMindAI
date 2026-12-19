@@ -444,7 +444,11 @@ def _flag_timestamp_discrepancies(events: List[TimelineEvent], records: List[Evi
             b.discrepancy_note = reason
 
 
-def build_advanced_timeline_insights(events: List[TimelineEvent], cluster_window_minutes: int = 30) -> Dict:
+def build_advanced_timeline_insights(
+    events: List[TimelineEvent],
+    cluster_window_minutes: int = 30,
+    include_semantic: bool = True,
+) -> Dict:
     """Compute ChronoTrace temporal/semantic clusters, timezone comparisons, and sequence completeness."""
     dated = [e for e in events if e.normalized_timestamp is not None]
     undated = [e for e in events if e.normalized_timestamp is None]
@@ -486,7 +490,7 @@ def build_advanced_timeline_insights(events: List[TimelineEvent], cluster_window
     # 1b. Semantic event clustering via embeddings + AgglomerativeClustering
     semantic_clusters: List[Dict] = []
     clustering_backend = "none"
-    if len(events) >= 2:
+    if include_semantic and len(events) >= 2:
         sem_groups, clustering_backend = cluster_texts_semantically(
             [e.description for e in events],
             similarity_threshold=0.68,

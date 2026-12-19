@@ -123,7 +123,7 @@ def generate_investigation_pdf(db: Session, investigation: Investigation) -> Pat
     """Generate a TraceMind AI forensic intelligence dossier PDF with cover, executive summary, and 12 sections."""
     settings.reports_dir.mkdir(parents=True, exist_ok=True)
     generated_at = datetime.now(timezone.utc)
-    ts_slug = generated_at.strftime("%Y%m%d_%H%M%S")
+    ts_slug = generated_at.strftime("%Y%m%d_%H%M%S_%f")
     out_path = resolve_safe_path(
         settings.reports_dir, f"TraceMind_Report_{investigation.id}_{ts_slug}.pdf"
     )

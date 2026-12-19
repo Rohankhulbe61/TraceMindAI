@@ -415,8 +415,8 @@ describe('Authentication, Guest Mode & Isolation UI Tests', () => {
   });
 
   it('normalizes API URLs and never sends Supabase JWT to signed storage upload URLs', async () => {
-    expect(buildApiUrl('/api/dashboard')).not.toContain('//api');
-    expect(buildApiUrl('api/dashboard')).not.toContain('//api');
+    expect(new URL(buildApiUrl('/api/dashboard'), window.location.origin).pathname).toBe('/api/dashboard');
+    expect(new URL(buildApiUrl('api/dashboard'), window.location.origin).pathname).toBe('/api/dashboard');
 
     const signedSpy = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
       const hdrs = new Headers(init?.headers);
