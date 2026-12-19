@@ -22,7 +22,10 @@ def test_ctx(tmp_path, monkeypatch):
     from sqlalchemy import create_engine, event
     from sqlalchemy.orm import sessionmaker
     from app.database import Base, get_db
+    import app.main as app_main
     from app.main import app
+
+    monkeypatch.setattr(app_main, "write_sample_files_to_disk", lambda *args, **kwargs: None)
 
     test_engine = create_engine(
         f"sqlite:///{db_file.as_posix()}",

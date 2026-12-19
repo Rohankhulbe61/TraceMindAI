@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Scale, Eye, Check, X, HelpCircle } from 'lucide-react';
 import { api } from '../api/client';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { PaginationBar } from '../components/PaginationBar';
 import { StatusBadge } from '../components/StatusBadge';
 import type { ConsistencyResponse } from '../types/api';
 
@@ -12,6 +13,8 @@ export const EvidenceXPage: React.FC = () => {
   const [typeFilter, setTypeFilter] = useState('');
   const [severityFilter, setSeverityFilter] = useState('');
   const [notesDraft, setNotesDraft] = useState<Record<string, string>>({});
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
 
   const loadConsistency = useCallback(async () => {
     if (!activeInvestigationId) {
@@ -25,6 +28,7 @@ export const EvidenceXPage: React.FC = () => {
         severity: severityFilter || undefined,
       });
       setData(res);
+      setPage(1);
       const initialNotes: Record<string, string> = {};
       res.findings.forEach((f) => {
         initialNotes[f.id] = f.reviewer_notes || '';
@@ -116,7 +120,7 @@ export const EvidenceXPage: React.FC = () => {
       <div className="space-y-4">
         {loading && <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>Comparing cross-source records...</p>}
         {!loading &&
-          data?.findings.map((cf) => (
+          data?.findings.slice((page - 1) * pageSize, page * pageSize).map((cf) => (
             <div key={cf.id} className="rounded-lg p-5 space-y-4 tm-surface">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
@@ -262,6 +266,12 @@ export const EvidenceXPage: React.FC = () => {
             No consistency discrepancies detected for the current selection.
           </div>
         )}
+        <PaginationBar
+          page={page}
+          pageSize={pageSize}
+          totalItems={data?.findings.length || 0}
+          onPageChange={setPage}
+        />
       </div>
     </div>
   );

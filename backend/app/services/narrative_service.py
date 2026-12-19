@@ -6,6 +6,7 @@ Algorithmic Correlations, Investigative Hypotheses, and Unresolved Evidence Gaps
 Never alters source evidence or fabricates missing events.
 """
 
+from app.services.performance import timed
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Tuple
 from sqlalchemy.orm import Session
@@ -34,16 +35,23 @@ from app.utils.security import generate_id
 def _rank_cites_salience(items: List[Dict[str, Any]], top_k: int) -> Tuple[List[Dict[str, Any]], str]:
     if len(items) <= 1:
         return items, "all"
+    # Cap LexRank graph construction to at most 120 representative items so O(N^2) PageRank
+    # edge building stays sub-50ms on large log files while keeping top_k salience accurate.
+    pool = items
+    if len(items) > 120:
+        step = len(items) / 120.0
+        pool = [items[int(i * step)] for i in range(120)]
     salient_idx, backend = rank_salient_records_lexrank_mmr(
-        [str(x.get("statement", "")) for x in items],
-        top_k=min(top_k, len(items)),
+        [str(x.get("statement", "")) for x in pool],
+        top_k=min(top_k, len(pool)),
     )
-    chosen = [items[i] for i in salient_idx]
-    seen = set(salient_idx)
-    rest = [items[i] for i in range(len(items)) if i not in seen]
+    chosen = [pool[i] for i in salient_idx]
+    chosen_ids = {id(x) for x in chosen}
+    rest = [x for x in items if id(x) not in chosen_ids]
     return chosen + rest, backend
 
 
+@timed("build_investigation_narrative")
 def build_investigation_narrative(
     db: Session,
     investigation: Investigation,

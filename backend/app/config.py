@@ -71,6 +71,7 @@ class Settings(BaseSettings):
     blob_read_write_token: str = os.environ.get("BLOB_READ_WRITE_TOKEN", "").strip()
 
     # AI & Correlation defaults
+    performance_metrics: bool = False
     embedding_model: str = "all-MiniLM-L6-v2"
     spacy_model: str = "en_core_web_sm"
     weight_semantic: float = 0.45

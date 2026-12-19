@@ -20,16 +20,29 @@ from app.utils.security import generate_id
 router = APIRouter(prefix="/api/investigations", tags=["Investigations"])
 
 
-def _enrich_investigation(db: Session, inv: Investigation) -> InvestigationResponse:
-    ev_count = db.query(func.count(EvidenceFile.id)).filter(EvidenceFile.investigation_id == inv.id).scalar() or 0
-    rec_count = db.query(func.count(EvidenceRecord.id)).filter(EvidenceRecord.investigation_id == inv.id).scalar() or 0
-    fnd_count = db.query(func.count(ECVEFinding.id)).filter(ECVEFinding.investigation_id == inv.id).scalar() or 0
-    pend_count = (
-        db.query(func.count(ECVEFinding.id))
-        .filter(ECVEFinding.investigation_id == inv.id, ECVEFinding.review_status == "PENDING")
-        .scalar()
-        or 0
+def _investigation_counts(db: Session):
+    def count_for(model, *filters):
+        return (
+            db.query(func.count(model.id))
+            .filter(model.investigation_id == Investigation.id, *filters)
+            .correlate(Investigation)
+            .scalar_subquery()
+        )
+
+    return db.query(
+        Investigation,
+        count_for(EvidenceFile),
+        count_for(EvidenceRecord),
+        count_for(ECVEFinding),
+        count_for(ECVEFinding, ECVEFinding.review_status == "PENDING"),
     )
+
+
+def _enrich_investigation(db: Session, inv: Investigation) -> InvestigationResponse:
+    return _response(*_investigation_counts(db).filter(Investigation.id == inv.id).one())
+
+
+def _response(inv, ev_count, rec_count, fnd_count, pend_count) -> InvestigationResponse:
     return InvestigationResponse(
         id=inv.id,
         owner_uid=inv.owner_uid,
@@ -94,11 +107,11 @@ def list_investigations(
     current_user: WorkspaceUser = Depends(get_current_user),
 ):
     ensure_vercel_demo_if_empty(db, current_user.uid)
-    q = db.query(Investigation).filter(Investigation.owner_uid == current_user.uid)
+    q = _investigation_counts(db).filter(Investigation.owner_uid == current_user.uid)
     if status_filter:
         q = q.filter(Investigation.status == status_filter.upper())
     items = q.order_by(Investigation.updated_at.desc()).all()
-    return [_enrich_investigation(db, inv) for inv in items]
+    return [_response(*row) for row in items]
 
 
 @router.get("/{investigation_id}", response_model=InvestigationResponse)

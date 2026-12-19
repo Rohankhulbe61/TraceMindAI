@@ -154,10 +154,12 @@ def generate_synthetic_demo_files() -> List[Tuple[str, str, bytes]]:
 
 
 def write_sample_files_to_disk(target_dir: Path) -> None:
-    """Persist the 8 synthetic sample files on disk under backend/sample_data/ for inspection."""
+    """Persist the 8 synthetic sample files on disk under backend/sample_data/ if missing."""
     target_dir.mkdir(parents=True, exist_ok=True)
     for fname, _, payload in generate_synthetic_demo_files():
-        (target_dir / fname).write_bytes(payload)
+        out_path = target_dir / fname
+        if not out_path.exists():
+            out_path.write_bytes(payload)
 
 
 def load_demo_investigation(

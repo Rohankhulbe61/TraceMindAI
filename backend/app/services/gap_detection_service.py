@@ -12,6 +12,7 @@ STRICT FORENSIC GUARDRAILS:
   prior investigator decisions and GapResolutionHistory across analysis re-runs.
 """
 
+from app.services.performance import timed
 import hashlib
 import re
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -77,6 +78,7 @@ def _rec_source_ref(rec: EvidenceRecord) -> Dict[str, Any]:
     }
 
 
+@timed("detect_evidence_gaps")
 def detect_evidence_gaps(
     db: Session,
     investigation_id: str,
@@ -86,10 +88,12 @@ def detect_evidence_gaps(
     timeline_events: List[TimelineEvent],
     consistency_findings: List[ConsistencyFinding],
     entity_candidates: List[EntityResolutionCandidate],
+    *, nlp_by_rec=None,
 ) -> List[EvidenceGap]:
     """Run reproducible 8-category Evidence Gap Detection while preserving human review state."""
     existing_gaps = (
-        db.query(EvidenceGap)
+        db.query(EvidenceGap.gap_fingerprint, EvidenceGap.resolution_status,
+                 EvidenceGap.reviewer_notes, EvidenceGap.reviewed_at)
         .filter(EvidenceGap.investigation_id == investigation_id)
         .all()
     )
@@ -178,7 +182,8 @@ def detect_evidence_gaps(
 
     # Precompute AI NLP signals, workflow stages, authorization stances, and NetworkX entity-file graph
     rec_texts = [r.content or "" for r in records]
-    nlp_by_rec: Dict[str, Dict[str, Any]] = {r.id: extract_nlp_signals(r.content or "") for r in records}
+    if nlp_by_rec is None:
+        nlp_by_rec = {r.id: extract_nlp_signals(r.content or "") for r in records}
     stage_preds = classify_domain_texts("workflow_stage", WORKFLOW_STAGE_EXEMPLARS, rec_texts) if records else []
     stage_by_rec: Dict[str, Tuple[str, float, Dict[str, float], str]] = {
         r.id: pred for r, pred in zip(records, stage_preds)
@@ -306,20 +311,21 @@ def detect_evidence_gaps(
             [c.content or "" for c in comm_records],
         )
 
+    comm_entity_vals: Set[str] = {
+        str(e.get("normalized_value", ""))
+        for cr in comm_records
+        for e in (cr.entities_json or [])
+        if e.get("normalized_value")
+    }
+
     for idx, rec in enumerate(txn_event_recs):
         ent_vals = {
             str(e.get("normalized_value", ""))
             for e in (rec.entities_json or [])
             if e.get("entity_type") in {"ACCOUNT_ID", "TRANSACTION_ID", "PERSON", "EMAIL"}
         }
-        has_comm = False
-        if ent_vals and comm_records:
-            for cr in comm_records:
-                cr_vals = {str(e.get("normalized_value", "")) for e in (cr.entities_json or [])}
-                if ent_vals & cr_vals:
-                    has_comm = True
-                    break
-        max_comm_sim = max(comm_sem_mat[idx], default=0.0) if comm_sem_mat is not None else 0.0
+        has_comm = bool(ent_vals and (ent_vals & comm_entity_vals))
+        max_comm_sim = float(max(comm_sem_mat[idx])) if (comm_sem_mat is not None and len(comm_sem_mat[idx]) > 0) else 0.0
         if not has_comm and max_comm_sim >= 0.58:
             has_comm = True
 
@@ -578,6 +584,13 @@ def detect_evidence_gaps(
             )
 
     if len(evidence_files) >= 2:
+        corroborated_ids: Dict[str, Set[str]] = {}
+        for other in records:
+            for e in (other.entities_json or []):
+                nv = str(e.get("normalized_value", ""))
+                if nv:
+                    corroborated_ids.setdefault(nv, set()).add(other.evidence_id)
+
         for rec in records:
             low = (rec.content or "").lower()
             nlp_sig = nlp_by_rec[rec.id]
@@ -596,9 +609,8 @@ def detect_evidence_gaps(
                 }
                 if ents:
                     corroborated = any(
-                        other.evidence_id != rec.evidence_id
-                        and bool(ents & {str(e.get("normalized_value", "")) for e in (other.entities_json or [])})
-                        for other in records
+                        len(corroborated_ids.get(val, set()) - {rec.evidence_id}) > 0
+                        for val in ents
                     )
                     if not corroborated:
                         add_gap(
@@ -619,9 +631,8 @@ def detect_evidence_gaps(
                         )
 
     gaps.sort(key=lambda g: ({"HIGH": 0, "MEDIUM": 1, "LOW": 2}.get(g.severity, 3), -g.confidence_indicator))
-    for gap in gaps:
-        db.add(gap)
-    db.flush()
+    if gaps:
+        db.add_all(gaps)
     return gaps
 
 

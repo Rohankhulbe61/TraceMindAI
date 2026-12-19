@@ -2,8 +2,10 @@
 
 from datetime import datetime, timezone
 from typing import Dict, List, Optional
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from app.services.performance import profile, stage, timed
 from app.config import settings
 from app.database import db_write_lock
 from app.models.entities import (
@@ -21,7 +23,9 @@ from app.services.consistency_service import analyze_consistency
 from app.services.correlation_service import discover_cross_source_correlations
 from app.services.deduplication_service import build_finding_groups
 from app.services.entity_resolution_service import generate_entity_resolution_candidates
-from app.services.entity_service import extract_entities_for_record
+from app.services.embedding_service import reuse_record_vectors
+from app.services.ai_models import extract_nlp_signals
+from app.services.entity_service import extract_entities_for_record, get_spacy_nlp
 from app.services.evidence_classification import classify_evidence_role, split_evidence_population
 from app.services.gap_detection_service import detect_evidence_gaps
 from app.services.narrative_service import build_investigation_narrative
@@ -64,9 +68,10 @@ def run_investigation_analysis(
     w_m: Optional[float] = None,
     w_t: Optional[float] = None,
     threshold: Optional[float] = None,
+    auto_commit: bool = True,
 ) -> Dict:
     """Execute the complete AI processing pipeline on an investigation's working evidence."""
-    with db_write_lock:
+    with profile("analysis"), db_write_lock, reuse_record_vectors():
         return _run_investigation_analysis_impl(
             db=db,
             investigation=investigation,
@@ -74,6 +79,7 @@ def run_investigation_analysis(
             w_m=w_m,
             w_t=w_t,
             threshold=threshold,
+            auto_commit=auto_commit,
         )
 
 
@@ -86,6 +92,49 @@ def filter_analyzable_evidence(evidence_files: List[EvidenceFile]) -> List[Evide
     ]
 
 
+@timed("entity_extraction")
+def _extract_entities(db, investigation, records):
+    nlp_backend = "none"
+    extracted_entity_rows = []
+    signals = {}
+    nlp, _ = get_spacy_nlp()
+    if nlp is not None and nlp.has_pipe("ner"):
+        snippets = [(rec.content or "")[:4000] for rec in records]
+        unique_snippets = list(dict.fromkeys(snippets))
+        if len(unique_snippets) < len(snippets):
+            doc_by_text = dict(zip(unique_snippets, nlp.pipe(unique_snippets, batch_size=64), strict=True))
+            docs = (doc_by_text[s] for s in snippets)
+        else:
+            docs = nlp.pipe(snippets, batch_size=64)
+    else:
+        docs = (None for _ in records)
+    for rec, doc in zip(records, docs, strict=True):
+        # Signals historically inspect the first 3000 characters, NER the first 4000.
+        signal_doc = doc if len(rec.content or "") <= 3000 else None
+        signals[rec.id] = extract_nlp_signals(rec.content, doc=signal_doc)
+        ents, nlp_backend = extract_entities_for_record(
+            rec.content, rec.structured_json, rec.page_or_row, doc=doc
+        )
+        rec.entities_json = ents
+        for ent in ents:
+            extracted_entity_rows.append(
+                ExtractedEntity(
+                    id=generate_id("ENT"),
+                    investigation_id=investigation.id,
+                    evidence_id=rec.evidence_id,
+                    record_id=rec.id,
+                    entity_type=ent["entity_type"],
+                    value=ent["value"],
+                    normalized_value=ent["normalized_value"],
+                    page_or_row=ent["page_or_row"],
+                    extraction_method=ent["extraction_method"],
+                )
+            )
+    if extracted_entity_rows:
+        db.bulk_save_objects(extracted_entity_rows)
+    return extracted_entity_rows, nlp_backend, signals
+
+
 def _run_investigation_analysis_impl(
     db: Session,
     investigation: Investigation,
@@ -93,6 +142,7 @@ def _run_investigation_analysis_impl(
     w_m: Optional[float] = None,
     w_t: Optional[float] = None,
     threshold: Optional[float] = None,
+    auto_commit: bool = True,
 ) -> Dict:
     cfg = get_effective_config(db)
     profile = db.query(UserProfile).filter(UserProfile.uid == investigation.owner_uid).first()
@@ -124,13 +174,15 @@ def _run_investigation_analysis_impl(
     # Snapshot prior investigator review decisions before clearing derived tables so re-analysis preserves human work
     prior_tl_reviews = {
         (e.record_id, e.event_category): e.review_status
-        for e in db.query(TimelineEvent).filter(TimelineEvent.investigation_id == investigation.id).all()
-        if e.review_status != "PENDING"
+        for e in db.query(TimelineEvent.record_id, TimelineEvent.event_category, TimelineEvent.review_status)
+        .filter(TimelineEvent.investigation_id == investigation.id, TimelineEvent.review_status != "PENDING")
     }
     prior_con_reviews = {
         (c.inconsistency_type, c.record_a_id, c.record_b_id or ""): (c.review_status, c.reviewer_notes)
-        for c in db.query(ConsistencyFinding).filter(ConsistencyFinding.investigation_id == investigation.id).all()
-        if c.review_status != "PENDING" or (c.reviewer_notes or "").strip()
+        for c in db.query(ConsistencyFinding).filter(
+            ConsistencyFinding.investigation_id == investigation.id,
+            or_(ConsistencyFinding.review_status != "PENDING", ConsistencyFinding.reviewer_notes != ""),
+        )
     }
     def _ecve_review_key(f: ECVEFinding) -> tuple:
         rec_ids = tuple(sorted(str(sr.get("record_id", "")) for sr in (f.supporting_records_json or []) if sr.get("record_id")))
@@ -138,8 +190,10 @@ def _run_investigation_analysis_impl(
 
     prior_ecve_reviews = {
         _ecve_review_key(f): (f.review_status, f.reviewer_notes, f.reviewed_at)
-        for f in db.query(ECVEFinding).filter(ECVEFinding.investigation_id == investigation.id).all()
-        if f.review_status != "PENDING" or (f.reviewer_notes or "").strip()
+        for f in db.query(ECVEFinding).filter(
+            ECVEFinding.investigation_id == investigation.id,
+            or_(ECVEFinding.review_status != "PENDING", ECVEFinding.reviewer_notes != ""),
+        )
     }
 
     # Clear previously computed derived tables so re-analysis stays clean and consistent
@@ -150,29 +204,7 @@ def _run_investigation_analysis_impl(
     db.flush()
 
     # STEP 3: Entity Extraction
-    nlp_backend = "none"
-    extracted_entity_rows = []
-    for rec in records:
-        ents, nlp_backend = extract_entities_for_record(
-            rec.content, rec.structured_json, rec.page_or_row
-        )
-        rec.entities_json = ents
-        for ent in ents:
-            extracted_entity_rows.append(
-                ExtractedEntity(
-                    id=generate_id("ENT"),
-                    investigation_id=investigation.id,
-                    evidence_id=rec.evidence_id,
-                    record_id=rec.id,
-                    entity_type=ent["entity_type"],
-                    value=ent["value"],
-                    normalized_value=ent["normalized_value"],
-                    page_or_row=ent["page_or_row"],
-                    extraction_method=ent["extraction_method"],
-                )
-            )
-    if extracted_entity_rows:
-        db.bulk_save_objects(extracted_entity_rows)
+    extracted_entity_rows, nlp_backend, signals = _extract_entities(db, investigation, records)
 
     # STEP 4 & 5: Embeddings (cached) + Cross-Source Correlation
     correlations, emb_backend = discover_cross_source_correlations(
@@ -184,21 +216,23 @@ def _run_investigation_analysis_impl(
     )
 
     # STEP 6: ChronoTrace Timeline Reconstruction
-    timeline_events = reconstruct_timeline(investigation.id, evidence_files, records)
+    timeline_events = reconstruct_timeline(investigation.id, evidence_files, records, nlp_by_rec=signals)
     for evt in timeline_events:
         if (evt.record_id, evt.event_category) in prior_tl_reviews:
             evt.review_status = prior_tl_reviews[(evt.record_id, evt.event_category)]
-        db.add(evt)
+    if timeline_events:
+        db.add_all(timeline_events)
 
     # STEP 7: EvidenceX Consistency Analysis
     consistency_findings = analyze_consistency(
-        investigation.id, evidence_files, records, timeline_events
+        investigation.id, evidence_files, records, timeline_events, nlp_by_rec=signals
     )
     for cf in consistency_findings:
         con_key = (cf.inconsistency_type, cf.record_a_id, cf.record_b_id or "")
         if con_key in prior_con_reviews:
             cf.review_status, cf.reviewer_notes = prior_con_reviews[con_key]
-        db.add(cf)
+    if consistency_findings:
+        db.add_all(consistency_findings)
 
     # STEP 8: ECVE Classification
     ecve_findings = build_ecve_findings(
@@ -212,8 +246,8 @@ def _run_investigation_analysis_impl(
         ecve_key = _ecve_review_key(fnd)
         if ecve_key in prior_ecve_reviews:
             fnd.review_status, fnd.reviewer_notes, fnd.reviewed_at = prior_ecve_reviews[ecve_key]
-        db.add(fnd)
-    db.flush()
+    if ecve_findings:
+        db.add_all(ecve_findings)
 
     # STEP 9: Cross-Source Entity Resolution (Human confirmation required before merge)
     entity_candidates = generate_entity_resolution_candidates(
@@ -235,6 +269,7 @@ def _run_investigation_analysis_impl(
         timeline_events,
         consistency_findings,
         entity_candidates,
+        nlp_by_rec=signals,
     )
 
     # STEP 12: Investigation Narrative Builder & Readiness Assessment
@@ -290,7 +325,9 @@ def _run_investigation_analysis_impl(
 
     now = datetime.now(timezone.utc)
     investigation.last_analyzed_at = now
-    db.commit()
+    if auto_commit:
+        with stage("commit"):
+            db.commit()
 
     return {
         "investigation_id": investigation.id,

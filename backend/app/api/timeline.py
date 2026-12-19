@@ -7,8 +7,9 @@ from sqlalchemy.orm import Session
 from app.auth.local_workspace import WorkspaceUser, get_current_user
 from app.auth.ownership import get_owned_investigation
 from app.database import get_db
-from app.models.entities import TimelineEvent
+from app.models.entities import EvidenceRecord, TimelineEvent
 from app.schemas.schemas import TimelineEventResponse, TimelineResponse
+from app.services.embedding_service import _record_vectors, get_embedding_model, reuse_record_vectors
 from app.services.timeline_service import build_advanced_timeline_insights
 
 router = APIRouter(prefix="/api/timeline", tags=["ChronoTrace"])
@@ -56,6 +57,30 @@ def _fetch_timeline(
     missing_count = sum(1 for e in events if e.timestamp_status == "MISSING_TIMESTAMP")
     discrepancy_count = sum(1 for e in events if e.timestamp_status == "DISCREPANCY_FLAGGED")
 
+    with reuse_record_vectors():
+        if len(events) >= 2:
+            _, status_label = get_embedding_model()
+            cache = _record_vectors.get()
+            if cache is not None:
+                import numpy as np
+
+                rec_ids = {e.record_id for e in events if e.record_id}
+                rows = (
+                    db.query(EvidenceRecord.content, EvidenceRecord.embedding_json)
+                    .filter(
+                        EvidenceRecord.investigation_id == investigation_id,
+                        EvidenceRecord.id.in_(rec_ids),
+                        EvidenceRecord.embedding_model == status_label,
+                    )
+                    .all()
+                )
+                for content, emb in rows:
+                    if emb:
+                        vec = np.asarray(emb, dtype=np.float32)
+                        cache.setdefault(content, vec)
+                        cache.setdefault((content or "")[:500], vec)
+        insights = build_advanced_timeline_insights(events)
+
     return TimelineResponse(
         investigation_id=investigation_id,
         total_events=len(events),
@@ -63,7 +88,7 @@ def _fetch_timeline(
         missing_timestamp_count=missing_count,
         discrepancy_count=discrepancy_count,
         events=[TimelineEventResponse.model_validate(e) for e in events],
-        insights=build_advanced_timeline_insights(events),
+        insights=insights,
     )
 
 

@@ -1,7 +1,9 @@
 """Entity and identifier extraction service (hybrid spaCy + forensic regex/structural NER)."""
 
+from app.services.performance import timed
 import re
 from difflib import SequenceMatcher
+import threading
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.config import settings
@@ -17,6 +19,12 @@ CHAT_SPEAKER_RE = re.compile(
 )
 INITIAL_NAME_RE = re.compile(r"\b([A-Z]\.\s*[A-Z][a-z]{2,})\b")
 CAP_PAIR_NAME_RE = re.compile(r"\b([A-Z][a-z]{2,}\s+[A-Z][a-z]{2,})\b")
+LOG_KV_RE = re.compile(r"(?:^|\s)[A-Za-z_][A-Za-z0-9_]*=(?:[\"“][^\"”]*[\"”]|'[^']*'|\S+)")
+LOG_USER_RE = re.compile(r"\buser=([^\s\"']+)")
+LOG_NOISE_TOKEN_RE = re.compile(
+    r"\b(?:INFO|WARN|ERROR|PROCESS_START|AUTH_FAILURE|AUTH_SUCCESS|VPN_CONNECT|FILE_READ|DNS_QUERY|DATA_TRANSFER|MAIL_RULE)\b"
+)
+HOST_OR_EVENT_PREFIX_RE = re.compile(r"^(?:WS|SRV|VPN|GW|EVT)-[A-Z0-9-]+", re.IGNORECASE)
 NON_PERSON_PAIRS = {
     "time unknown", "missing timestamp", "attached file", "bank statement", "finance desk",
     "wire request", "approval memo", "audit log", "email from", "subject line", "it support",
@@ -46,27 +54,32 @@ ORG_SUFFIX_RE = re.compile(
 
 _SPACY_NLP = None
 _SPACY_STATUS = "uninitialized"
+_SPACY_LOCK = threading.Lock()
 
 
+@timed("get_spacy_nlp")
 def get_spacy_nlp():
-    """Lazily load spaCy model once; fallback gracefully if model is not downloaded."""
+    """Lazily load spaCy model once thread-safely; fallback gracefully if model is not downloaded."""
     global _SPACY_NLP, _SPACY_STATUS
     if _SPACY_STATUS != "uninitialized":
         return _SPACY_NLP, _SPACY_STATUS
 
-    try:
-        import spacy
-
+    with _SPACY_LOCK:
+        if _SPACY_STATUS != "uninitialized":
+            return _SPACY_NLP, _SPACY_STATUS
         try:
-            _SPACY_NLP = spacy.load(settings.spacy_model)
-            _SPACY_STATUS = f"spacy:{settings.spacy_model}+forensic_regex"
+            import spacy
+
+            try:
+                _SPACY_NLP = spacy.load(settings.spacy_model)
+                _SPACY_STATUS = f"spacy:{settings.spacy_model}+forensic_regex"
+            except Exception:
+                _SPACY_NLP = spacy.blank("en")
+                _SPACY_STATUS = "spacy:blank_en+forensic_regex (en_core_web_sm not installed)"
         except Exception:
-            _SPACY_NLP = spacy.blank("en")
-            _SPACY_STATUS = "spacy:blank_en+forensic_regex (en_core_web_sm not installed)"
-    except Exception:
-        _SPACY_NLP = None
-        _SPACY_STATUS = "forensic_regex_fallback"
-    return _SPACY_NLP, _SPACY_STATUS
+            _SPACY_NLP = None
+            _SPACY_STATUS = "forensic_regex_fallback"
+        return _SPACY_NLP, _SPACY_STATUS
 
 
 def _is_valid_ipv4(ip: str) -> bool:
@@ -83,6 +96,7 @@ def extract_entities_for_record(
     content: str,
     structured_json: Optional[Dict[str, Any]] = None,
     page_or_row: str = "Record",
+    *, doc=None,
 ) -> Tuple[List[Dict[str, Any]], str]:
     """Extract normalized entities and identifiers from a record's text and structured fields."""
     nlp, nlp_status = get_spacy_nlp()
@@ -99,14 +113,28 @@ def extract_entities_for_record(
         if ent_type == "LOCATION" and low_clean in NON_TECH_LOCATION_ABBREVS:
             return
         if ent_type == "PERSON":
+            if "\n" in cleaned or "\r" in cleaned or "=" in cleaned:
+                return
+            if method not in {"structured_log_field", "structured_field"} and (
+                any(ch.isdigit() for ch in cleaned) or HOST_OR_EVENT_PREFIX_RE.match(cleaned)
+            ):
+                return
             if low_clean in NON_PERSON_PAIRS or low_clean in NON_PERSON_HEAD_WORDS or low_clean in NON_TECH_LOCATION_ABBREVS:
                 return
             words_low = [w.strip(".,") for w in low_clean.split() if w.strip(".,")]
             if not words_low or all(w in NON_PERSON_HEAD_WORDS or w in NON_TECH_LOCATION_ABBREVS for w in words_low):
                 return
-        if ent_type == "ORGANISATION" and (low_clean in NON_ORG_TOKENS or low_clean in NON_PERSON_PAIRS):
-            return
-        if ent_type == "PERSON" and ("\n" in cleaned or "\r" in cleaned):
+        if ent_type == "ORGANISATION":
+            if "=" in cleaned or "\n" in cleaned or "\r" in cleaned or LOG_NOISE_TOKEN_RE.search(cleaned):
+                return
+            if low_clean in NON_ORG_TOKENS or low_clean in NON_PERSON_PAIRS:
+                return
+            if method == "spacy_ner" and (
+                HOST_OR_EVENT_PREFIX_RE.match(cleaned)
+                or re.search(r"\b(?:Primary|Suspicious|File|Workstation|Gateway)\b", cleaned)
+            ):
+                return
+        if ent_type == "LOCATION" and ("=" in cleaned or LOG_NOISE_TOKEN_RE.search(cleaned) or HOST_OR_EVENT_PREFIX_RE.match(cleaned)):
             return
         norm = low_clean if ent_type in {"EMAIL", "PERSON", "ORGANISATION", "LOCATION"} else cleaned.upper()
         key = (ent_type, norm)
@@ -129,9 +157,17 @@ def extract_entities_for_record(
     for m in EMAIL_RE.findall(text):
         add_ent("EMAIL", m, "regex")
 
-    for m in IPV4_RE.findall(text):
-        if _is_valid_ipv4(m):
-            add_ent("IP_ADDRESS", m, "regex")
+    for m in IPV4_RE.finditer(text):
+        # Skip CIDR subnet declarations like 10.20.0.0/16 so network masks are not treated as host IPs.
+        if text[m.end():m.end() + 1] == "/":
+            continue
+        ip_val = m.group(0)
+        if _is_valid_ipv4(ip_val):
+            add_ent("IP_ADDRESS", ip_val, "regex")
+
+    if structured_json and structured_json.get("log_event_id"):
+        for m_user in LOG_USER_RE.finditer(text):
+            add_ent("PERSON", m_user.group(1), "structured_log_field")
 
     for m in TXN_RE.findall(text):
         add_ent("TRANSACTION_ID", m.upper(), "regex")
@@ -219,8 +255,22 @@ def extract_entities_for_record(
 
     # 3. spaCy statistical NER when model is loaded
     if nlp is not None and nlp.has_pipe("ner"):
-        doc = nlp(text[:4000])
+        if doc is None:
+            doc = nlp(text[:4000])
+        # Machine log fields explicitly identify codes, hosts, users and addresses. NER sometimes
+        # spans across key=value tokens and labels them as people, organizations, or truncated dates.
+        machine_fields = []
+        if structured_json and structured_json.get("log_event_id"):
+            snippet = text[:4000]
+            machine_fields = [m.span() for m in LOG_KV_RE.finditer(snippet)]
+            ts_prefix = re.match(r"^\[[^\]]+\]", snippet)
+            if ts_prefix:
+                machine_fields.append(ts_prefix.span())
         for ent in doc.ents:
+            if machine_fields and any(
+                not (ent.end_char <= start or ent.start_char >= end) for start, end in machine_fields
+            ):
+                continue
             if ent.label_ == "PERSON":
                 add_ent("PERSON", ent.text, "spacy_ner")
             elif ent.label_ == "ORG":

@@ -1,5 +1,6 @@
 """Engine 2: ChronoTrace - AI-assisted digital incident timeline reconstruction."""
 
+from app.services.performance import timed
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Tuple
 from app.models.entities import EvidenceFile, EvidenceRecord, TimelineEvent
@@ -56,7 +57,10 @@ def _source_prior_category(record: EvidenceRecord, evidence: Optional[EvidenceFi
     priors = {k: 0.0 for k in CHRONOTRACE_EXEMPLARS}
     if "auth" in fname or any(w in txt for w in ("login", "password", "mfa", "otp", "token", "authenticated")):
         priors["AUTHENTICATION"] += 0.35
-    if any(w in txt for w in ("txn", "payment", "transfer", "amount", "inr", "₹", "account", "disbursement")):
+    is_network_data_transfer = "type=data_transfer" in txt or ("bytes=" in txt and "protocol=" in txt)
+    if is_network_data_transfer:
+        priors["SYSTEM_LOG"] += 0.55
+    elif any(w in txt for w in ("txn", "payment", "transfer", "amount", "inr", "₹", "account", "disbursement")):
         priors["TRANSACTION"] += 0.30
     if (evidence and evidence.file_format == "EML") or "chat" in fname or "email" in fname:
         priors["COMMUNICATION"] += 0.35
@@ -114,10 +118,12 @@ def is_event_worthy_record(record: EvidenceRecord, nlp_signals: Optional[Dict] =
     return any(kw in txt for kw in EVENT_KEYWORDS)
 
 
+@timed("reconstruct_timeline")
 def reconstruct_timeline(
     investigation_id: str,
     evidence_files: List[EvidenceFile],
     records: List[EvidenceRecord],
+    *, nlp_by_rec=None,
 ) -> List[TimelineEvent]:
     """Extract, AI-classify, normalize, sort, and flag timeline events with anomaly & inversion detection."""
     incident_files, incident_records, _ = filter_incident_records(evidence_files, records)
@@ -135,7 +141,7 @@ def reconstruct_timeline(
     )
 
     for rec, (_, _, probs, cat_backend) in zip(incident_records, cat_preds):
-        nlp_sig = extract_nlp_signals(rec.content or "")
+        nlp_sig = nlp_by_rec[rec.id] if nlp_by_rec is not None else extract_nlp_signals(rec.content or "")
         if not is_event_worthy_record(rec, nlp_signals=nlp_sig):
             continue
 
@@ -307,10 +313,10 @@ def _consolidate_cross_source_events(
 
         for j in range(i + 1, len(dated)):
             cand = dated[j]
-            if cand.id in consumed or cand.evidence_id == anchor.evidence_id:
-                continue
-            delta_sec = abs((_as_utc(cand.normalized_timestamp) - _as_utc(anchor.normalized_timestamp)).total_seconds())
+            delta_sec = (_as_utc(cand.normalized_timestamp) - _as_utc(anchor.normalized_timestamp)).total_seconds()
             if delta_sec > 60:
+                break
+            if cand.id in consumed or cand.evidence_id == anchor.evidence_id:
                 continue
             # Do not merge events already flagged with conflicting timestamps unless they share the exact minute
             cand_sig = _action_signature(cand.description)
