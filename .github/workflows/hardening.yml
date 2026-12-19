@@ -1,0 +1,55 @@
+name: Verify production hardening
+on:
+  pull_request:
+    branches: [main, azure-test]
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: tmtest
+          POSTGRES_PASSWORD: isolated-ci-test
+          POSTGRES_DB: tmtest
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U tmtest"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TRACEMIND_DB_URL: sqlite:////tmp/tm-ci.db
+      TRACEMIND_TEST_POSTGRES_URL: postgresql+psycopg://tmtest:isolated-ci-test@localhost:5432/tmtest
+      VITE_API_BASE: https://api.example.test
+      SUPABASE_URL: https://test-proj.supabase.co
+      SUPABASE_SERVICE_ROLE_KEY: ""
+      TRACEMIND_PRELOAD_MODELS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -r backend/requirements-full.txt
+      - run: python -m spacy download en_core_web_sm
+      - run: python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2')"
+      - run: python -m pytest -q
+        working-directory: backend
+        env:
+          HF_HUB_OFFLINE: "1"
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+      - run: npm run lint
+        working-directory: frontend
+      - run: npx vitest run
+        working-directory: frontend
