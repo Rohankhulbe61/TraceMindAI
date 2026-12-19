@@ -99,13 +99,26 @@ def discover_cross_source_correlations(
         return [], "none"
 
     emb_matrix, emb_backend = ensure_record_embeddings(records)
+    if len({rec.evidence_id for rec in records}) < 2:
+        return [], emb_backend
     sim_matrix = pairwise_cosine_matrix(emb_matrix)
 
     correlations: List[Dict[str, Any]] = []
+    # Precompute lightweight entity-key sets per record to skip O(N^2) dict builds on unrelated pairs
+    rec_exact_keys = [
+        {(e.get("entity_type"), e.get("normalized_value")) for e in (r.entities_json or []) if e.get("entity_type") not in {"DATE", "TIME"}}
+        for r in records
+    ]
+    rec_has_fuzzy = [
+        any(e.get("entity_type") in {"PERSON", "ORGANISATION"} for e in (r.entities_json or []))
+        for r in records
+    ]
     for i in range(len(records)):
         rec_a = records[i]
         if (rec_a.structured_json or {}).get("is_metadata_header"):
             continue
+        keys_a = rec_exact_keys[i]
+        fuzzy_a = rec_has_fuzzy[i]
         for j in range(i + 1, len(records)):
             rec_b = records[j]
             if (rec_b.structured_json or {}).get("is_metadata_header"):
@@ -115,9 +128,13 @@ def discover_cross_source_correlations(
                 continue
 
             sem_e = max(0.0, float(sim_matrix[i][j]))
-            ent_m, ent_matches = compute_entity_similarity(
-                rec_a.entities_json or [], rec_b.entities_json or []
-            )
+            may_match_entity = (not keys_a.isdisjoint(rec_exact_keys[j])) or (fuzzy_a and rec_has_fuzzy[j])
+            if may_match_entity:
+                ent_m, ent_matches = compute_entity_similarity(
+                    rec_a.entities_json or [], rec_b.entities_json or []
+                )
+            else:
+                ent_m, ent_matches = 0.0, []
             temp_t = compute_temporal_proximity(rec_a, rec_b)
 
             # Skip pairs that only happen to occur close in time without semantic OR entity connection

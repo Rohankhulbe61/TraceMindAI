@@ -44,9 +44,14 @@ def build_finding_groups(
     corrs = [f for f in ecve_findings if f.ecve_level == "CORRELATED_FINDING"]
     if len(corrs) >= 2:
         corr_texts = [f"{f.title}. {f.extracted_information[:260]}" for f in corrs]
-        corr_vecs, _ = encode_texts_batch(corr_texts)
+        corr_vecs, corr_backend = encode_texts_batch(corr_texts)
         corr_sim_mat = pairwise_cosine_matrix(corr_vecs)
-        sem_clusters, cluster_backend = cluster_texts_semantically(corr_texts, similarity_threshold=0.78)
+        sem_clusters, cluster_backend = cluster_texts_semantically(
+            corr_texts,
+            similarity_threshold=0.78,
+            precomputed_vecs=corr_vecs,
+            precomputed_backend=corr_backend,
+        )
         sem_group_id: Dict[int, int] = {}
         for gid, idxs in enumerate(sem_clusters):
             for ix in idxs:
@@ -158,13 +163,9 @@ def build_finding_groups(
     # 2. Group ConsistencyFinding items by (inconsistency_type + semantic similarity / record overlap)
     if len(consistency_findings) >= 2:
         cf_texts = [f"{cf.title}. {cf.explanation[:220]}" for cf in consistency_findings]
-        cf_vecs, _ = encode_texts_batch(cf_texts)
+        cf_vecs, cf_emb_backend = encode_texts_batch(cf_texts)
         cf_sim_mat = pairwise_cosine_matrix(cf_vecs)
-        cf_sem_clusters, cf_backend = cluster_texts_semantically(cf_texts, similarity_threshold=0.80)
-        cf_group_id: Dict[int, int] = {}
-        for gid, idxs in enumerate(cf_sem_clusters):
-            for ix in idxs:
-                cf_group_id[ix] = gid
+        cf_backend = f"AgglomerativeClustering({cf_emb_backend})"
 
         cf_visited: set[int] = set()
         for i, base_cf in enumerate(consistency_findings):
@@ -255,7 +256,6 @@ def build_finding_groups(
                     )
                 )
 
-    for g in groups:
-        db.add(g)
-    db.flush()
+    if groups:
+        db.add_all(groups)
     return groups

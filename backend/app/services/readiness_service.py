@@ -52,12 +52,13 @@ def compute_readiness_assessment(
     missing_ts_events = sum(1 for te in timeline_events if te.timestamp_status == "MISSING_TIMESTAMP")
     ts_completeness = ((total_events - missing_ts_events) / total_events) if total_events else 0.0
 
+    incident_ids = {ev.id for ev in incident_files}
     correlated_files = {
         eid
         for f in ecve_findings
         if f.ecve_level == "CORRELATED_FINDING"
         for eid in (f.evidence_ids_json or [])
-        if eid in {ev.id for ev in incident_files}
+        if eid in incident_ids
     }
     cross_file_corroboration = (len(correlated_files) / total_files) if total_files else 0.0
 

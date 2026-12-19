@@ -32,6 +32,19 @@ def profile(operation):
         logger.info("performance %s", json.dumps(metrics))
 
 
+@contextmanager
+def stage(name):
+    metrics = _current.get()
+    if metrics is None:
+        yield
+        return
+    start = perf_counter()
+    try:
+        yield
+    finally:
+        metrics["seconds"][name] += perf_counter() - start
+
+
 def timed(name):
     def decorate(func):
         @wraps(func)

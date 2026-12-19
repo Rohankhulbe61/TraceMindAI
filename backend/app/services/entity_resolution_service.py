@@ -14,6 +14,7 @@ STRICT FORENSIC GUARDRAIL:
 """
 
 from app.services.performance import timed
+from collections import Counter
 from difflib import SequenceMatcher
 import re
 from typing import Any, Dict, List, Set, Tuple
@@ -21,8 +22,8 @@ from typing import Any, Dict, List, Set, Tuple
 from sqlalchemy.orm import Session
 
 from app.models.entities import EntityResolutionCandidate, EvidenceRecord, ExtractedEntity
-from app.services.ai_models import compute_char_ngram_similarities, score_entity_pair_ml
-from app.services.embedding_service import encode_texts_batch, pairwise_cosine_matrix
+from app.services.ai_models import score_entity_pair_ml
+from app.services.embedding_service import encode_texts_batch, get_embedding_model, pairwise_cosine_matrix
 from app.utils.security import generate_id
 
 
@@ -59,6 +60,43 @@ def _make_candidate_key(type_a: str, norm_a: str, type_b: str, norm_b: str) -> s
     return f"{pair[0][0]}:{pair[0][1]}<->{pair[1][0]}:{pair[1][1]}"
 
 
+_LINK_TYPES = {"PERSON", "EMAIL", "ORGANISATION", "ACCOUNT_ID", "TRANSACTION_ID"}
+
+
+def _character_similarity(nodes):
+    """Fit the original pair corpus using one row per node and its exact multiplicity."""
+    types = [node["entity_type"] for node in nodes]
+    counts = Counter(types)
+    weights = [counts[t] - 1 + (counts["EMAIL"] if t == "PERSON" else
+                                counts["PERSON"] if t == "EMAIL" else 0) for t in types]
+    names = [_canonical_name(node["value"].split("@")[0] if t == "EMAIL" else node["value"])
+             for node, t in zip(nodes, types)]
+    try:
+        import numpy as np
+        from sklearn.feature_extraction.text import CountVectorizer
+        from sklearn.preprocessing import normalize
+
+        terms = CountVectorizer(analyzer="char_wb", ngram_range=(2, 4)).fit_transform(names)
+        df = np.asarray(terms.sign().T @ np.asarray(weights)).ravel()
+        idf = np.log((1 + sum(weights)) / (1 + df)) + 1
+        vectors = normalize(terms.multiply(idf).tocsr())
+        # Only comparable entity types need a similarity lookup. Zero vectors retain
+        # paired_cosine_distances semantics (half squared distance after normalization).
+        eligible = [i for i, t in enumerate(types) if t in _LINK_TYPES]
+        selected = vectors[eligible]
+        sims = (selected @ selected.T).toarray()
+        norms = np.asarray(selected.multiply(selected).sum(axis=1)).ravel()
+        indices = {node_index: row for row, node_index in enumerate(eligible)}
+
+        def similarity(i, j):
+            a, b = indices[i], indices[j]
+            return float(np.clip(1 - (norms[a] + norms[b]) / 2 + sims[a, b], 0, 1))
+
+        return similarity
+    except (ImportError, ValueError):
+        return lambda i, j: SequenceMatcher(None, names[i], names[j]).ratio()
+
+
 @timed("generate_entity_resolution_candidates")
 def generate_entity_resolution_candidates(
     db: Session,
@@ -69,14 +107,15 @@ def generate_entity_resolution_candidates(
     """Discover cross-source entity resolution candidates while preserving existing human decisions."""
     # Preserve prior human verification decisions by candidate_key
     existing = (
-        db.query(EntityResolutionCandidate)
-        .filter(EntityResolutionCandidate.investigation_id == investigation_id)
+        db.query(EntityResolutionCandidate.candidate_key, EntityResolutionCandidate.verification_status,
+                 EntityResolutionCandidate.reviewer_notes, EntityResolutionCandidate.reviewed_at)
+        .filter(EntityResolutionCandidate.investigation_id == investigation_id,
+                EntityResolutionCandidate.verification_status.in_(["CONFIRMED", "REJECTED"]))
         .all()
     )
     prior_decisions = {
         c.candidate_key: (c.verification_status, c.reviewer_notes, c.reviewed_at)
         for c in existing
-        if c.verification_status in {"CONFIRMED", "REJECTED"}
     }
     db.query(EntityResolutionCandidate).filter(
         EntityResolutionCandidate.investigation_id == investigation_id
@@ -123,7 +162,7 @@ def generate_entity_resolution_candidates(
     # 1. Cross-source variant/surface difference on same normalized entity (e.g. 'ACC-8891' vs 'acc_8891', 'Rahul Mehta' vs 'RAHUL MEHTA')
     for node in nodes:
         if len(node["variants"]) > 1 and len(node["evidence_ids"]) >= 1:
-            vars_sorted = sorted(node["variants"], key=len, reverse=True)
+            vars_sorted = sorted(node["variants"], key=lambda value: (-len(value), value))
             val_a, val_b = vars_sorted[0], vars_sorted[1]
             ckey = _make_candidate_key(node["entity_type"], val_a.lower(), node["entity_type"], val_b.lower())
             if ckey in seen_keys:
@@ -153,42 +192,39 @@ def generate_entity_resolution_candidates(
             )
 
     # 2. Pairwise cross-entity candidate discovery using contextual semantic embeddings + ML classifier
-    n = len(nodes)
     ctx_sim_mat = None
     ctx_backend = "none"
-    if n >= 2:
+    indices = [i for i, node in enumerate(nodes) if node["entity_type"] in _LINK_TYPES]
+    if len(indices) >= 2:
         ctx_texts = [
             " | ".join(s.get("excerpt", "") for s in node["sources"][:4]) or node["value"]
             for node in nodes
         ]
-        ctx_vecs, ctx_backend = encode_texts_batch(ctx_texts)
-        ctx_sim_mat = pairwise_cosine_matrix(ctx_vecs)
+        model, _ = get_embedding_model()
+        if model is None:
+            # TF-IDF depends on the vocabulary and document frequencies of the full corpus.
+            all_vectors, ctx_backend = encode_texts_batch(ctx_texts)
+            ctx_vectors = [all_vectors[i] for i in indices]
+        else:
+            ctx_vectors, ctx_backend = encode_texts_batch([ctx_texts[i] for i in indices])
+        ctx_sim_mat = pairwise_cosine_matrix(ctx_vectors)
 
-    # Precompute TF-IDF char n-gram cosine similarity for all same-type or person/email string pairs
-    str_pairs: List[Tuple[str, str]] = []
-    str_pair_indices: List[Tuple[int, int]] = []
-    for i in range(n):
-        for j in range(i + 1, n):
-            ta, tb = nodes[i]["entity_type"], nodes[j]["entity_type"]
-            if ta == tb or {ta, tb} == {"PERSON", "EMAIL"}:
-                sa = nodes[i]["value"].split("@")[0] if ta == "EMAIL" else nodes[i]["value"]
-                sb = nodes[j]["value"].split("@")[0] if tb == "EMAIL" else nodes[j]["value"]
-                str_pairs.append((_canonical_name(sa), _canonical_name(sb)))
-                str_pair_indices.append((i, j))
-    char_sims_list = compute_char_ngram_similarities(str_pairs)
-    char_sim_map = {pair_ij: sim for pair_ij, sim in zip(str_pair_indices, char_sims_list)}
+    char_similarity = _character_similarity(nodes)
 
-    for i in range(n):
-        for j in range(i + 1, n):
+    for row, i in enumerate(indices):
+        for col in range(row + 1, len(indices)):
+            j = indices[col]
             a = nodes[i]
             b = nodes[j]
             ta, tb = a["entity_type"], b["entity_type"]
             na, nb = a["normalized_value"], b["normalized_value"]
 
+            if ta != tb and not {ta, tb} <= {"PERSON", "EMAIL", "ACCOUNT_ID"}:
+                continue
             combined_ev_ids = a["evidence_ids"] | b["evidence_ids"]
             shared_records = a["record_ids"] & b["record_ids"]
-            ctx_sem_sim = max(0.0, float(ctx_sim_mat[i][j])) if ctx_sim_mat is not None else 0.0
-            char_ngram_sim = char_sim_map.get((i, j), 0.0)
+            ctx_sem_sim = max(0.0, float(ctx_sim_mat[row][col])) if ctx_sim_mat is not None else 0.0
+            char_ngram_sim = char_similarity(i, j) if ta == tb or {ta, tb} == {"PERSON", "EMAIL"} else 0.0
 
             matched_attrs: List[str] = []
             methodology = ""
@@ -254,9 +290,13 @@ def generate_entity_resolution_candidates(
                 ca, cb = _canonical_name(a["value"]), _canonical_name(b["value"])
                 if ca and cb and ca != cb:
                     init_ok, init_score = _is_initial_name_match(a["value"], b["value"]) if ta == "PERSON" else (False, 0.0)
-                    fuzzy = SequenceMatcher(None, ca, cb).ratio()
                     ta_toks, tb_toks = set(ca.split()), set(cb.split())
                     tok_jaccard = len(ta_toks & tb_toks) / (len(ta_toks | tb_toks) or 1)
+                    if init_ok or char_ngram_sim >= 0.62 or (tok_jaccard >= 0.5 and ctx_sem_sim >= 0.45):
+                        fuzzy = SequenceMatcher(None, ca, cb).ratio()
+                    else:
+                        sm = SequenceMatcher(None, ca, cb)
+                        fuzzy = sm.ratio() if sm.quick_ratio() >= 0.76 else 0.0
                     if init_ok or char_ngram_sim >= 0.62 or fuzzy >= 0.76 or (tok_jaccard >= 0.5 and ctx_sem_sim >= 0.45):
                         ml_prob, ml_method = score_entity_pair_ml(
                             char_ngram_sim=max(char_ngram_sim, fuzzy),
@@ -359,7 +399,6 @@ def generate_entity_resolution_candidates(
             )
 
     candidates.sort(key=lambda c: (-c.similarity_score, c.entity_a_value))
-    for cand in candidates:
-        db.add(cand)
-    db.flush()
+    if candidates:
+        db.add_all(candidates)
     return candidates
