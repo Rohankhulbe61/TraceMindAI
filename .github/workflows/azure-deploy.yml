@@ -1,0 +1,113 @@
+name: Deploy TraceMind Azure test
+
+on:
+  push:
+    branches: [azure-test]
+    paths:
+      - 'backend/**'
+      - '.dockerignore'
+      - '.github/workflows/azure-deploy.yml'
+
+concurrency:
+  group: tracemind-azure-test
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build-test-deploy:
+    if: github.ref == 'refs/heads/azure-test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      APP: tracemind-api
+      GROUP: rg-tracemind
+      REGISTRY: tracemindregistry
+      IMAGE: tracemindregistry.azurecr.io/tracemind-backend:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+      SUFFIX: ci-${{ github.run_id }}-${{ github.run_attempt }}
+      AZURE_CORE_OUTPUT: none
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build backend from the repository root
+        run: |
+          set -euo pipefail
+          test -s backend/Dockerfile.azure
+          test -s .dockerignore
+          docker build -f backend/Dockerfile.azure -t "$IMAGE" .
+
+      - name: Check ML models offline and run isolated engine tests
+        run: |
+          set -euo pipefail
+          test -f backend/tests/test_engines.py
+          docker run --rm --network none -e HF_HUB_OFFLINE=1 "$IMAGE" python -c '
+          import spacy
+          from sentence_transformers import SentenceTransformer
+          spacy.load("en_core_web_sm")
+          model = SentenceTransformer("all-MiniLM-L6-v2", local_files_only=True)
+          assert model.encode(["TraceMind test"]).shape == (1, 384)'
+          docker run --rm --network none -e HF_HUB_OFFLINE=1 \
+            -v "$GITHUB_WORKSPACE/backend/tests:/app/backend/tests:ro" \
+            "$IMAGE" python -m pytest -q -p no:cacheprovider tests/test_engines.py
+
+      - name: Check local API startup without production credentials
+        run: |
+          set -euo pipefail
+          cid=$(docker run -d --network none -e HF_HUB_OFFLINE=1 "$IMAGE")
+          trap 'docker rm -f "$cid" >/dev/null' EXIT
+          for i in {1..60}; do
+            if docker exec "$cid" curl -fsS --max-time 4 http://127.0.0.1:8000/api/health 2>/dev/null | jq -e '.status == "healthy"' >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs --tail 30 "$cid"
+          exit 1
+
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Verify target and publish versioned image
+        run: |
+          set -euo pipefail
+          az containerapp show -g "$GROUP" -n "$APP" -o json | jq -e '
+            (.properties.configuration.activeRevisionsMode | ascii_downcase) == "single"
+            and (.properties.template.containers | length) == 1
+            and (.properties.template.containers[0].image | startswith("tracemindregistry.azurecr.io/tracemind-backend:"))
+            and (.properties.configuration.ingress.ipSecurityRestrictions | length) == 1
+            and .properties.configuration.ingress.ipSecurityRestrictions[0].action == "Allow"
+            and (.properties.configuration.ingress.ipSecurityRestrictions[0].ipAddressRange | endswith("/32"))
+          ' >/dev/null || { echo "Unexpected app, revision mode or IP restriction. Deployment stopped."; exit 1; }
+          az acr login --name "$REGISTRY"
+          docker push "$IMAGE"
+
+      - name: Update only the image and verify Azure revision readiness
+        run: |
+          set -euo pipefail
+          app=(--resource-group "$GROUP" --name "$APP")
+          previous=$(az containerapp show "${app[@]}" --query properties.latestReadyRevisionName -o tsv)
+          test -n "$previous"
+          echo "Previous ready revision: $previous" >> "$GITHUB_STEP_SUMMARY"
+          echo "Image: $IMAGE" >> "$GITHUB_STEP_SUMMARY"
+          az containerapp update "${app[@]}" --image "$IMAGE" --revision-suffix "$SUFFIX" --output none
+          for i in {1..60}; do
+            state=$(az containerapp show "${app[@]}" --query 'properties.{ready:latestReadyRevisionName,latest:latestRevisionName,image:template.containers[0].image,state:provisioningState}' -o json)
+            if jq -e --arg rev "$APP--$SUFFIX" --arg image "$IMAGE" '
+              .ready == $rev and .latest == $rev and .image == $image and .state == "Succeeded"
+            ' <<< "$state" >/dev/null; then
+              echo "Azure ready: $APP--$SUFFIX" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::New revision readiness unconfirmed. Inspect Azure revisions. Previous ready revision: $previous"
+          exit 1
