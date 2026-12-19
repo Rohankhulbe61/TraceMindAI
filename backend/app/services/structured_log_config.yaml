@@ -1,0 +1,110 @@
+# TraceMind AI — Structured Log Detection & Normalization Configuration
+# All thresholds are starting defaults; rules may be toggled via enabled: true/false.
+
+timezone:
+  workspace_default: "UTC"
+
+clock_skew:
+  min_anchors: 2
+  max_mad_seconds: 10.0
+  min_abs_median_seconds: 30.0
+  high_confidence_n: 10
+  medium_confidence_n: 3
+  late_ingest_threshold_seconds: 1800
+  causal_dns_proxy_window_seconds: 300
+  idp_vpn_window_seconds: 300
+  proxy_netflow_window_seconds: 300
+
+context:
+  min_matching_attributes: 3
+
+rules:
+  R01:
+    enabled: true
+    max_edit_distance: 2
+  R02:
+    enabled: true
+    click_window_seconds: 900
+  R03:
+    enabled: true
+    min_pushes: 5
+    window_seconds: 1800
+  R04:
+    enabled: true
+    business_hour_start: 7
+    business_hour_end: 20
+  R05:
+    enabled: true
+    window_seconds: 1800
+  R06:
+    enabled: true
+  R07:
+    enabled: true
+    suspicious_rule_keywords: ["invoice", "payment", "wire", "remittance", "bank"]
+  R08:
+    enabled: true
+    min_distinct_dst_ports: 15
+    window_seconds: 300
+  R09:
+    enabled: true
+    min_spns: 2
+    window_seconds: 60
+  R10:
+    enabled: true
+  R11:
+    enabled: true
+    dump_window_seconds: 300
+  R12:
+    enabled: true
+  R13:
+    enabled: true
+  R14:
+    enabled: true
+  R15:
+    enabled: true
+  R16:
+    enabled: true
+    min_diff_days: 1.0
+  R17:
+    enabled: true
+  R18:
+    enabled: true
+  R19:
+    enabled: true
+    min_silence_seconds: 1800
+    median_multiplier: 10.0
+  R20:
+    enabled: true
+  R21:
+    enabled: true
+    min_events: 10
+    jitter_cv_min: 0.03
+    jitter_cv_max: 0.30
+    exact_cv_max: 0.01
+  R22:
+    enabled: true
+    min_chunks: 10
+    min_chunk_bytes: 1000000
+    max_chunk_bytes: 100000000
+    off_hours_start: 17
+    off_hours_end: 8
+  R23:
+    enabled: true
+    min_distinct_labels: 20
+    min_label_length: 30
+    min_entropy: 3.5
+    min_resp_len: 100
+  R24:
+    enabled: true
+    min_internal_rcpts: 5
+    macro_extensions: [".xlsm", ".docm", ".pptm", ".xlsb"]
+  R25:
+    enabled: true
+    max_days: 7
+  R26:
+    enabled: true
+    min_distinct_accounts: 8
+    max_attempts_per_account: 2
+    min_span_seconds: 3600
+  R27:
+    enabled: true

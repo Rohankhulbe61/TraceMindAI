@@ -1,0 +1,4 @@
+# Preserve exact LF bytes so TM-SYNTH-2026-027 SHA-256 matches across OSes
+*.txt -text
+*.json -text
+*.py text eol=lf

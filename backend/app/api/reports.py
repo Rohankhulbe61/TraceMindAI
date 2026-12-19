@@ -1,15 +1,19 @@
-"""PDF Report Generation API routes."""
+"""PDF Report Generation & Structured Analysis Export API routes."""
 
-from fastapi import APIRouter, Depends
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy.orm import Session
 
 from app.auth.local_workspace import WorkspaceUser, get_current_user
 from app.auth.ownership import get_owned_investigation
+from app.config import settings
 from app.database import get_db
+from app.models.entities import InvestigationNarrative
 from app.services.activity_service import record_activity
 from app.services.quota_service import reserve_report_quota, workspace_operation
 from app.services.report_service import generate_investigation_pdf
+from app.services.structured_report_builder import export_series_csv
+from app.utils.security import resolve_safe_path
 
 router = APIRouter(prefix="/api/reports", tags=["Reports"])
 
@@ -41,3 +45,50 @@ def generate_report(
         media_type="application/pdf",
         filename=pdf_path.name,
     )
+
+
+@router.get("/{investigation_id}/results.json")
+def export_results_json(
+    investigation_id: str,
+    db: Session = Depends(get_db),
+    current_user: WorkspaceUser = Depends(get_current_user),
+):
+    """Export machine-readable structured analysis findings for evaluation & CI (WI-15)."""
+    get_owned_investigation(db, investigation_id, current_user.uid)
+    narrative = (
+        db.query(InvestigationNarrative)
+        .filter(InvestigationNarrative.investigation_id == investigation_id)
+        .first()
+    )
+    sa = (narrative.sections_json or {}).get("structured_analysis") if narrative else None
+    if not sa:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No structured-log analysis results found for this investigation. Run analysis first.",
+        )
+    return JSONResponse(content=sa)
+
+
+@router.get("/{investigation_id}/series.csv")
+def export_series_members_csv(
+    investigation_id: str,
+    db: Session = Depends(get_db),
+    current_user: WorkspaceUser = Depends(get_current_user),
+):
+    """Download companion CSV mapping every aggregated series row to its member event IDs (WI-13)."""
+    get_owned_investigation(db, investigation_id, current_user.uid)
+    narrative = (
+        db.query(InvestigationNarrative)
+        .filter(InvestigationNarrative.investigation_id == investigation_id)
+        .first()
+    )
+    sa = (narrative.sections_json or {}).get("structured_analysis") if narrative else None
+    if not sa:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No structured-log series aggregations found for this investigation.",
+        )
+    settings.reports_dir.mkdir(parents=True, exist_ok=True)
+    csv_path = resolve_safe_path(settings.reports_dir, f"TraceMind_Series_{investigation_id}.csv")
+    export_series_csv(csv_path, sa.get("series_aggregations", []))
+    return FileResponse(path=str(csv_path), media_type="text/csv", filename=csv_path.name)

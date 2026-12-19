@@ -223,6 +223,47 @@ def generate_investigation_pdf(db: Session, investigation: Investigation) -> Pat
         .filter(ReadinessAssessment.investigation_id == investigation.id)
         .first()
     )
+
+    # WI-13: Findings-first executive dossier (<=80 pages) + companion CSV for structured-log cases
+    structured_analysis = (
+        (narrative.sections_json or {}).get("structured_analysis")
+        if narrative and isinstance(narrative.sections_json, dict)
+        else None
+    )
+    if structured_analysis:
+        from app.services.structured_report_builder import build_structured_investigation_pdf
+
+        csv_path = resolve_safe_path(
+            settings.reports_dir, f"TraceMind_Series_{investigation.id}_{ts_slug}.csv"
+        )
+        build_structured_investigation_pdf(
+            out_path=out_path,
+            csv_path=csv_path,
+            investigation=investigation,
+            owner=owner,
+            evidence_files=incident_files,
+            sa=structured_analysis,
+            readiness=readiness,
+            generated_at=generated_at,
+        )
+        log_provenance_event(
+            db,
+            investigation_id=investigation.id,
+            owner_uid=investigation.owner_uid,
+            action_type="REPORT_GENERATED",
+            title=f"Generated structured-log intelligence dossier PDF '{out_path.name}'",
+            integrity_status="VERIFIED",
+            actor=owner.display_name if owner and owner.display_name else "Lead Investigator",
+            details={
+                "filename": out_path.name,
+                "series_csv": csv_path.name,
+                "incident_evidence_count": len(incident_files),
+                "gap_count": len(structured_analysis.get("gaps", [])),
+            },
+        )
+        db.commit()
+        return out_path
+
     telemetry = _latest_runtime_telemetry(db, investigation.id)
 
     styles = build_report_styles()

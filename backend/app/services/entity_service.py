@@ -153,6 +153,43 @@ def extract_entities_for_record(
 
     text = content or ""
 
+    # Fast, clean structured-log entity extraction (avoids spaCy noise on templated logs)
+    if structured_json and structured_json.get("structured_log"):
+        aliases = structured_json.get("aliases") or {}
+        fields = structured_json.get("fields") or {}
+        if aliases.get("actor_user"):
+            add_ent("PERSON", str(aliases["actor_user"]), "structured_log_field")
+        if aliases.get("src_addr") and _is_valid_ipv4(str(aliases["src_addr"])):
+            add_ent("IP_ADDRESS", str(aliases["src_addr"]), "structured_log_field")
+        if aliases.get("dst_addr") and _is_valid_ipv4(str(aliases["dst_addr"])):
+            add_ent("IP_ADDRESS", str(aliases["dst_addr"]), "structured_log_field")
+        if aliases.get("internal_ip") and _is_valid_ipv4(str(aliases["internal_ip"])):
+            add_ent("IP_ADDRESS", str(aliases["internal_ip"]), "structured_log_field")
+        if aliases.get("host"):
+            add_ent("HOST", str(aliases["host"]), "structured_log_field")
+        for em_key in ("sender", "rcpt"):
+            v = str(fields.get(em_key) or "")
+            if "@" in v:
+                add_ent("EMAIL", v, "structured_log_field")
+        if fields.get("device"):
+            add_ent("DEVICE_ID", str(fields["device"]), "structured_log_field")
+        if fields.get("id") and re.match(r"^(?:INC|CHG|HR|MAINT)-", str(fields["id"]), re.IGNORECASE):
+            add_ent("TICKET_ID", str(fields["id"]), "structured_log_field")
+        if fields.get("vendor"):
+            add_ent("VENDOR", str(fields["vendor"]), "structured_log_field")
+        if fields.get("rule"):
+            add_ent("MAILBOX_RULE", str(fields["rule"]), "structured_log_field")
+        if fields.get("service") and structured_json.get("type") == "SERVICE_INSTALL":
+            add_ent("SERVICE", str(fields["service"]), "structured_log_field")
+        if fields.get("task"):
+            add_ent("SCHEDULED_TASK", str(fields["task"]), "structured_log_field")
+        if fields.get("path"):
+            add_ent("FILE_PATH", str(fields["path"]), "structured_log_field")
+        if fields.get("amount"):
+            curr = str(fields.get("currency") or "USD")
+            add_ent("AMOUNT", f"{curr} {fields['amount']}", "structured_log_field")
+        return found, "structured_log_schema"
+
     # 1. Deterministic forensic identifier patterns
     for m in EMAIL_RE.findall(text):
         add_ent("EMAIL", m, "regex")

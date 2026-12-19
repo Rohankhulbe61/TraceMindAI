@@ -1,0 +1,6132 @@
+{
+ "dataset": "TM-SYNTH-2026-027",
+ "total_lines": 2169,
+ "exfil_bytes": 551469991,
+ "exfil_chunks": 57,
+ "anomalies": [
+  [
+   "EVT-00793",
+   "truncated line"
+  ],
+  [
+   "EVT-01074",
+   "truncated line"
+  ],
+  [
+   "EVT-00661",
+   "truncated line"
+  ],
+  [
+   "EVT-00764",
+   "missing severity field"
+  ],
+  [
+   "EVT-00649",
+   "missing severity field"
+  ],
+  [
+   "EVT-00303",
+   "missing severity field"
+  ],
+  [
+   "EVT-00887",
+   "event_id collision: two different events share this ID (second at original position 888)"
+  ],
+  [
+   "EVT-01436",
+   "message value unquoted (contains spaces)"
+  ],
+  [
+   "EVT-01688",
+   "timestamp lacks offset and uses space separator"
+  ],
+  [
+   "EVT-01817",
+   "exact duplicate (retransmission) on following line"
+  ],
+  [
+   "EVT-01692",
+   "exact duplicate (retransmission) on following line"
+  ],
+  [
+   "EVT-00757",
+   "exact duplicate (retransmission) on following line"
+  ],
+  [
+   "EVT-00365",
+   "exact duplicate (retransmission) on following line"
+  ]
+ ],
+ "labeled_events": [
+  {
+   "event_id": "EVT-00035",
+   "true_utc": "2026-11-30T08:15:00+00:00",
+   "recorded": "2026-11-30T08:15:00+00:00",
+   "source": "ITSM",
+   "type": "TICKET_CREATED",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Approved scan window 12-01 02:00-04:00 from 10.20.50.5"
+  },
+  {
+   "event_id": "EVT-00065",
+   "true_utc": "2026-11-30T08:40:00+00:00",
+   "recorded": "2026-11-30T08:40:00+00:00",
+   "source": "ITSM",
+   "type": "TICKET_CREATED",
+   "label": "DECOY",
+   "stage": "D2-PatchWindow",
+   "note": "Approved patch window 12-01 22:00-23:00; PSEXESVC from 10.20.4.11"
+  },
+  {
+   "event_id": "EVT-00080",
+   "true_utc": "2026-11-30T08:50:12+00:00",
+   "recorded": "2026-11-30T08:50:12+00:00",
+   "source": "Mail-GW",
+   "type": "MAIL_INBOUND",
+   "label": "DECOY",
+   "stage": "D9-LegitVendorMail",
+   "note": "Legitimate sender northstar-example.test (compare with examp1e)"
+  },
+  {
+   "event_id": "EVT-00082",
+   "true_utc": "2026-11-30T08:55:00+00:00",
+   "recorded": "2026-11-30T08:55:00+00:00",
+   "source": "ITSM",
+   "type": "TICKET_CREATED",
+   "label": "DECOY",
+   "stage": "D5-Travel",
+   "note": "t.nguyen approved travel; remote logins from 203.0.113.9 on corp device are benign"
+  },
+  {
+   "event_id": "EVT-00091",
+   "true_utc": "2026-11-30T09:14:07+00:00",
+   "recorded": "2026-11-30T09:14:07+00:00",
+   "source": "Mail-GW",
+   "type": "MAIL_INBOUND",
+   "label": "MAL",
+   "stage": "S1-Phishing",
+   "note": "Homoglyph domain northstar-examp1e.test (digit 1), SPF fail, no DKIM, delivered"
+  },
+  {
+   "event_id": "EVT-00092",
+   "true_utc": "2026-11-30T09:14:08+00:00",
+   "recorded": "2026-11-30T09:14:08+00:00",
+   "source": "Mail-GW",
+   "type": "MAIL_INBOUND",
+   "label": "MAL",
+   "stage": "S1-Phishing",
+   "note": "Homoglyph domain northstar-examp1e.test (digit 1), SPF fail, no DKIM, delivered"
+  },
+  {
+   "event_id": "EVT-00093",
+   "true_utc": "2026-11-30T09:14:09+00:00",
+   "recorded": "2026-11-30T09:14:09+00:00",
+   "source": "Mail-GW",
+   "type": "MAIL_INBOUND",
+   "label": "MAL",
+   "stage": "S1-Phishing",
+   "note": "Homoglyph domain northstar-examp1e.test (digit 1), SPF fail, no DKIM, delivered"
+  },
+  {
+   "event_id": "EVT-00099",
+   "true_utc": "2026-11-30T09:21:33+00:00",
+   "recorded": "2026-11-30T09:21:33+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S1-Phishing",
+   "note": "Victim resolves lookalike domain"
+  },
+  {
+   "event_id": "EVT-00100",
+   "true_utc": "2026-11-30T09:21:35+00:00",
+   "recorded": "2026-11-30T09:18:54+00:00",
+   "source": "Proxy",
+   "type": "URL_ALLOW",
+   "label": "MAL",
+   "stage": "S1-Phishing",
+   "note": "Click on lookalike link (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-00101",
+   "true_utc": "2026-11-30T09:22:10+00:00",
+   "recorded": "2026-11-30T09:19:29+00:00",
+   "source": "Proxy",
+   "type": "HTTP_POST",
+   "label": "MAL",
+   "stage": "S1-Phishing",
+   "note": "Credential submission to phishing site"
+  },
+  {
+   "event_id": "EVT-00108",
+   "true_utc": "2026-11-30T09:30:00+00:00",
+   "recorded": "2026-11-30T09:27:19+00:00",
+   "source": "Proxy",
+   "type": "POLICY_UPDATE",
+   "label": "CTX",
+   "stage": "S1-Phishing",
+   "note": "Feed adds newly registered domains"
+  },
+  {
+   "event_id": "EVT-00113",
+   "true_utc": "2026-11-30T09:40:21+00:00",
+   "recorded": "2026-11-30T09:40:21+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "CTX",
+   "stage": "S1-Phishing",
+   "note": "Second recipient clicks"
+  },
+  {
+   "event_id": "EVT-00114",
+   "true_utc": "2026-11-30T09:40:23+00:00",
+   "recorded": "2026-11-30T09:37:42+00:00",
+   "source": "Proxy",
+   "type": "URL_BLOCK",
+   "label": "CTX",
+   "stage": "S1-Phishing",
+   "note": "Blocked after feed update"
+  },
+  {
+   "event_id": "EVT-00124",
+   "true_utc": "2026-11-30T09:55:30+00:00",
+   "recorded": "2026-11-30T09:55:30+00:00",
+   "source": "ITSM",
+   "type": "TICKET_CREATED",
+   "label": "CTX",
+   "stage": "S1-Phishing",
+   "note": "r.patel reports phish"
+  },
+  {
+   "event_id": "EVT-00143",
+   "true_utc": "2026-11-30T10:20:05+00:00",
+   "recorded": "2026-11-30T10:20:05+00:00",
+   "source": "ITSM",
+   "type": "TICKET_UPDATE",
+   "label": "CTX",
+   "stage": "S1-Phishing",
+   "note": "Analyst identifies lookalike but does not check for clicks"
+  },
+  {
+   "event_id": "EVT-00158",
+   "true_utc": "2026-11-30T11:05:00+00:00",
+   "recorded": "2026-11-30T11:02:19+00:00",
+   "source": "Proxy",
+   "type": "POLICY_UPDATE",
+   "label": "CTX",
+   "stage": "S1-Phishing",
+   "note": "Manual block"
+  },
+  {
+   "event_id": "EVT-00173",
+   "true_utc": "2026-11-30T11:30:12+00:00",
+   "recorded": "2026-11-30T11:30:12+00:00",
+   "source": "ITSM",
+   "type": "TICKET_CLOSED",
+   "label": "CTX",
+   "stage": "S1-Phishing",
+   "note": "Closed without confirming whether any user submitted credentials (incorrect conclusion)"
+  },
+  {
+   "event_id": "EVT-00375",
+   "true_utc": "2026-11-30T23:47:02+00:00",
+   "recorded": "2026-11-30T23:47:02+00:00",
+   "source": "IDP",
+   "type": "PASSWORD_OK",
+   "label": "MAL",
+   "stage": "S2-MFA-Fatigue",
+   "note": "First use of phished password from external residential-proxy IP"
+  },
+  {
+   "event_id": "EVT-00376",
+   "true_utc": "2026-11-30T23:47:05+00:00",
+   "recorded": "2026-11-30T23:47:05+00:00",
+   "source": "IDP",
+   "type": "MFA_PUSH",
+   "label": "MAL",
+   "stage": "S2-MFA-Fatigue",
+   "note": "MFA fatigue: 8 pushes in 25 min, one denial, final approval at 00:12"
+  },
+  {
+   "event_id": "EVT-00377",
+   "true_utc": "2026-11-30T23:50:10+00:00",
+   "recorded": "2026-11-30T23:50:10+00:00",
+   "source": "IDP",
+   "type": "MFA_PUSH",
+   "label": "MAL",
+   "stage": "S2-MFA-Fatigue",
+   "note": "MFA fatigue: 8 pushes in 25 min, one denial, final approval at 00:12"
+  },
+  {
+   "event_id": "EVT-00378",
+   "true_utc": "2026-11-30T23:53:18+00:00",
+   "recorded": "2026-11-30T23:53:18+00:00",
+   "source": "IDP",
+   "type": "MFA_PUSH",
+   "label": "MAL",
+   "stage": "S2-MFA-Fatigue",
+   "note": "MFA fatigue: 8 pushes in 25 min, one denial, final approval at 00:12"
+  },
+  {
+   "event_id": "EVT-00379",
+   "true_utc": "2026-11-30T23:56:30+00:00",
+   "recorded": "2026-11-30T23:56:30+00:00",
+   "source": "IDP",
+   "type": "MFA_PUSH",
+   "label": "MAL",
+   "stage": "S2-MFA-Fatigue",
+   "note": "MFA fatigue: 8 pushes in 25 min, one denial, final approval at 00:12"
+  },
+  {
+   "event_id": "EVT-00380",
+   "true_utc": "2026-11-30T23:59:41+00:00",
+   "recorded": "2026-11-30T23:59:41+00:00",
+   "source": "IDP",
+   "type": "MFA_PUSH",
+   "label": "MAL",
+   "stage": "S2-MFA-Fatigue",
+   "note": "MFA fatigue: 8 pushes in 25 min, one denial, final approval at 00:12"
+  },
+  {
+   "event_id": "EVT-00381",
+   "true_utc": "2026-12-01T00:03:02+00:00",
+   "recorded": "2026-12-01T00:03:02+00:00",
+   "source": "IDP",
+   "type": "MFA_PUSH",
+   "label": "MAL",
+   "stage": "S2-MFA-Fatigue",
+   "note": "MFA fatigue: 8 pushes in 25 min, one denial, final approval at 00:12"
+  },
+  {
+   "event_id": "EVT-00385",
+   "true_utc": "2026-12-01T00:07:44+00:00",
+   "recorded": "2026-12-01T00:07:44+00:00",
+   "source": "IDP",
+   "type": "MFA_PUSH",
+   "label": "MAL",
+   "stage": "S2-MFA-Fatigue",
+   "note": "MFA fatigue: 8 pushes in 25 min, one denial, final approval at 00:12"
+  },
+  {
+   "event_id": "EVT-00386",
+   "true_utc": "2026-12-01T00:12:11+00:00",
+   "recorded": "2026-12-01T00:12:11+00:00",
+   "source": "IDP",
+   "type": "MFA_PUSH",
+   "label": "MAL",
+   "stage": "S2-MFA-Fatigue",
+   "note": "MFA fatigue: 8 pushes in 25 min, one denial, final approval at 00:12"
+  },
+  {
+   "event_id": "EVT-00387",
+   "true_utc": "2026-12-01T00:12:40+00:00",
+   "recorded": "2026-12-01T00:12:40+00:00",
+   "source": "IDP",
+   "type": "AUTH_SUCCESS",
+   "label": "MAL",
+   "stage": "S2-MFA-Fatigue",
+   "note": "Account takeover; new device, foreign geo, off-hours"
+  },
+  {
+   "event_id": "EVT-00388",
+   "true_utc": "2026-12-01T00:13:30+00:00",
+   "recorded": "2026-12-01T00:13:30+00:00",
+   "source": "IDP",
+   "type": "MFA_METHOD_ADDED",
+   "label": "MAL",
+   "stage": "S3-Persistence",
+   "note": "Attacker adds own TOTP authenticator"
+  },
+  {
+   "event_id": "EVT-00389",
+   "true_utc": "2026-12-01T00:15:02+00:00",
+   "recorded": "2026-12-01T00:15:02+00:00",
+   "source": "VPN",
+   "type": "VPN_CONNECT",
+   "label": "MAL",
+   "stage": "S3-Access",
+   "note": "Maps external 198.51.100.23 to internal 10.20.9.77 (session 00:15:02-07:10:15)"
+  },
+  {
+   "event_id": "EVT-00390",
+   "true_utc": "2026-12-01T00:18:12+00:00",
+   "recorded": "2026-11-30T19:18:12-05:00",
+   "source": "Mail-Audit",
+   "type": "MAIL_RULE",
+   "label": "MAL",
+   "stage": "S4-Mailbox",
+   "note": "Rule hides payment/invoice mail (time shown in -05:00 local)"
+  },
+  {
+   "event_id": "EVT-00391",
+   "true_utc": "2026-12-01T00:19:00+00:00",
+   "recorded": "2026-11-30T19:19:00-05:00",
+   "source": "Mail-Audit",
+   "type": "MAILBOX_ACCESS",
+   "label": "MAL",
+   "stage": "S4-Mailbox",
+   "note": "Legacy IMAP basic auth from attacker IP bypasses MFA"
+  },
+  {
+   "event_id": "EVT-00392",
+   "true_utc": "2026-12-01T00:24:10+00:00",
+   "recorded": "2026-12-01T00:24:10+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "MAL",
+   "stage": "S5-Recon",
+   "note": "Port sweep from VPN address"
+  },
+  {
+   "event_id": "EVT-00393",
+   "true_utc": "2026-12-01T00:24:18+00:00",
+   "recorded": "2026-12-01T00:24:18+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "MAL",
+   "stage": "S5-Recon",
+   "note": "Port sweep from VPN address"
+  },
+  {
+   "event_id": "EVT-00394",
+   "true_utc": "2026-12-01T00:24:24+00:00",
+   "recorded": "2026-12-01T00:24:24+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "MAL",
+   "stage": "S5-Recon",
+   "note": "Port sweep from VPN address"
+  },
+  {
+   "event_id": "EVT-00395",
+   "true_utc": "2026-12-01T00:24:32+00:00",
+   "recorded": "2026-12-01T00:24:32+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "MAL",
+   "stage": "S5-Recon",
+   "note": "Port sweep from VPN address"
+  },
+  {
+   "event_id": "EVT-00396",
+   "true_utc": "2026-12-01T00:24:38+00:00",
+   "recorded": "2026-12-01T00:24:38+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "MAL",
+   "stage": "S5-Recon",
+   "note": "Port sweep from VPN address"
+  },
+  {
+   "event_id": "EVT-00397",
+   "true_utc": "2026-12-01T00:24:42+00:00",
+   "recorded": "2026-12-01T00:24:42+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "MAL",
+   "stage": "S5-Recon",
+   "note": "Port sweep from VPN address"
+  },
+  {
+   "event_id": "EVT-00398",
+   "true_utc": "2026-12-01T00:24:54+00:00",
+   "recorded": "2026-12-01T00:24:54+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "MAL",
+   "stage": "S5-Recon",
+   "note": "Port sweep from VPN address"
+  },
+  {
+   "event_id": "EVT-00399",
+   "true_utc": "2026-12-01T00:24:56+00:00",
+   "recorded": "2026-12-01T00:24:56+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "MAL",
+   "stage": "S5-Recon",
+   "note": "Port sweep from VPN address"
+  },
+  {
+   "event_id": "EVT-00400",
+   "true_utc": "2026-12-01T00:24:57+00:00",
+   "recorded": "2026-12-01T00:24:57+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "MAL",
+   "stage": "S5-Recon",
+   "note": "Port sweep from VPN address"
+  },
+  {
+   "event_id": "EVT-00401",
+   "true_utc": "2026-12-01T00:25:11+00:00",
+   "recorded": "2026-12-01T00:25:11+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "MAL",
+   "stage": "S5-Recon",
+   "note": "Port sweep from VPN address"
+  },
+  {
+   "event_id": "EVT-00402",
+   "true_utc": "2026-12-01T00:25:20+00:00",
+   "recorded": "2026-12-01T00:25:20+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "MAL",
+   "stage": "S5-Recon",
+   "note": "Port sweep from VPN address"
+  },
+  {
+   "event_id": "EVT-00403",
+   "true_utc": "2026-12-01T00:25:42+00:00",
+   "recorded": "2026-12-01T00:25:42+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "MAL",
+   "stage": "S5-Recon",
+   "note": "Port sweep from VPN address"
+  },
+  {
+   "event_id": "EVT-00404",
+   "true_utc": "2026-12-01T00:25:43+00:00",
+   "recorded": "2026-12-01T00:25:43+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "MAL",
+   "stage": "S5-Recon",
+   "note": "Port sweep from VPN address"
+  },
+  {
+   "event_id": "EVT-00405",
+   "true_utc": "2026-12-01T00:25:48+00:00",
+   "recorded": "2026-12-01T00:25:48+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "MAL",
+   "stage": "S5-Recon",
+   "note": "Port sweep from VPN address"
+  },
+  {
+   "event_id": "EVT-00406",
+   "true_utc": "2026-12-01T00:25:51+00:00",
+   "recorded": "2026-12-01T00:25:51+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "MAL",
+   "stage": "S5-Recon",
+   "note": "Port sweep from VPN address"
+  },
+  {
+   "event_id": "EVT-00407",
+   "true_utc": "2026-12-01T00:25:56+00:00",
+   "recorded": "2026-12-01T00:25:56+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "MAL",
+   "stage": "S5-Recon",
+   "note": "Port sweep from VPN address"
+  },
+  {
+   "event_id": "EVT-00408",
+   "true_utc": "2026-12-01T00:26:01+00:00",
+   "recorded": "2026-12-01T00:26:01+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "MAL",
+   "stage": "S5-Recon",
+   "note": "Port sweep from VPN address"
+  },
+  {
+   "event_id": "EVT-00409",
+   "true_utc": "2026-12-01T00:26:30+00:00",
+   "recorded": "2026-11-30T19:26:30-05:00",
+   "source": "Mail-Audit",
+   "type": "MAILBOX_ACCESS",
+   "label": "MAL",
+   "stage": "S4-Mailbox",
+   "note": "Legacy IMAP basic auth from attacker IP bypasses MFA"
+  },
+  {
+   "event_id": "EVT-00410",
+   "true_utc": "2026-12-01T00:26:30+00:00",
+   "recorded": "2026-12-01T00:26:30+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "MAL",
+   "stage": "S5-Recon",
+   "note": "Port sweep from VPN address"
+  },
+  {
+   "event_id": "EVT-00411",
+   "true_utc": "2026-12-01T00:26:38+00:00",
+   "recorded": "2026-12-01T00:26:38+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "MAL",
+   "stage": "S5-Recon",
+   "note": "Port sweep from VPN address"
+  },
+  {
+   "event_id": "EVT-00412",
+   "true_utc": "2026-12-01T00:26:50+00:00",
+   "recorded": "2026-12-01T00:26:50+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "MAL",
+   "stage": "S5-Recon",
+   "note": "Port sweep from VPN address"
+  },
+  {
+   "event_id": "EVT-00413",
+   "true_utc": "2026-12-01T00:27:01+00:00",
+   "recorded": "2026-12-01T00:27:01+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "MAL",
+   "stage": "S5-Recon",
+   "note": "Port sweep from VPN address"
+  },
+  {
+   "event_id": "EVT-00414",
+   "true_utc": "2026-12-01T00:27:02+00:00",
+   "recorded": "2026-12-01T05:57:02+05:30",
+   "source": "Windows-Security",
+   "type": "LDAP_QUERY",
+   "label": "MAL",
+   "stage": "S5-Recon",
+   "note": "Enumeration of admins and SPNs from VPN pool address (DC log offset +05:30)"
+  },
+  {
+   "event_id": "EVT-00415",
+   "true_utc": "2026-12-01T00:27:09+00:00",
+   "recorded": "2026-12-01T00:27:09+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "MAL",
+   "stage": "S5-Recon",
+   "note": "Port sweep from VPN address"
+  },
+  {
+   "event_id": "EVT-00416",
+   "true_utc": "2026-12-01T00:27:27+00:00",
+   "recorded": "2026-12-01T00:27:27+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "MAL",
+   "stage": "S5-Recon",
+   "note": "Port sweep from VPN address"
+  },
+  {
+   "event_id": "EVT-00417",
+   "true_utc": "2026-12-01T00:27:40+00:00",
+   "recorded": "2026-12-01T05:57:40+05:30",
+   "source": "Windows-Security",
+   "type": "LDAP_QUERY",
+   "label": "MAL",
+   "stage": "S5-Recon",
+   "note": "Enumeration of admins and SPNs from VPN pool address (DC log offset +05:30)"
+  },
+  {
+   "event_id": "EVT-00418",
+   "true_utc": "2026-12-01T00:28:01+00:00",
+   "recorded": "2026-12-01T00:28:01+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "MAL",
+   "stage": "S5-Recon",
+   "note": "Port sweep from VPN address"
+  },
+  {
+   "event_id": "EVT-00419",
+   "true_utc": "2026-12-01T00:28:15+00:00",
+   "recorded": "2026-12-01T05:58:15+05:30",
+   "source": "Windows-Security",
+   "type": "LDAP_QUERY",
+   "label": "MAL",
+   "stage": "S5-Recon",
+   "note": "Enumeration of admins and SPNs from VPN pool address (DC log offset +05:30)"
+  },
+  {
+   "event_id": "EVT-00420",
+   "true_utc": "2026-12-01T00:29:01+00:00",
+   "recorded": "2026-12-01T05:59:01+05:30",
+   "source": "Windows-Security",
+   "type": "LDAP_QUERY",
+   "label": "MAL",
+   "stage": "S5-Recon",
+   "note": "Enumeration of admins and SPNs from VPN pool address (DC log offset +05:30)"
+  },
+  {
+   "event_id": "EVT-00421",
+   "true_utc": "2026-12-01T00:30:44+00:00",
+   "recorded": "2026-12-01T06:00:44+05:30",
+   "source": "Windows-Security",
+   "type": "LDAP_QUERY",
+   "label": "MAL",
+   "stage": "S5-Recon",
+   "note": "Enumeration of admins and SPNs from VPN pool address (DC log offset +05:30)"
+  },
+  {
+   "event_id": "EVT-00422",
+   "true_utc": "2026-12-01T00:33:10+00:00",
+   "recorded": "2026-11-30T19:33:10-05:00",
+   "source": "Mail-Audit",
+   "type": "MAILBOX_ACCESS",
+   "label": "MAL",
+   "stage": "S4-Mailbox",
+   "note": "Legacy IMAP basic auth from attacker IP bypasses MFA"
+  },
+  {
+   "event_id": "EVT-00423",
+   "true_utc": "2026-12-01T00:34:20+00:00",
+   "recorded": "2026-12-01T00:34:20+00:00",
+   "source": "File-Audit",
+   "type": "SHARE_ENUM",
+   "label": "MAL",
+   "stage": "S5-Recon",
+   "note": "Share listing by finance.user from VPN IP"
+  },
+  {
+   "event_id": "EVT-00424",
+   "true_utc": "2026-12-01T00:41:05+00:00",
+   "recorded": "2026-11-30T19:41:05-05:00",
+   "source": "Mail-Audit",
+   "type": "MAILBOX_ACCESS",
+   "label": "MAL",
+   "stage": "S4-Mailbox",
+   "note": "Legacy IMAP basic auth from attacker IP bypasses MFA"
+  },
+  {
+   "event_id": "EVT-00425",
+   "true_utc": "2026-12-01T00:55:27+00:00",
+   "recorded": "2026-12-01T06:25:27+05:30",
+   "source": "Windows-Security",
+   "type": "KERBEROS_TGS",
+   "label": "MAL",
+   "stage": "S6-Kerberoast",
+   "note": "RC4 (0x17) TGS requests for multiple SPNs from VPN address; only svc-sql cracked later"
+  },
+  {
+   "event_id": "EVT-00426",
+   "true_utc": "2026-12-01T00:55:28+00:00",
+   "recorded": "2026-12-01T06:25:28+05:30",
+   "source": "Windows-Security",
+   "type": "KERBEROS_TGS",
+   "label": "MAL",
+   "stage": "S6-Kerberoast",
+   "note": "RC4 (0x17) TGS requests for multiple SPNs from VPN address; only svc-sql cracked later"
+  },
+  {
+   "event_id": "EVT-00427",
+   "true_utc": "2026-12-01T00:55:37+00:00",
+   "recorded": "2026-12-01T06:25:37+05:30",
+   "source": "Windows-Security",
+   "type": "KERBEROS_TGS",
+   "label": "MAL",
+   "stage": "S6-Kerberoast",
+   "note": "RC4 (0x17) TGS requests for multiple SPNs from VPN address; only svc-sql cracked later"
+  },
+  {
+   "event_id": "EVT-00431",
+   "true_utc": "2026-12-01T01:12:00+00:00",
+   "recorded": "2026-12-01T01:12:00+00:00",
+   "source": "SIEM",
+   "type": "ALERT_SUPPRESSED",
+   "label": "CTX",
+   "stage": "S6-Kerberoast",
+   "note": "Kerberoast-like alert suppressed by broad scan rule"
+  },
+  {
+   "event_id": "EVT-00434",
+   "true_utc": "2026-12-01T02:00:00+00:00",
+   "recorded": "2026-12-01T02:00:00+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00435",
+   "true_utc": "2026-12-01T02:01:08+00:00",
+   "recorded": "2026-12-01T02:01:08+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00436",
+   "true_utc": "2026-12-01T02:03:20+00:00",
+   "recorded": "2026-12-01T02:03:20+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00437",
+   "true_utc": "2026-12-01T02:05:23+00:00",
+   "recorded": "2026-12-01T02:05:23+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00438",
+   "true_utc": "2026-12-01T02:05:31+00:00",
+   "recorded": "2026-12-01T02:05:31+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00442",
+   "true_utc": "2026-12-01T02:07:10+00:00",
+   "recorded": "2026-12-01T02:07:10+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00444",
+   "true_utc": "2026-12-01T02:07:34+00:00",
+   "recorded": "2026-12-01T07:37:34+05:30",
+   "source": "Windows-Security",
+   "type": "AUTH_SUCCESS",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized credentialed scan"
+  },
+  {
+   "event_id": "EVT-00445",
+   "true_utc": "2026-12-01T02:07:49+00:00",
+   "recorded": "2026-12-01T02:07:49+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00446",
+   "true_utc": "2026-12-01T02:09:19+00:00",
+   "recorded": "2026-12-01T02:09:19+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00447",
+   "true_utc": "2026-12-01T02:12:30+00:00",
+   "recorded": "2026-12-01T02:12:30+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_SUCCESS",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized credentialed scan"
+  },
+  {
+   "event_id": "EVT-00448",
+   "true_utc": "2026-12-01T02:13:13+00:00",
+   "recorded": "2026-12-01T02:13:13+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00449",
+   "true_utc": "2026-12-01T02:13:33+00:00",
+   "recorded": "2026-12-01T02:13:33+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00450",
+   "true_utc": "2026-12-01T02:13:35+00:00",
+   "recorded": "2026-12-01T02:13:35+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00451",
+   "true_utc": "2026-12-01T02:16:09+00:00",
+   "recorded": "2026-12-01T02:16:09+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00452",
+   "true_utc": "2026-12-01T02:18:20+00:00",
+   "recorded": "2026-12-01T02:18:20+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00454",
+   "true_utc": "2026-12-01T02:18:33+00:00",
+   "recorded": "2026-12-01T02:18:33+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00455",
+   "true_utc": "2026-12-01T02:18:37+00:00",
+   "recorded": "2026-12-01T02:18:37+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00456",
+   "true_utc": "2026-12-01T02:19:41+00:00",
+   "recorded": "2026-12-01T02:19:41+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00457",
+   "true_utc": "2026-12-01T02:21:51+00:00",
+   "recorded": "2026-12-01T02:21:51+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00458",
+   "true_utc": "2026-12-01T02:22:06+00:00",
+   "recorded": "2026-12-01T02:22:06+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_SUCCESS",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized credentialed scan"
+  },
+  {
+   "event_id": "EVT-00459",
+   "true_utc": "2026-12-01T02:22:40+00:00",
+   "recorded": "2026-12-01T02:22:40+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00460",
+   "true_utc": "2026-12-01T02:23:12+00:00",
+   "recorded": "2026-12-01T02:23:12+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00461",
+   "true_utc": "2026-12-01T02:25:18+00:00",
+   "recorded": "2026-12-01T02:25:18+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00462",
+   "true_utc": "2026-12-01T02:28:51+00:00",
+   "recorded": "2026-12-01T02:28:51+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00463",
+   "true_utc": "2026-12-01T02:31:53+00:00",
+   "recorded": "2026-12-01T02:31:53+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00464",
+   "true_utc": "2026-12-01T02:34:35+00:00",
+   "recorded": "2026-12-01T02:34:35+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00465",
+   "true_utc": "2026-12-01T02:35:18+00:00",
+   "recorded": "2026-12-01T02:35:18+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00466",
+   "true_utc": "2026-12-01T02:35:56+00:00",
+   "recorded": "2026-12-01T02:35:56+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00467",
+   "true_utc": "2026-12-01T02:36:55+00:00",
+   "recorded": "2026-12-01T02:36:55+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00469",
+   "true_utc": "2026-12-01T02:37:28+00:00",
+   "recorded": "2026-12-01T02:37:28+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_FAILURE",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "scan.svc creds not provisioned on these hosts"
+  },
+  {
+   "event_id": "EVT-00471",
+   "true_utc": "2026-12-01T02:41:11+00:00",
+   "recorded": "2026-12-01T02:41:11+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00472",
+   "true_utc": "2026-12-01T02:42:02+00:00",
+   "recorded": "2026-12-01T02:42:02+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00473",
+   "true_utc": "2026-12-01T02:42:02+00:00",
+   "recorded": "2026-12-01T02:42:02+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_SUCCESS",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized credentialed scan"
+  },
+  {
+   "event_id": "EVT-00474",
+   "true_utc": "2026-12-01T02:44:19+00:00",
+   "recorded": "2026-12-01T02:44:19+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00475",
+   "true_utc": "2026-12-01T02:44:35+00:00",
+   "recorded": "2026-12-01T02:44:35+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_FAILURE",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "scan.svc creds not provisioned on these hosts"
+  },
+  {
+   "event_id": "EVT-00476",
+   "true_utc": "2026-12-01T02:46:06+00:00",
+   "recorded": "2026-12-01T02:46:06+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00477",
+   "true_utc": "2026-12-01T02:46:12+00:00",
+   "recorded": "2026-12-01T02:46:12+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00478",
+   "true_utc": "2026-12-01T02:47:51+00:00",
+   "recorded": "2026-12-01T02:47:51+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00479",
+   "true_utc": "2026-12-01T02:48:16+00:00",
+   "recorded": "2026-12-01T02:48:16+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00480",
+   "true_utc": "2026-12-01T02:48:26+00:00",
+   "recorded": "2026-12-01T02:48:26+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00481",
+   "true_utc": "2026-12-01T02:49:35+00:00",
+   "recorded": "2026-12-01T02:49:35+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00482",
+   "true_utc": "2026-12-01T02:50:23+00:00",
+   "recorded": "2026-12-01T02:50:23+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00483",
+   "true_utc": "2026-12-01T02:51:53+00:00",
+   "recorded": "2026-12-01T02:51:53+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00484",
+   "true_utc": "2026-12-01T02:52:11+00:00",
+   "recorded": "2026-12-01T02:52:11+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00485",
+   "true_utc": "2026-12-01T02:52:32+00:00",
+   "recorded": "2026-12-01T02:52:32+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00486",
+   "true_utc": "2026-12-01T02:52:37+00:00",
+   "recorded": "2026-12-01T02:52:37+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_SUCCESS",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized credentialed scan"
+  },
+  {
+   "event_id": "EVT-00487",
+   "true_utc": "2026-12-01T02:55:40+00:00",
+   "recorded": "2026-12-01T02:55:40+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_SUCCESS",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized credentialed scan"
+  },
+  {
+   "event_id": "EVT-00488",
+   "true_utc": "2026-12-01T02:56:54+00:00",
+   "recorded": "2026-12-01T02:56:54+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00489",
+   "true_utc": "2026-12-01T02:56:58+00:00",
+   "recorded": "2026-12-01T02:56:58+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00490",
+   "true_utc": "2026-12-01T02:57:57+00:00",
+   "recorded": "2026-12-01T02:57:57+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00491",
+   "true_utc": "2026-12-01T02:58:41+00:00",
+   "recorded": "2026-12-01T02:58:41+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_SUCCESS",
+   "label": "MAL",
+   "stage": "S7-Lateral",
+   "note": "svc-sql interactive RDP (type 10) from VPN pool; baseline is type 5 only; ~2h after Kerberoast (offline crack)"
+  },
+  {
+   "event_id": "EVT-00492",
+   "true_utc": "2026-12-01T02:59:34+00:00",
+   "recorded": "2026-12-01T02:59:34+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00493",
+   "true_utc": "2026-12-01T03:02:59+00:00",
+   "recorded": "2026-12-01T03:02:59+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00494",
+   "true_utc": "2026-12-01T03:04:55+00:00",
+   "recorded": "2026-12-01T03:04:55+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_SUCCESS",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized credentialed scan"
+  },
+  {
+   "event_id": "EVT-00495",
+   "true_utc": "2026-12-01T03:05:00+00:00",
+   "recorded": "2026-12-01T03:05:00+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00496",
+   "true_utc": "2026-12-01T03:05:10+00:00",
+   "recorded": "2026-12-01T03:05:10+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00497",
+   "true_utc": "2026-12-01T03:05:30+00:00",
+   "recorded": "2026-12-01T03:05:30+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00498",
+   "true_utc": "2026-12-01T03:07:18+00:00",
+   "recorded": "2026-12-01T03:07:18+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00499",
+   "true_utc": "2026-12-01T03:08:07+00:00",
+   "recorded": "2026-12-01T03:08:07+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00500",
+   "true_utc": "2026-12-01T03:08:10+00:00",
+   "recorded": "2026-12-01T03:05:29+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00501",
+   "true_utc": "2026-12-01T03:11:07+00:00",
+   "recorded": "2026-12-01T03:11:07+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_SUCCESS",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized credentialed scan"
+  },
+  {
+   "event_id": "EVT-00502",
+   "true_utc": "2026-12-01T03:12:49+00:00",
+   "recorded": "2026-12-01T03:12:49+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00503",
+   "true_utc": "2026-12-01T03:13:56+00:00",
+   "recorded": "2026-12-01T03:13:56+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00504",
+   "true_utc": "2026-12-01T03:15:08+00:00",
+   "recorded": "2026-12-01T03:15:08+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00505",
+   "true_utc": "2026-12-01T03:18:34+00:00",
+   "recorded": "2026-12-01T03:18:34+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00506",
+   "true_utc": "2026-12-01T03:22:17+00:00",
+   "recorded": "2026-12-01T03:22:17+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00507",
+   "true_utc": "2026-12-01T03:28:00+00:00",
+   "recorded": "2026-12-01T03:28:00+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00508",
+   "true_utc": "2026-12-01T03:29:00+00:00",
+   "recorded": "2026-12-01T03:29:00+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00509",
+   "true_utc": "2026-12-01T03:29:23+00:00",
+   "recorded": "2026-12-01T03:29:23+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00510",
+   "true_utc": "2026-12-01T03:31:05+00:00",
+   "recorded": "2026-12-01T09:01:05+05:30",
+   "source": "Windows-Security",
+   "type": "AUTH_SUCCESS",
+   "label": "MAL",
+   "stage": "S10-PassTheHash",
+   "note": "admin.ops NTLM network logon from VPN pool; baseline is Kerberos from 10.20.4.11"
+  },
+  {
+   "event_id": "EVT-00511",
+   "true_utc": "2026-12-01T03:31:40+00:00",
+   "recorded": "2026-12-01T03:31:40+00:00",
+   "source": "SIEM",
+   "type": "ALERT_AUTO_CLOSED",
+   "label": "CTX",
+   "stage": "S10-PassTheHash",
+   "note": "NTLM-from-VPN alert auto-closed by time-only suppression"
+  },
+  {
+   "event_id": "EVT-00512",
+   "true_utc": "2026-12-01T03:33:10+00:00",
+   "recorded": "2026-12-01T09:03:10+05:30",
+   "source": "Windows-Security",
+   "type": "DIRECTORY_REPLICATION",
+   "label": "MAL",
+   "stage": "S11-CredAccess",
+   "note": "DCSync-like replication from VPN address using admin.ops"
+  },
+  {
+   "event_id": "EVT-00513",
+   "true_utc": "2026-12-01T03:38:57+00:00",
+   "recorded": "2026-12-01T03:36:16+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00514",
+   "true_utc": "2026-12-01T03:40:13+00:00",
+   "recorded": "2026-12-01T03:40:13+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00515",
+   "true_utc": "2026-12-01T03:41:02+00:00",
+   "recorded": "2026-12-01T03:41:02+00:00",
+   "source": "Windows-Security",
+   "type": "SERVICE_INSTALL",
+   "label": "MAL",
+   "stage": "S12-Lateral",
+   "note": "Remote service WinUpdSvc from VPN pool (contrast PSEXESVC from 10.20.4.11 in patch window)"
+  },
+  {
+   "event_id": "EVT-00516",
+   "true_utc": "2026-12-01T03:41:04+00:00",
+   "recorded": "2026-12-01T03:41:04+00:00",
+   "source": "EDR",
+   "type": "FILE_CREATE",
+   "label": "MAL",
+   "stage": "S12-Lateral",
+   "note": "Timestomping: $SI created 2024 vs $FN 2026-12-01"
+  },
+  {
+   "event_id": "EVT-00517",
+   "true_utc": "2026-12-01T03:41:20+00:00",
+   "recorded": "2026-12-01T03:41:20+00:00",
+   "source": "EDR",
+   "type": "PROCESS_START",
+   "label": "MAL",
+   "stage": "S12-Lateral",
+   "note": "Attacker implant runs as SYSTEM"
+  },
+  {
+   "event_id": "EVT-00518",
+   "true_utc": "2026-12-01T03:41:26+00:00",
+   "recorded": "2026-12-01T03:41:26+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00519",
+   "true_utc": "2026-12-01T03:49:12+00:00",
+   "recorded": "2026-12-01T03:49:12+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "DECOY",
+   "stage": "D1-VulnScan",
+   "note": "Authorized scanner traffic"
+  },
+  {
+   "event_id": "EVT-00522",
+   "true_utc": "2026-12-01T04:10:30+00:00",
+   "recorded": "2026-12-01T04:10:30+00:00",
+   "source": "File-Audit",
+   "type": "FILE_READ_BURST",
+   "label": "MAL",
+   "stage": "S13-Staging",
+   "note": "Bulk read as SYSTEM via 7z; no interactive user; ties to wup.exe"
+  },
+  {
+   "event_id": "EVT-00523",
+   "true_utc": "2026-12-01T04:12:25+00:00",
+   "recorded": "2026-12-01T04:09:44+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00524",
+   "true_utc": "2026-12-01T04:14:00+00:00",
+   "recorded": "2026-12-01T04:14:00+00:00",
+   "source": "EDR",
+   "type": "PROCESS_START",
+   "label": "MAL",
+   "stage": "S13-Staging",
+   "note": "Archiving under SYSTEM, parent is implant"
+  },
+  {
+   "event_id": "EVT-00525",
+   "true_utc": "2026-12-01T04:22:10+00:00",
+   "recorded": "2026-12-01T04:22:10+00:00",
+   "source": "File-Audit",
+   "type": "FILE_READ_BURST",
+   "label": "MAL",
+   "stage": "S13-Staging",
+   "note": "Bulk read as SYSTEM via 7z; no interactive user; ties to wup.exe"
+  },
+  {
+   "event_id": "EVT-00526",
+   "true_utc": "2026-12-01T04:38:00+00:00",
+   "recorded": "2026-12-01T04:38:00+00:00",
+   "source": "EDR",
+   "type": "FILE_CREATE",
+   "label": "MAL",
+   "stage": "S13-Staging",
+   "note": "Staging archive in disguised path"
+  },
+  {
+   "event_id": "EVT-00527",
+   "true_utc": "2026-12-01T04:38:50+00:00",
+   "recorded": "2026-12-01T04:36:09+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00528",
+   "true_utc": "2026-12-01T04:44:00+00:00",
+   "recorded": "2026-12-01T04:44:00+00:00",
+   "source": "EDR",
+   "type": "PROCESS_START",
+   "label": "MAL",
+   "stage": "S13-Staging",
+   "note": "Archiving under SYSTEM, parent is implant"
+  },
+  {
+   "event_id": "EVT-00529",
+   "true_utc": "2026-12-01T04:48:55+00:00",
+   "recorded": "2026-12-01T04:48:55+00:00",
+   "source": "File-Audit",
+   "type": "FILE_READ_BURST",
+   "label": "MAL",
+   "stage": "S13-Staging",
+   "note": "Bulk read as SYSTEM via 7z; no interactive user; ties to wup.exe"
+  },
+  {
+   "event_id": "EVT-00531",
+   "true_utc": "2026-12-01T05:03:20+00:00",
+   "recorded": "2026-12-01T05:03:20+00:00",
+   "source": "File-Audit",
+   "type": "FILE_READ_BURST",
+   "label": "MAL",
+   "stage": "S13-Staging",
+   "note": "Bulk read as SYSTEM via 7z; no interactive user; ties to wup.exe"
+  },
+  {
+   "event_id": "EVT-00532",
+   "true_utc": "2026-12-01T05:08:00+00:00",
+   "recorded": "2026-12-01T05:08:00+00:00",
+   "source": "EDR",
+   "type": "FILE_CREATE",
+   "label": "MAL",
+   "stage": "S13-Staging",
+   "note": "Staging archive in disguised path"
+  },
+  {
+   "event_id": "EVT-00533",
+   "true_utc": "2026-12-01T05:08:33+00:00",
+   "recorded": "2026-12-01T05:05:52+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00534",
+   "true_utc": "2026-12-01T05:09:00+00:00",
+   "recorded": "2026-12-01T05:09:00+00:00",
+   "source": "EDR",
+   "type": "PROCESS_START",
+   "label": "MAL",
+   "stage": "S13-Staging",
+   "note": "Archiving under SYSTEM, parent is implant"
+  },
+  {
+   "event_id": "EVT-00535",
+   "true_utc": "2026-12-01T05:18:44+00:00",
+   "recorded": "2026-12-01T05:18:44+00:00",
+   "source": "File-Audit",
+   "type": "FILE_READ_BURST",
+   "label": "MAL",
+   "stage": "S13-Staging",
+   "note": "Bulk read as SYSTEM via 7z; no interactive user; ties to wup.exe"
+  },
+  {
+   "event_id": "EVT-00536",
+   "true_utc": "2026-12-01T05:29:00+00:00",
+   "recorded": "2026-12-01T05:29:00+00:00",
+   "source": "File-Audit",
+   "type": "FILE_READ_BURST",
+   "label": "MAL",
+   "stage": "S13-Staging",
+   "note": "Bulk read as SYSTEM via 7z; no interactive user; ties to wup.exe"
+  },
+  {
+   "event_id": "EVT-00537",
+   "true_utc": "2026-12-01T05:30:00+00:00",
+   "recorded": "2026-12-01T05:30:00+00:00",
+   "source": "IDP",
+   "type": "AUTH_SUCCESS",
+   "label": "DECOY",
+   "stage": "D5-Travel",
+   "note": "Known device, approved travel"
+  },
+  {
+   "event_id": "EVT-00538",
+   "true_utc": "2026-12-01T05:31:10+00:00",
+   "recorded": "2026-12-01T05:31:10+00:00",
+   "source": "VPN",
+   "type": "VPN_CONNECT",
+   "label": "DECOY",
+   "stage": "D5-Travel",
+   "note": "Approved travel"
+  },
+  {
+   "event_id": "EVT-00539",
+   "true_utc": "2026-12-01T05:33:00+00:00",
+   "recorded": "2026-12-01T05:33:00+00:00",
+   "source": "EDR",
+   "type": "FILE_CREATE",
+   "label": "MAL",
+   "stage": "S13-Staging",
+   "note": "Staging archive in disguised path"
+  },
+  {
+   "event_id": "EVT-00540",
+   "true_utc": "2026-12-01T05:40:15+00:00",
+   "recorded": "2026-12-01T05:40:15+00:00",
+   "source": "NetFlow",
+   "type": "NET_CONN",
+   "label": "MAL",
+   "stage": "S14-InternalTransfer",
+   "note": "Staging archives moved SRV-FILE-01 -> SRV-APP-02 (total equals exfil sum)"
+  },
+  {
+   "event_id": "EVT-00541",
+   "true_utc": "2026-12-01T05:41:00+00:00",
+   "recorded": "2026-12-01T05:41:00+00:00",
+   "source": "EDR",
+   "type": "PROCESS_START",
+   "label": "MAL",
+   "stage": "S13-Staging",
+   "note": "Archiving under SYSTEM, parent is implant"
+  },
+  {
+   "event_id": "EVT-00542",
+   "true_utc": "2026-12-01T05:41:00+00:00",
+   "recorded": "2026-12-01T05:45:12+00:00",
+   "source": "EDR",
+   "type": "FILE_CREATE",
+   "label": "MAL",
+   "stage": "S14-InternalTransfer",
+   "note": "Archive arrives on SRV-APP-02 (EDR clock +252s)"
+  },
+  {
+   "event_id": "EVT-00543",
+   "true_utc": "2026-12-01T05:41:50+00:00",
+   "recorded": "2026-12-01T05:46:02+00:00",
+   "source": "EDR",
+   "type": "FILE_CREATE",
+   "label": "MAL",
+   "stage": "S14-InternalTransfer",
+   "note": "Archive arrives on SRV-APP-02 (EDR clock +252s)"
+  },
+  {
+   "event_id": "EVT-00544",
+   "true_utc": "2026-12-01T05:41:56+00:00",
+   "recorded": "2026-12-01T05:39:15+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00545",
+   "true_utc": "2026-12-01T05:42:40+00:00",
+   "recorded": "2026-12-01T05:46:52+00:00",
+   "source": "EDR",
+   "type": "FILE_CREATE",
+   "label": "MAL",
+   "stage": "S14-InternalTransfer",
+   "note": "Archive arrives on SRV-APP-02 (EDR clock +252s)"
+  },
+  {
+   "event_id": "EVT-00546",
+   "true_utc": "2026-12-01T05:43:30+00:00",
+   "recorded": "2026-12-01T05:47:42+00:00",
+   "source": "EDR",
+   "type": "FILE_CREATE",
+   "label": "MAL",
+   "stage": "S14-InternalTransfer",
+   "note": "Archive arrives on SRV-APP-02 (EDR clock +252s)"
+  },
+  {
+   "event_id": "EVT-00547",
+   "true_utc": "2026-12-01T05:49:30+00:00",
+   "recorded": "2026-12-01T05:49:30+00:00",
+   "source": "EDR",
+   "type": "CONFIG_CHANGE",
+   "label": "MAL",
+   "stage": "S15-DefenseEvasion",
+   "note": "AV tamper protection off before exclusion"
+  },
+  {
+   "event_id": "EVT-00548",
+   "true_utc": "2026-12-01T05:50:10+00:00",
+   "recorded": "2026-12-01T05:50:10+00:00",
+   "source": "EDR",
+   "type": "AV_EXCLUSION_ADDED",
+   "label": "MAL",
+   "stage": "S15-DefenseEvasion",
+   "note": "Exclusion for staging dir"
+  },
+  {
+   "event_id": "EVT-00550",
+   "true_utc": "2026-12-01T06:05:00+00:00",
+   "recorded": "2026-12-01T06:05:00+00:00",
+   "source": "EDR",
+   "type": "FILE_CREATE",
+   "label": "MAL",
+   "stage": "S13-Staging",
+   "note": "Staging archive in disguised path"
+  },
+  {
+   "event_id": "EVT-00553",
+   "true_utc": "2026-12-01T06:13:00+00:00",
+   "recorded": "2026-12-01T06:10:19+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00554",
+   "true_utc": "2026-12-01T06:21:05+00:00",
+   "recorded": "2026-12-01T06:21:05+00:00",
+   "source": "Windows-Security",
+   "type": "EVENT_LOG_CLEARED",
+   "label": "MAL",
+   "stage": "S15-DefenseEvasion",
+   "note": "Log clearing on SQL server"
+  },
+  {
+   "event_id": "EVT-00555",
+   "true_utc": "2026-12-01T06:22:20+00:00",
+   "recorded": "2026-12-01T06:22:20+00:00",
+   "source": "Windows-Security",
+   "type": "EVENT_LOG_CLEARED",
+   "label": "MAL",
+   "stage": "S15-DefenseEvasion",
+   "note": "Log clearing on file server (last Windows-Security event from this host until 08:40)"
+  },
+  {
+   "event_id": "EVT-00558",
+   "true_utc": "2026-12-01T06:35:48+00:00",
+   "recorded": "2026-12-01T06:40:00+00:00",
+   "source": "EDR",
+   "type": "SCHEDULED_TASK_CREATED",
+   "label": "MAL",
+   "stage": "S16-Persistence",
+   "note": "Daily persistence at 03:00 on SRV-APP-02 survives the 12-01 patch reboot"
+  },
+  {
+   "event_id": "EVT-00559",
+   "true_utc": "2026-12-01T06:41:52+00:00",
+   "recorded": "2026-12-01T06:39:11+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00560",
+   "true_utc": "2026-12-01T06:45:00+00:00",
+   "recorded": "2026-12-01T06:42:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-00561",
+   "true_utc": "2026-12-01T06:50:27+00:00",
+   "recorded": "2026-12-01T06:50:27+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00562",
+   "true_utc": "2026-12-01T07:10:15+00:00",
+   "recorded": "2026-12-01T07:10:15+00:00",
+   "source": "VPN",
+   "type": "VPN_DISCONNECT",
+   "label": "MAL",
+   "stage": "S3-Access",
+   "note": "End of attacker VPN session (duration 24913s)"
+  },
+  {
+   "event_id": "EVT-00563",
+   "true_utc": "2026-12-01T07:11:08+00:00",
+   "recorded": "2026-12-01T07:08:27+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00564",
+   "true_utc": "2026-12-01T03:05:12+00:00",
+   "recorded": "2026-12-01T03:05:12+00:00",
+   "source": "EDR",
+   "type": "PROCESS_START",
+   "label": "MAL",
+   "stage": "S8-Execution",
+   "note": "Discovery"
+  },
+  {
+   "event_id": "EVT-00565",
+   "true_utc": "2026-12-01T03:05:40+00:00",
+   "recorded": "2026-12-01T03:05:40+00:00",
+   "source": "EDR",
+   "type": "PROCESS_START",
+   "label": "MAL",
+   "stage": "S8-Execution",
+   "note": "Discovery"
+  },
+  {
+   "event_id": "EVT-00566",
+   "true_utc": "2026-12-01T03:07:33+00:00",
+   "recorded": "2026-12-01T03:07:33+00:00",
+   "source": "EDR",
+   "type": "PROCESS_START",
+   "label": "MAL",
+   "stage": "S8-Execution",
+   "note": "Hidden encoded PowerShell, stage-1 loader (contrast with benign CI build script)"
+  },
+  {
+   "event_id": "EVT-00567",
+   "true_utc": "2026-12-01T03:12:44+00:00",
+   "recorded": "2026-12-01T03:12:44+00:00",
+   "source": "EDR",
+   "type": "LSASS_ACCESS",
+   "label": "MAL",
+   "stage": "S8-Execution",
+   "note": "Credential dumping"
+  },
+  {
+   "event_id": "EVT-00568",
+   "true_utc": "2026-12-01T03:12:46+00:00",
+   "recorded": "2026-12-01T03:12:46+00:00",
+   "source": "EDR",
+   "type": "FILE_CREATE",
+   "label": "MAL",
+   "stage": "S8-Execution",
+   "note": "LSASS dump artifact"
+  },
+  {
+   "event_id": "EVT-00569",
+   "true_utc": "2026-12-01T03:14:03+00:00",
+   "recorded": "2026-12-01T03:14:03+00:00",
+   "source": "EDR",
+   "type": "FILE_DELETE",
+   "label": "MAL",
+   "stage": "S8-Execution",
+   "note": "Cleanup after dump"
+  },
+  {
+   "event_id": "EVT-00570",
+   "true_utc": "2026-12-01T07:22:00+00:00",
+   "recorded": "2026-12-01T07:19:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-00571",
+   "true_utc": "2026-12-01T07:35:07+00:00",
+   "recorded": "2026-12-01T07:35:07+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00572",
+   "true_utc": "2026-12-01T07:35:16+00:00",
+   "recorded": "2026-12-01T07:35:16+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00573",
+   "true_utc": "2026-12-01T07:39:19+00:00",
+   "recorded": "2026-12-01T07:36:38+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00574",
+   "true_utc": "2026-12-01T07:48:00+00:00",
+   "recorded": "2026-12-01T07:45:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-00581",
+   "true_utc": "2026-12-01T08:07:20+00:00",
+   "recorded": "2026-12-01T08:04:39+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00597",
+   "true_utc": "2026-12-01T08:15:00+00:00",
+   "recorded": "2026-12-01T08:15:00+00:00",
+   "source": "IDP",
+   "type": "TOKEN_REFRESH",
+   "label": "MAL",
+   "stage": "S3-Persistence",
+   "note": "Attacker session refresh from same device"
+  },
+  {
+   "event_id": "EVT-00599",
+   "true_utc": "2026-12-01T08:16:23+00:00",
+   "recorded": "2026-12-01T08:16:23+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00608",
+   "true_utc": "2026-12-01T08:33:47+00:00",
+   "recorded": "2026-12-01T08:31:06+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00623",
+   "true_utc": "2026-12-01T08:49:03+00:00",
+   "recorded": "2026-12-01T08:49:03+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00624",
+   "true_utc": "2026-12-01T08:49:24+00:00",
+   "recorded": "2026-12-01T08:49:24+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00631",
+   "true_utc": "2026-12-01T09:03:45+00:00",
+   "recorded": "2026-12-01T09:01:04+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00635",
+   "true_utc": "2026-12-01T09:10:00+00:00",
+   "recorded": "2026-12-01T09:10:00+00:00",
+   "source": "IDP",
+   "type": "AUTH_SUCCESS",
+   "label": "DECOY",
+   "stage": "D5-Travel",
+   "note": "Known device, approved travel"
+  },
+  {
+   "event_id": "EVT-00648",
+   "true_utc": "2026-12-01T09:31:00+00:00",
+   "recorded": "2026-12-01T09:28:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-00652",
+   "true_utc": "2026-12-01T09:34:05+00:00",
+   "recorded": "2026-12-01T09:34:05+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00653",
+   "true_utc": "2026-12-01T09:34:14+00:00",
+   "recorded": "2026-12-01T09:34:14+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00655",
+   "true_utc": "2026-12-01T09:36:13+00:00",
+   "recorded": "2026-12-01T09:33:32+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00670",
+   "true_utc": "2026-12-01T10:05:22+00:00",
+   "recorded": "2026-12-01T10:02:41+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00688",
+   "true_utc": "2026-12-01T10:15:33+00:00",
+   "recorded": "2026-12-01T10:15:33+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00689",
+   "true_utc": "2026-12-01T10:17:34+00:00",
+   "recorded": "2026-12-01T10:17:34+00:00",
+   "source": "EDR",
+   "type": "PROCESS_START",
+   "label": "DECOY",
+   "stage": "D3-BuildScript",
+   "note": "Encoded PowerShell from signed CI agent; benign"
+  },
+  {
+   "event_id": "EVT-00702",
+   "true_utc": "2026-12-01T10:36:34+00:00",
+   "recorded": "2026-12-01T10:33:53+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00713",
+   "true_utc": "2026-12-01T11:08:07+00:00",
+   "recorded": "2026-12-01T11:08:07+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00715",
+   "true_utc": "2026-12-01T11:10:04+00:00",
+   "recorded": "2026-12-01T11:07:23+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00717",
+   "true_utc": "2026-12-01T11:15:55+00:00",
+   "recorded": "2026-12-01T11:15:55+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "DECOY",
+   "stage": "D4-CDN-entropy",
+   "note": "High-entropy CDN hostnames from browsing; benign"
+  },
+  {
+   "event_id": "EVT-00724",
+   "true_utc": "2026-12-01T11:38:53+00:00",
+   "recorded": "2026-12-01T11:36:12+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00725",
+   "true_utc": "2026-12-01T11:40:31+00:00",
+   "recorded": "2026-12-01T11:40:31+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "DECOY",
+   "stage": "D4-CDN-entropy",
+   "note": "High-entropy CDN hostnames from browsing; benign"
+  },
+  {
+   "event_id": "EVT-00726",
+   "true_utc": "2026-12-01T11:42:24+00:00",
+   "recorded": "2026-12-01T11:42:24+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00743",
+   "true_utc": "2026-12-01T12:12:57+00:00",
+   "recorded": "2026-12-01T12:10:16+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00746",
+   "true_utc": "2026-12-01T12:15:13+00:00",
+   "recorded": "2026-12-01T12:15:13+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00755",
+   "true_utc": "2026-12-01T12:34:00+00:00",
+   "recorded": "2026-12-01T12:31:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-00758",
+   "true_utc": "2026-12-01T12:43:34+00:00",
+   "recorded": "2026-12-01T12:40:53+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00762",
+   "true_utc": "2026-12-01T12:56:10+00:00",
+   "recorded": "2026-12-01T12:56:10+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00774",
+   "true_utc": "2026-12-01T13:15:32+00:00",
+   "recorded": "2026-12-01T13:12:51+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00786",
+   "true_utc": "2026-12-01T13:40:31+00:00",
+   "recorded": "2026-12-01T13:40:31+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00787",
+   "true_utc": "2026-12-01T13:40:32+00:00",
+   "recorded": "2026-12-01T13:40:32+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00789",
+   "true_utc": "2026-12-01T13:43:02+00:00",
+   "recorded": "2026-12-01T13:40:21+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00806",
+   "true_utc": "2026-12-01T14:10:06+00:00",
+   "recorded": "2026-12-01T14:07:25+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00807",
+   "true_utc": "2026-12-01T14:10:10+00:00",
+   "recorded": "2026-12-01T14:10:10+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00809",
+   "true_utc": "2026-12-01T14:10:35+00:00",
+   "recorded": "2026-12-01T14:10:35+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00819",
+   "true_utc": "2026-12-01T14:20:00+00:00",
+   "recorded": "2026-12-01T14:17:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-00829",
+   "true_utc": "2026-12-01T14:36:53+00:00",
+   "recorded": "2026-12-01T14:34:12+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00838",
+   "true_utc": "2026-12-01T14:58:30+00:00",
+   "recorded": "2026-12-01T14:58:30+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00839",
+   "true_utc": "2026-12-01T14:58:37+00:00",
+   "recorded": "2026-12-01T14:58:37+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00844",
+   "true_utc": "2026-12-01T15:03:54+00:00",
+   "recorded": "2026-12-01T15:03:54+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "DECOY",
+   "stage": "D4-CDN-entropy",
+   "note": "High-entropy CDN hostnames from browsing; benign"
+  },
+  {
+   "event_id": "EVT-00848",
+   "true_utc": "2026-12-01T15:07:29+00:00",
+   "recorded": "2026-12-01T15:04:48+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00859",
+   "true_utc": "2026-12-01T15:40:19+00:00",
+   "recorded": "2026-12-01T15:37:38+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00860",
+   "true_utc": "2026-12-01T15:41:00+00:00",
+   "recorded": "2026-12-01T15:41:00+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00864",
+   "true_utc": "2026-12-01T15:44:00+00:00",
+   "recorded": "2026-12-01T15:41:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-00881",
+   "true_utc": "2026-12-01T16:10:20+00:00",
+   "recorded": "2026-12-01T16:07:39+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00886",
+   "true_utc": "2026-12-01T16:20:00+00:00",
+   "recorded": "2026-12-01T16:20:00+00:00",
+   "source": "IDP",
+   "type": "TOKEN_REFRESH",
+   "label": "MAL",
+   "stage": "S3-Persistence",
+   "note": "Attacker session refresh from same device"
+  },
+  {
+   "event_id": "EVT-00895",
+   "true_utc": "2026-12-01T16:39:26+00:00",
+   "recorded": "2026-12-01T16:39:26+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00896",
+   "true_utc": "2026-12-01T16:39:29+00:00",
+   "recorded": "2026-12-01T16:39:29+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00898",
+   "true_utc": "2026-12-01T16:40:23+00:00",
+   "recorded": "2026-12-01T16:37:42+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00906",
+   "true_utc": "2026-12-01T17:04:00+00:00",
+   "recorded": "2026-12-01T17:01:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-00907",
+   "true_utc": "2026-12-01T17:07:40+00:00",
+   "recorded": "2026-12-01T17:04:59+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00908",
+   "true_utc": "2026-12-01T17:33:11+00:00",
+   "recorded": "2026-12-01T17:30:30+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00909",
+   "true_utc": "2026-12-01T17:36:19+00:00",
+   "recorded": "2026-12-01T17:36:19+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00910",
+   "true_utc": "2026-12-01T17:36:25+00:00",
+   "recorded": "2026-12-01T17:36:25+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00911",
+   "true_utc": "2026-12-01T17:37:00+00:00",
+   "recorded": "2026-12-01T17:34:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-00915",
+   "true_utc": "2026-12-01T18:07:00+00:00",
+   "recorded": "2026-12-01T18:04:19+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00916",
+   "true_utc": "2026-12-01T18:09:00+00:00",
+   "recorded": "2026-12-01T18:06:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-00917",
+   "true_utc": "2026-12-01T18:20:18+00:00",
+   "recorded": "2026-12-01T18:20:18+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00918",
+   "true_utc": "2026-12-01T18:20:36+00:00",
+   "recorded": "2026-12-01T18:20:36+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00919",
+   "true_utc": "2026-12-01T18:33:28+00:00",
+   "recorded": "2026-12-01T18:30:47+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00920",
+   "true_utc": "2026-12-01T18:56:00+00:00",
+   "recorded": "2026-12-01T18:53:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-00921",
+   "true_utc": "2026-12-01T18:58:04+00:00",
+   "recorded": "2026-12-01T18:58:04+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00922",
+   "true_utc": "2026-12-01T18:58:12+00:00",
+   "recorded": "2026-12-01T18:58:12+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00923",
+   "true_utc": "2026-12-01T19:02:46+00:00",
+   "recorded": "2026-12-01T19:00:05+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00924",
+   "true_utc": "2026-12-01T19:26:00+00:00",
+   "recorded": "2026-12-01T19:23:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-00925",
+   "true_utc": "2026-12-01T19:29:08+00:00",
+   "recorded": "2026-12-01T19:29:08+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00926",
+   "true_utc": "2026-12-01T19:29:25+00:00",
+   "recorded": "2026-12-01T19:29:25+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00927",
+   "true_utc": "2026-12-01T19:32:30+00:00",
+   "recorded": "2026-12-01T19:29:49+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00928",
+   "true_utc": "2026-12-01T19:49:00+00:00",
+   "recorded": "2026-12-01T19:46:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-00929",
+   "true_utc": "2026-12-01T19:58:49+00:00",
+   "recorded": "2026-12-01T19:56:08+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00932",
+   "true_utc": "2026-12-01T20:12:36+00:00",
+   "recorded": "2026-12-01T20:12:36+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00933",
+   "true_utc": "2026-12-01T20:18:00+00:00",
+   "recorded": "2026-12-01T20:15:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-00934",
+   "true_utc": "2026-12-01T20:24:29+00:00",
+   "recorded": "2026-12-01T20:21:48+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00936",
+   "true_utc": "2026-12-01T20:50:12+00:00",
+   "recorded": "2026-12-01T20:50:12+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00937",
+   "true_utc": "2026-12-01T20:50:29+00:00",
+   "recorded": "2026-12-01T20:50:29+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00938",
+   "true_utc": "2026-12-01T20:53:09+00:00",
+   "recorded": "2026-12-01T20:50:28+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00939",
+   "true_utc": "2026-12-01T21:10:00+00:00",
+   "recorded": "2026-12-01T21:07:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-00940",
+   "true_utc": "2026-12-01T21:22:24+00:00",
+   "recorded": "2026-12-01T21:19:43+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00941",
+   "true_utc": "2026-12-01T21:34:17+00:00",
+   "recorded": "2026-12-01T21:34:17+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00942",
+   "true_utc": "2026-12-01T21:42:00+00:00",
+   "recorded": "2026-12-01T21:39:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-00943",
+   "true_utc": "2026-12-01T21:49:10+00:00",
+   "recorded": "2026-12-01T21:46:29+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "HTTPS beacon ~30 min jitter, constant bytes_out, odd UA; SQL beacon ends at reboot 22:05"
+  },
+  {
+   "event_id": "EVT-00944",
+   "true_utc": "2026-12-01T22:00:03+00:00",
+   "recorded": "2026-12-01T22:00:03+00:00",
+   "source": "Windows-Security",
+   "type": "SERVICE_INSTALL",
+   "label": "DECOY",
+   "stage": "D2-PatchWindow",
+   "note": "PSEXESVC from approved admin workstation, covered by CHG-4480"
+  },
+  {
+   "event_id": "EVT-00945",
+   "true_utc": "2026-12-01T22:00:16+00:00",
+   "recorded": "2026-12-01T22:00:16+00:00",
+   "source": "Windows-Security",
+   "type": "SERVICE_INSTALL",
+   "label": "DECOY",
+   "stage": "D2-PatchWindow",
+   "note": "PSEXESVC from approved admin workstation, covered by CHG-4480"
+  },
+  {
+   "event_id": "EVT-00946",
+   "true_utc": "2026-12-01T22:05:03+00:00",
+   "recorded": "2026-12-01T22:05:03+00:00",
+   "source": "Windows-Security",
+   "type": "SYSTEM_RESTART",
+   "label": "DECOY",
+   "stage": "D2-PatchWindow",
+   "note": "Planned reboot"
+  },
+  {
+   "event_id": "EVT-00947",
+   "true_utc": "2026-12-01T22:05:16+00:00",
+   "recorded": "2026-12-01T22:05:16+00:00",
+   "source": "Windows-Security",
+   "type": "SYSTEM_RESTART",
+   "label": "DECOY",
+   "stage": "D2-PatchWindow",
+   "note": "Planned reboot; kills in-memory beacon on SRV-SQL-01"
+  },
+  {
+   "event_id": "EVT-00950",
+   "true_utc": "2026-12-01T22:11:17+00:00",
+   "recorded": "2026-12-01T22:11:17+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00951",
+   "true_utc": "2026-12-01T22:34:00+00:00",
+   "recorded": "2026-12-01T22:31:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-00952",
+   "true_utc": "2026-12-01T22:53:17+00:00",
+   "recorded": "2026-12-01T22:53:17+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00953",
+   "true_utc": "2026-12-01T22:53:27+00:00",
+   "recorded": "2026-12-01T22:53:27+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00955",
+   "true_utc": "2026-12-01T23:16:00+00:00",
+   "recorded": "2026-12-01T23:13:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-00957",
+   "true_utc": "2026-12-01T23:36:18+00:00",
+   "recorded": "2026-12-01T23:36:18+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00958",
+   "true_utc": "2026-12-01T23:36:29+00:00",
+   "recorded": "2026-12-01T23:36:29+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00959",
+   "true_utc": "2026-12-01T23:41:00+00:00",
+   "recorded": "2026-12-01T23:38:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-00964",
+   "true_utc": "2026-12-02T00:20:00+00:00",
+   "recorded": "2026-12-02T00:17:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-00965",
+   "true_utc": "2026-12-02T00:22:33+00:00",
+   "recorded": "2026-12-02T00:22:33+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00966",
+   "true_utc": "2026-12-02T00:22:36+00:00",
+   "recorded": "2026-12-02T00:22:36+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00967",
+   "true_utc": "2026-12-02T00:30:00+00:00",
+   "recorded": "2026-12-02T00:30:00+00:00",
+   "source": "IDP",
+   "type": "TOKEN_REFRESH",
+   "label": "MAL",
+   "stage": "S3-Persistence",
+   "note": "Attacker session refresh from same device"
+  },
+  {
+   "event_id": "EVT-00968",
+   "true_utc": "2026-12-02T00:55:00+00:00",
+   "recorded": "2026-12-02T00:52:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-00969",
+   "true_utc": "2026-12-02T00:59:07+00:00",
+   "recorded": "2026-12-02T00:59:07+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00970",
+   "true_utc": "2026-12-02T00:59:32+00:00",
+   "recorded": "2026-12-02T00:59:32+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00973",
+   "true_utc": "2026-12-02T01:14:00+00:00",
+   "recorded": "2026-12-02T01:11:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-00974",
+   "true_utc": "2026-12-02T01:30:07+00:00",
+   "recorded": "2026-12-02T01:30:07+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-00978",
+   "true_utc": "2026-12-02T01:50:00+00:00",
+   "recorded": "2026-12-02T01:50:00+00:00",
+   "source": "IDP",
+   "type": "TOKEN_REFRESH",
+   "label": "MAL",
+   "stage": "S3-Persistence",
+   "note": "Attacker session refresh from same device"
+  },
+  {
+   "event_id": "EVT-00979",
+   "true_utc": "2026-12-02T01:50:00+00:00",
+   "recorded": "2026-12-02T01:47:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-00980",
+   "true_utc": "2026-12-02T02:00:26+00:00",
+   "recorded": "2026-12-02T02:00:26+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_FAILURE",
+   "label": "DECOY",
+   "stage": "D7-SvcRotation",
+   "note": "Backup service stale credential after rotation; benign burst"
+  },
+  {
+   "event_id": "EVT-00981",
+   "true_utc": "2026-12-02T02:00:54+00:00",
+   "recorded": "2026-12-02T02:00:54+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_FAILURE",
+   "label": "DECOY",
+   "stage": "D7-SvcRotation",
+   "note": "Backup service stale credential after rotation; benign burst"
+  },
+  {
+   "event_id": "EVT-00982",
+   "true_utc": "2026-12-02T02:01:19+00:00",
+   "recorded": "2026-12-02T02:01:19+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_FAILURE",
+   "label": "DECOY",
+   "stage": "D7-SvcRotation",
+   "note": "Backup service stale credential after rotation; benign burst"
+  },
+  {
+   "event_id": "EVT-00983",
+   "true_utc": "2026-12-02T02:01:41+00:00",
+   "recorded": "2026-12-02T02:01:41+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_FAILURE",
+   "label": "DECOY",
+   "stage": "D7-SvcRotation",
+   "note": "Backup service stale credential after rotation; benign burst"
+  },
+  {
+   "event_id": "EVT-00984",
+   "true_utc": "2026-12-02T02:02:20+00:00",
+   "recorded": "2026-12-02T02:02:20+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_FAILURE",
+   "label": "DECOY",
+   "stage": "D7-SvcRotation",
+   "note": "Backup service stale credential after rotation; benign burst"
+  },
+  {
+   "event_id": "EVT-00985",
+   "true_utc": "2026-12-02T02:02:47+00:00",
+   "recorded": "2026-12-02T02:02:47+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_FAILURE",
+   "label": "DECOY",
+   "stage": "D7-SvcRotation",
+   "note": "Backup service stale credential after rotation; benign burst"
+  },
+  {
+   "event_id": "EVT-00986",
+   "true_utc": "2026-12-02T02:03:05+00:00",
+   "recorded": "2026-12-02T02:03:05+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_FAILURE",
+   "label": "DECOY",
+   "stage": "D7-SvcRotation",
+   "note": "Backup service stale credential after rotation; benign burst"
+  },
+  {
+   "event_id": "EVT-00987",
+   "true_utc": "2026-12-02T02:03:38+00:00",
+   "recorded": "2026-12-02T02:03:38+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_FAILURE",
+   "label": "DECOY",
+   "stage": "D7-SvcRotation",
+   "note": "Backup service stale credential after rotation; benign burst"
+  },
+  {
+   "event_id": "EVT-00988",
+   "true_utc": "2026-12-02T02:04:03+00:00",
+   "recorded": "2026-12-02T02:04:03+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_FAILURE",
+   "label": "DECOY",
+   "stage": "D7-SvcRotation",
+   "note": "Backup service stale credential after rotation; benign burst"
+  },
+  {
+   "event_id": "EVT-00989",
+   "true_utc": "2026-12-02T02:04:27+00:00",
+   "recorded": "2026-12-02T02:04:27+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_FAILURE",
+   "label": "DECOY",
+   "stage": "D7-SvcRotation",
+   "note": "Backup service stale credential after rotation; benign burst"
+  },
+  {
+   "event_id": "EVT-00990",
+   "true_utc": "2026-12-02T02:04:54+00:00",
+   "recorded": "2026-12-02T02:04:54+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_FAILURE",
+   "label": "DECOY",
+   "stage": "D7-SvcRotation",
+   "note": "Backup service stale credential after rotation; benign burst"
+  },
+  {
+   "event_id": "EVT-00991",
+   "true_utc": "2026-12-02T02:05:19+00:00",
+   "recorded": "2026-12-02T02:05:19+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_FAILURE",
+   "label": "DECOY",
+   "stage": "D7-SvcRotation",
+   "note": "Backup service stale credential after rotation; benign burst"
+  },
+  {
+   "event_id": "EVT-00992",
+   "true_utc": "2026-12-02T02:05:30+00:00",
+   "recorded": "2026-12-01T21:05:30-05:00",
+   "source": "Mail-Audit",
+   "type": "MAILBOX_ACCESS",
+   "label": "MAL",
+   "stage": "S19-BEC",
+   "note": "Attacker reads vendor thread before replying"
+  },
+  {
+   "event_id": "EVT-00993",
+   "true_utc": "2026-12-02T02:05:50+00:00",
+   "recorded": "2026-12-02T02:05:50+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_FAILURE",
+   "label": "DECOY",
+   "stage": "D7-SvcRotation",
+   "note": "Backup service stale credential after rotation; benign burst"
+  },
+  {
+   "event_id": "EVT-00995",
+   "true_utc": "2026-12-02T02:06:19+00:00",
+   "recorded": "2026-12-02T02:06:19+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_FAILURE",
+   "label": "DECOY",
+   "stage": "D7-SvcRotation",
+   "note": "Backup service stale credential after rotation; benign burst"
+  },
+  {
+   "event_id": "EVT-00997",
+   "true_utc": "2026-12-02T02:06:46+00:00",
+   "recorded": "2026-12-02T02:06:46+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_FAILURE",
+   "label": "DECOY",
+   "stage": "D7-SvcRotation",
+   "note": "Backup service stale credential after rotation; benign burst"
+  },
+  {
+   "event_id": "EVT-01000",
+   "true_utc": "2026-12-02T02:07:15+00:00",
+   "recorded": "2026-12-02T02:07:15+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_FAILURE",
+   "label": "DECOY",
+   "stage": "D7-SvcRotation",
+   "note": "Backup service stale credential after rotation; benign burst"
+  },
+  {
+   "event_id": "EVT-01001",
+   "true_utc": "2026-12-02T02:07:41+00:00",
+   "recorded": "2026-12-02T02:07:41+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_FAILURE",
+   "label": "DECOY",
+   "stage": "D7-SvcRotation",
+   "note": "Backup service stale credential after rotation; benign burst"
+  },
+  {
+   "event_id": "EVT-01002",
+   "true_utc": "2026-12-02T02:07:59+00:00",
+   "recorded": "2026-12-02T02:07:59+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_FAILURE",
+   "label": "DECOY",
+   "stage": "D7-SvcRotation",
+   "note": "Backup service stale credential after rotation; benign burst"
+  },
+  {
+   "event_id": "EVT-01003",
+   "true_utc": "2026-12-02T02:08:29+00:00",
+   "recorded": "2026-12-02T02:08:29+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_FAILURE",
+   "label": "DECOY",
+   "stage": "D7-SvcRotation",
+   "note": "Backup service stale credential after rotation; benign burst"
+  },
+  {
+   "event_id": "EVT-01004",
+   "true_utc": "2026-12-02T02:09:00+00:00",
+   "recorded": "2026-12-02T02:09:00+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_FAILURE",
+   "label": "DECOY",
+   "stage": "D7-SvcRotation",
+   "note": "Backup service stale credential after rotation; benign burst"
+  },
+  {
+   "event_id": "EVT-01005",
+   "true_utc": "2026-12-02T02:09:28+00:00",
+   "recorded": "2026-12-02T02:09:28+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_FAILURE",
+   "label": "DECOY",
+   "stage": "D7-SvcRotation",
+   "note": "Backup service stale credential after rotation; benign burst"
+  },
+  {
+   "event_id": "EVT-01006",
+   "true_utc": "2026-12-02T02:09:56+00:00",
+   "recorded": "2026-12-02T02:09:56+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_FAILURE",
+   "label": "DECOY",
+   "stage": "D7-SvcRotation",
+   "note": "Backup service stale credential after rotation; benign burst"
+  },
+  {
+   "event_id": "EVT-01007",
+   "true_utc": "2026-12-02T02:10:44+00:00",
+   "recorded": "2026-12-01T21:10:44-05:00",
+   "source": "Mail-Audit",
+   "type": "MAIL_SENT_INTERNAL",
+   "label": "MAL",
+   "stage": "S19-BEC",
+   "note": "Second-wave spear-phish to AP team (attachment name)"
+  },
+  {
+   "event_id": "EVT-01008",
+   "true_utc": "2026-12-02T02:11:30+00:00",
+   "recorded": "2026-12-02T02:11:30+00:00",
+   "source": "Windows-Security",
+   "type": "AUTH_SUCCESS",
+   "label": "DECOY",
+   "stage": "D7-SvcRotation",
+   "note": "After credential update"
+  },
+  {
+   "event_id": "EVT-01009",
+   "true_utc": "2026-12-02T02:16:40+00:00",
+   "recorded": "2026-12-02T02:16:40+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01010",
+   "true_utc": "2026-12-02T02:30:00+00:00",
+   "recorded": "2026-12-02T02:27:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01013",
+   "true_utc": "2026-12-02T02:40:19+00:00",
+   "recorded": "2026-12-01T21:40:19-05:00",
+   "source": "Mail-Audit",
+   "type": "MAIL_SENT_EXTERNAL",
+   "label": "MAL",
+   "stage": "S19-BEC",
+   "note": "BEC: impersonates finance.user to vendor with new remittance details"
+  },
+  {
+   "event_id": "EVT-01015",
+   "true_utc": "2026-12-02T03:00:04+00:00",
+   "recorded": "2026-12-02T03:04:16+00:00",
+   "source": "EDR",
+   "type": "PROCESS_START",
+   "label": "MAL",
+   "stage": "S16-Persistence",
+   "note": "Scheduled task runs implant daily"
+  },
+  {
+   "event_id": "EVT-01016",
+   "true_utc": "2026-12-02T03:01:30+00:00",
+   "recorded": "2026-12-02T02:58:49+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01017",
+   "true_utc": "2026-12-02T03:10:37+00:00",
+   "recorded": "2026-12-02T03:10:37+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01018",
+   "true_utc": "2026-12-02T03:12:00+00:00",
+   "recorded": "2026-12-02T03:09:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01019",
+   "true_utc": "2026-12-02T03:30:00+00:00",
+   "recorded": "2026-12-02T03:27:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01020",
+   "true_utc": "2026-12-02T03:31:53+00:00",
+   "recorded": "2026-12-02T03:29:12+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01021",
+   "true_utc": "2026-12-02T03:45:40+00:00",
+   "recorded": "2026-12-02T03:45:40+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01022",
+   "true_utc": "2026-12-02T03:53:00+00:00",
+   "recorded": "2026-12-02T03:50:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01023",
+   "true_utc": "2026-12-02T04:03:51+00:00",
+   "recorded": "2026-12-02T04:01:10+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01026",
+   "true_utc": "2026-12-02T04:24:28+00:00",
+   "recorded": "2026-12-02T04:24:28+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01027",
+   "true_utc": "2026-12-02T04:32:52+00:00",
+   "recorded": "2026-12-02T04:30:11+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01028",
+   "true_utc": "2026-12-02T04:36:00+00:00",
+   "recorded": "2026-12-02T04:33:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01029",
+   "true_utc": "2026-12-02T05:03:07+00:00",
+   "recorded": "2026-12-02T05:00:26+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01031",
+   "true_utc": "2026-12-02T05:09:39+00:00",
+   "recorded": "2026-12-02T05:09:39+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01032",
+   "true_utc": "2026-12-02T05:15:07+00:00",
+   "recorded": "2026-12-02T00:15:07-05:00",
+   "source": "Mail-Audit",
+   "type": "MAIL_RULE_HIT",
+   "label": "MAL",
+   "stage": "S19-BEC",
+   "note": "Vendor reply hidden by Sync-Calendar rule"
+  },
+  {
+   "event_id": "EVT-01033",
+   "true_utc": "2026-12-02T05:25:40+00:00",
+   "recorded": "2026-12-02T05:25:40+00:00",
+   "source": "ERP",
+   "type": "VENDOR_BANK_CHANGE",
+   "label": "MAL",
+   "stage": "S20-Fraud",
+   "note": "Bank change by attacker session from external IP"
+  },
+  {
+   "event_id": "EVT-01034",
+   "true_utc": "2026-12-02T05:30:00+00:00",
+   "recorded": "2026-12-02T05:27:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01035",
+   "true_utc": "2026-12-02T05:32:11+00:00",
+   "recorded": "2026-12-02T05:29:30+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01036",
+   "true_utc": "2026-12-02T05:50:00+00:00",
+   "recorded": "2026-12-02T05:47:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01037",
+   "true_utc": "2026-12-02T05:59:17+00:00",
+   "recorded": "2026-12-02T05:56:36+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01038",
+   "true_utc": "2026-12-02T06:00:02+00:00",
+   "recorded": "2026-12-02T06:00:02+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01039",
+   "true_utc": "2026-12-02T06:00:31+00:00",
+   "recorded": "2026-12-02T06:00:31+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01043",
+   "true_utc": "2026-12-02T06:13:00+00:00",
+   "recorded": "2026-12-02T06:10:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01044",
+   "true_utc": "2026-12-02T06:32:36+00:00",
+   "recorded": "2026-12-02T06:29:55+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01045",
+   "true_utc": "2026-12-02T06:39:09+00:00",
+   "recorded": "2026-12-02T06:39:09+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01046",
+   "true_utc": "2026-12-02T06:54:00+00:00",
+   "recorded": "2026-12-02T06:51:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01047",
+   "true_utc": "2026-12-02T07:04:36+00:00",
+   "recorded": "2026-12-02T07:01:55+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01048",
+   "true_utc": "2026-12-02T07:24:19+00:00",
+   "recorded": "2026-12-02T07:24:19+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01049",
+   "true_utc": "2026-12-02T07:32:00+00:00",
+   "recorded": "2026-12-02T07:29:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01050",
+   "true_utc": "2026-12-02T07:35:27+00:00",
+   "recorded": "2026-12-02T07:32:46+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01059",
+   "true_utc": "2026-12-02T08:04:20+00:00",
+   "recorded": "2026-12-02T08:01:39+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01083",
+   "true_utc": "2026-12-02T08:23:25+00:00",
+   "recorded": "2026-12-02T08:23:25+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01088",
+   "true_utc": "2026-12-02T08:30:00+00:00",
+   "recorded": "2026-12-02T08:27:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01101",
+   "true_utc": "2026-12-02T08:35:03+00:00",
+   "recorded": "2026-12-02T08:32:22+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01121",
+   "true_utc": "2026-12-02T09:02:09+00:00",
+   "recorded": "2026-12-02T08:59:28+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01129",
+   "true_utc": "2026-12-02T09:15:16+00:00",
+   "recorded": "2026-12-02T09:15:16+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01130",
+   "true_utc": "2026-12-02T09:15:32+00:00",
+   "recorded": "2026-12-02T09:15:32+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01139",
+   "true_utc": "2026-12-02T09:29:43+00:00",
+   "recorded": "2026-12-02T09:27:02+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01141",
+   "true_utc": "2026-12-02T09:32:00+00:00",
+   "recorded": "2026-12-02T09:29:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01146",
+   "true_utc": "2026-12-02T09:40:12+00:00",
+   "recorded": "2026-12-02T09:40:12+00:00",
+   "source": "ERP",
+   "type": "VENDOR_BANK_CHANGE_APPROVE",
+   "label": "CTX",
+   "stage": "S20-Fraud",
+   "note": "Dual-control approval by d.ivanov relying on forged vendor letter"
+  },
+  {
+   "event_id": "EVT-01153",
+   "true_utc": "2026-12-02T09:51:12+00:00",
+   "recorded": "2026-12-02T09:51:12+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01154",
+   "true_utc": "2026-12-02T09:51:19+00:00",
+   "recorded": "2026-12-02T09:51:19+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01164",
+   "true_utc": "2026-12-02T10:04:12+00:00",
+   "recorded": "2026-12-02T10:01:31+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01169",
+   "true_utc": "2026-12-02T10:18:06+00:00",
+   "recorded": "2026-12-02T10:18:06+00:00",
+   "source": "EDR",
+   "type": "PROCESS_START",
+   "label": "DECOY",
+   "stage": "D3-BuildScript",
+   "note": "Encoded PowerShell from signed CI agent; benign"
+  },
+  {
+   "event_id": "EVT-01178",
+   "true_utc": "2026-12-02T10:35:23+00:00",
+   "recorded": "2026-12-02T10:32:42+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01184",
+   "true_utc": "2026-12-02T10:45:25+00:00",
+   "recorded": "2026-12-02T10:45:25+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01193",
+   "true_utc": "2026-12-02T11:08:39+00:00",
+   "recorded": "2026-12-02T11:05:58+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01201",
+   "true_utc": "2026-12-02T11:23:36+00:00",
+   "recorded": "2026-12-02T11:23:36+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01207",
+   "true_utc": "2026-12-02T11:34:37+00:00",
+   "recorded": "2026-12-02T11:31:56+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01208",
+   "true_utc": "2026-12-02T11:37:00+00:00",
+   "recorded": "2026-12-02T11:34:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01227",
+   "true_utc": "2026-12-02T12:06:52+00:00",
+   "recorded": "2026-12-02T12:04:11+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01235",
+   "true_utc": "2026-12-02T12:11:05+00:00",
+   "recorded": "2026-12-02T12:11:05+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01243",
+   "true_utc": "2026-12-02T12:28:26+00:00",
+   "recorded": "2026-12-02T12:28:26+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "DECOY",
+   "stage": "D4-CDN-entropy",
+   "note": "High-entropy CDN hostnames from browsing; benign"
+  },
+  {
+   "event_id": "EVT-01247",
+   "true_utc": "2026-12-02T12:38:08+00:00",
+   "recorded": "2026-12-02T12:35:27+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01265",
+   "true_utc": "2026-12-02T13:01:06+00:00",
+   "recorded": "2026-12-02T13:01:06+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01270",
+   "true_utc": "2026-12-02T13:08:40+00:00",
+   "recorded": "2026-12-02T13:05:59+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01272",
+   "true_utc": "2026-12-02T13:10:00+00:00",
+   "recorded": "2026-12-02T13:07:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01287",
+   "true_utc": "2026-12-02T13:32:30+00:00",
+   "recorded": "2026-12-02T13:32:30+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01292",
+   "true_utc": "2026-12-02T13:38:57+00:00",
+   "recorded": "2026-12-02T13:36:16+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01306",
+   "true_utc": "2026-12-02T14:02:11+00:00",
+   "recorded": "2026-12-02T14:02:11+00:00",
+   "source": "File-Audit",
+   "type": "FILE_READ_BURST",
+   "label": "DECOY",
+   "stage": "D8-HRExport",
+   "note": "HR quarterly export by owner from own workstation; benign"
+  },
+  {
+   "event_id": "EVT-01309",
+   "true_utc": "2026-12-02T14:06:29+00:00",
+   "recorded": "2026-12-02T14:03:48+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01314",
+   "true_utc": "2026-12-02T14:09:40+00:00",
+   "recorded": "2026-12-02T14:09:40+00:00",
+   "source": "EDR",
+   "type": "PROCESS_START",
+   "label": "DECOY",
+   "stage": "D8-HRExport",
+   "note": "Benign archive of HR export"
+  },
+  {
+   "event_id": "EVT-01315",
+   "true_utc": "2026-12-02T14:11:25+00:00",
+   "recorded": "2026-12-02T14:11:25+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01329",
+   "true_utc": "2026-12-02T14:28:43+00:00",
+   "recorded": "2026-12-02T14:28:43+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "DECOY",
+   "stage": "D4-CDN-entropy",
+   "note": "High-entropy CDN hostnames from browsing; benign"
+  },
+  {
+   "event_id": "EVT-01338",
+   "true_utc": "2026-12-02T14:40:19+00:00",
+   "recorded": "2026-12-02T14:37:38+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01340",
+   "true_utc": "2026-12-02T14:42:14+00:00",
+   "recorded": "2026-12-02T14:42:14+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "DECOY",
+   "stage": "D4-CDN-entropy",
+   "note": "High-entropy CDN hostnames from browsing; benign"
+  },
+  {
+   "event_id": "EVT-01352",
+   "true_utc": "2026-12-02T15:07:23+00:00",
+   "recorded": "2026-12-02T15:04:42+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01354",
+   "true_utc": "2026-12-02T15:09:31+00:00",
+   "recorded": "2026-12-02T15:09:31+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01355",
+   "true_utc": "2026-12-02T15:09:39+00:00",
+   "recorded": "2026-12-02T15:09:39+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01362",
+   "true_utc": "2026-12-02T15:33:53+00:00",
+   "recorded": "2026-12-02T15:31:12+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01373",
+   "true_utc": "2026-12-02T15:50:22+00:00",
+   "recorded": "2026-12-02T15:50:22+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01374",
+   "true_utc": "2026-12-02T15:50:24+00:00",
+   "recorded": "2026-12-02T15:50:24+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01385",
+   "true_utc": "2026-12-02T16:06:26+00:00",
+   "recorded": "2026-12-02T16:03:45+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01388",
+   "true_utc": "2026-12-02T16:10:00+00:00",
+   "recorded": "2026-12-02T16:07:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01394",
+   "true_utc": "2026-12-02T16:25:14+00:00",
+   "recorded": "2026-12-02T16:25:14+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01395",
+   "true_utc": "2026-12-02T16:25:19+00:00",
+   "recorded": "2026-12-02T16:25:19+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01405",
+   "true_utc": "2026-12-02T16:33:00+00:00",
+   "recorded": "2026-12-02T16:30:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01407",
+   "true_utc": "2026-12-02T16:34:25+00:00",
+   "recorded": "2026-12-02T16:31:44+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01424",
+   "true_utc": "2026-12-02T16:58:04+00:00",
+   "recorded": "2026-12-02T16:58:04+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01425",
+   "true_utc": "2026-12-02T16:59:00+00:00",
+   "recorded": "2026-12-02T16:56:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01430",
+   "true_utc": "2026-12-02T17:04:35+00:00",
+   "recorded": "2026-12-02T17:01:54+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01431",
+   "true_utc": "2026-12-02T17:33:35+00:00",
+   "recorded": "2026-12-02T17:30:54+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01432",
+   "true_utc": "2026-12-02T17:37:00+00:00",
+   "recorded": "2026-12-02T17:34:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01433",
+   "true_utc": "2026-12-02T17:47:17+00:00",
+   "recorded": "2026-12-02T17:47:17+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01434",
+   "true_utc": "2026-12-02T18:00:56+00:00",
+   "recorded": "2026-12-02T17:58:15+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01438",
+   "true_utc": "2026-12-02T18:29:00+00:00",
+   "recorded": "2026-12-02T18:26:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01439",
+   "true_utc": "2026-12-02T18:31:12+00:00",
+   "recorded": "2026-12-02T18:31:12+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01440",
+   "true_utc": "2026-12-02T18:31:30+00:00",
+   "recorded": "2026-12-02T18:31:30+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01442",
+   "true_utc": "2026-12-02T18:32:57+00:00",
+   "recorded": "2026-12-02T18:30:16+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01443",
+   "true_utc": "2026-12-02T19:04:14+00:00",
+   "recorded": "2026-12-02T19:01:33+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01444",
+   "true_utc": "2026-12-02T19:05:00+00:00",
+   "recorded": "2026-12-02T19:05:00+00:00",
+   "source": "IDP",
+   "type": "AUTH_SUCCESS",
+   "label": "DECOY",
+   "stage": "D6-PoolReuse",
+   "note": "Known device WFH"
+  },
+  {
+   "event_id": "EVT-01445",
+   "true_utc": "2026-12-02T19:05:40+00:00",
+   "recorded": "2026-12-02T19:05:40+00:00",
+   "source": "VPN",
+   "type": "VPN_CONNECT",
+   "label": "DECOY",
+   "stage": "D6-PoolReuse",
+   "note": "VPN pool address 10.20.9.77 reused from attacker session ended 12-01 07:10; correlate by session window"
+  },
+  {
+   "event_id": "EVT-01446",
+   "true_utc": "2026-12-02T19:11:00+00:00",
+   "recorded": "2026-12-02T19:08:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01447",
+   "true_utc": "2026-12-02T19:24:08+00:00",
+   "recorded": "2026-12-02T19:24:08+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01448",
+   "true_utc": "2026-12-02T19:38:39+00:00",
+   "recorded": "2026-12-02T19:35:58+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01449",
+   "true_utc": "2026-12-02T19:40:00+00:00",
+   "recorded": "2026-12-02T19:37:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01450",
+   "true_utc": "2026-12-02T20:01:00+00:00",
+   "recorded": "2026-12-02T19:58:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01453",
+   "true_utc": "2026-12-02T20:09:24+00:00",
+   "recorded": "2026-12-02T20:06:43+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01454",
+   "true_utc": "2026-12-02T20:15:10+00:00",
+   "recorded": "2026-12-02T20:15:10+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01455",
+   "true_utc": "2026-12-02T20:15:14+00:00",
+   "recorded": "2026-12-02T20:15:14+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01456",
+   "true_utc": "2026-12-02T20:36:16+00:00",
+   "recorded": "2026-12-02T20:33:35+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01457",
+   "true_utc": "2026-12-02T20:43:00+00:00",
+   "recorded": "2026-12-02T20:40:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01458",
+   "true_utc": "2026-12-02T20:58:02+00:00",
+   "recorded": "2026-12-02T20:58:02+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01459",
+   "true_utc": "2026-12-02T21:10:20+00:00",
+   "recorded": "2026-12-02T21:07:39+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01460",
+   "true_utc": "2026-12-02T21:15:00+00:00",
+   "recorded": "2026-12-02T21:12:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01461",
+   "true_utc": "2026-12-02T21:34:06+00:00",
+   "recorded": "2026-12-02T21:34:06+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01462",
+   "true_utc": "2026-12-02T21:34:27+00:00",
+   "recorded": "2026-12-02T21:34:27+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01463",
+   "true_utc": "2026-12-02T21:40:41+00:00",
+   "recorded": "2026-12-02T21:38:00+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01464",
+   "true_utc": "2026-12-02T21:50:12+00:00",
+   "recorded": "2026-12-02T21:50:12+00:00",
+   "source": "VPN",
+   "type": "VPN_DISCONNECT",
+   "label": "DECOY",
+   "stage": "D6-PoolReuse",
+   "note": "m.chen legit session end"
+  },
+  {
+   "event_id": "EVT-01465",
+   "true_utc": "2026-12-02T22:06:00+00:00",
+   "recorded": "2026-12-02T22:03:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01468",
+   "true_utc": "2026-12-02T22:07:12+00:00",
+   "recorded": "2026-12-02T22:04:31+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01469",
+   "true_utc": "2026-12-02T22:18:04+00:00",
+   "recorded": "2026-12-02T22:18:04+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01470",
+   "true_utc": "2026-12-02T22:18:06+00:00",
+   "recorded": "2026-12-02T22:18:06+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01471",
+   "true_utc": "2026-12-02T22:40:36+00:00",
+   "recorded": "2026-12-02T22:37:55+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01473",
+   "true_utc": "2026-12-02T23:01:00+00:00",
+   "recorded": "2026-12-02T22:58:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01474",
+   "true_utc": "2026-12-02T23:10:40+00:00",
+   "recorded": "2026-12-02T23:10:40+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01475",
+   "true_utc": "2026-12-02T23:14:05+00:00",
+   "recorded": "2026-12-02T23:11:24+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01477",
+   "true_utc": "2026-12-02T23:46:00+00:00",
+   "recorded": "2026-12-02T23:43:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01478",
+   "true_utc": "2026-12-02T23:48:30+00:00",
+   "recorded": "2026-12-02T23:45:49+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01479",
+   "true_utc": "2026-12-02T23:57:12+00:00",
+   "recorded": "2026-12-02T23:57:12+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01480",
+   "true_utc": "2026-12-02T23:57:15+00:00",
+   "recorded": "2026-12-02T23:57:15+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01484",
+   "true_utc": "2026-12-03T00:14:32+00:00",
+   "recorded": "2026-12-03T00:11:51+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01485",
+   "true_utc": "2026-12-03T00:33:00+00:00",
+   "recorded": "2026-12-03T00:30:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01486",
+   "true_utc": "2026-12-03T00:41:14+00:00",
+   "recorded": "2026-12-03T00:38:33+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01487",
+   "true_utc": "2026-12-03T00:42:04+00:00",
+   "recorded": "2026-12-03T00:42:04+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01488",
+   "true_utc": "2026-12-03T00:42:05+00:00",
+   "recorded": "2026-12-03T00:42:05+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01491",
+   "true_utc": "2026-12-03T01:15:35+00:00",
+   "recorded": "2026-12-03T01:12:54+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01492",
+   "true_utc": "2026-12-03T01:18:14+00:00",
+   "recorded": "2026-12-03T01:18:14+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01493",
+   "true_utc": "2026-12-03T01:22:00+00:00",
+   "recorded": "2026-12-03T01:19:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01496",
+   "true_utc": "2026-12-03T01:42:00+00:00",
+   "recorded": "2026-12-03T01:39:19+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01497",
+   "true_utc": "2026-12-03T02:03:05+00:00",
+   "recorded": "2026-12-03T02:03:05+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01498",
+   "true_utc": "2026-12-03T02:03:29+00:00",
+   "recorded": "2026-12-03T02:03:29+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01499",
+   "true_utc": "2026-12-03T02:04:00+00:00",
+   "recorded": "2026-12-03T02:01:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01502",
+   "true_utc": "2026-12-03T02:07:45+00:00",
+   "recorded": "2026-12-03T02:05:04+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01508",
+   "true_utc": "2026-12-03T02:40:13+00:00",
+   "recorded": "2026-12-03T02:37:32+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01509",
+   "true_utc": "2026-12-03T02:51:00+00:00",
+   "recorded": "2026-12-03T02:48:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01510",
+   "true_utc": "2026-12-03T02:58:19+00:00",
+   "recorded": "2026-12-03T02:58:19+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01511",
+   "true_utc": "2026-12-03T03:00:04+00:00",
+   "recorded": "2026-12-03T03:04:16+00:00",
+   "source": "EDR",
+   "type": "PROCESS_START",
+   "label": "MAL",
+   "stage": "S16-Persistence",
+   "note": "Scheduled task runs implant daily"
+  },
+  {
+   "event_id": "EVT-01512",
+   "true_utc": "2026-12-03T03:08:00+00:00",
+   "recorded": "2026-12-03T03:05:19+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01514",
+   "true_utc": "2026-12-03T03:11:00+00:00",
+   "recorded": "2026-12-03T03:08:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01515",
+   "true_utc": "2026-12-03T03:39:14+00:00",
+   "recorded": "2026-12-03T03:36:33+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01516",
+   "true_utc": "2026-12-03T03:50:01+00:00",
+   "recorded": "2026-12-03T03:50:01+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01517",
+   "true_utc": "2026-12-03T03:50:06+00:00",
+   "recorded": "2026-12-03T03:50:06+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01518",
+   "true_utc": "2026-12-03T03:58:00+00:00",
+   "recorded": "2026-12-03T03:55:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01522",
+   "true_utc": "2026-12-03T04:08:44+00:00",
+   "recorded": "2026-12-03T04:06:03+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01523",
+   "true_utc": "2026-12-03T04:32:32+00:00",
+   "recorded": "2026-12-03T04:32:32+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01524",
+   "true_utc": "2026-12-03T04:37:41+00:00",
+   "recorded": "2026-12-03T04:35:00+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01525",
+   "true_utc": "2026-12-03T04:46:00+00:00",
+   "recorded": "2026-12-03T04:43:19+00:00",
+   "source": "Proxy",
+   "type": "DATA_TRANSFER",
+   "label": "MAL",
+   "stage": "S17-Exfil",
+   "note": "Low-and-slow chunked upload to lookalike storage, mostly off-hours (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01527",
+   "true_utc": "2026-12-03T05:08:09+00:00",
+   "recorded": "2026-12-03T05:08:09+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01528",
+   "true_utc": "2026-12-03T05:11:38+00:00",
+   "recorded": "2026-12-03T05:08:57+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01529",
+   "true_utc": "2026-12-03T05:42:09+00:00",
+   "recorded": "2026-12-03T05:39:28+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01531",
+   "true_utc": "2026-12-03T06:04:14+00:00",
+   "recorded": "2026-12-03T06:04:14+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01535",
+   "true_utc": "2026-12-03T06:08:19+00:00",
+   "recorded": "2026-12-03T06:05:38+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01536",
+   "true_utc": "2026-12-03T06:38:53+00:00",
+   "recorded": "2026-12-03T06:36:12+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01537",
+   "true_utc": "2026-12-03T07:02:07+00:00",
+   "recorded": "2026-12-03T07:02:07+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01538",
+   "true_utc": "2026-12-03T07:05:41+00:00",
+   "recorded": "2026-12-03T07:03:00+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01539",
+   "true_utc": "2026-12-03T07:34:43+00:00",
+   "recorded": "2026-12-03T07:32:02+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01540",
+   "true_utc": "2026-12-03T08:00:01+00:00",
+   "recorded": "2026-12-03T08:00:01+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01541",
+   "true_utc": "2026-12-03T08:00:29+00:00",
+   "recorded": "2026-12-03T08:00:29+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01546",
+   "true_utc": "2026-12-03T08:06:28+00:00",
+   "recorded": "2026-12-03T08:03:47+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01577",
+   "true_utc": "2026-12-03T08:32:32+00:00",
+   "recorded": "2026-12-03T08:32:32+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01584",
+   "true_utc": "2026-12-03T08:39:08+00:00",
+   "recorded": "2026-12-03T08:36:27+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01605",
+   "true_utc": "2026-12-03T09:13:34+00:00",
+   "recorded": "2026-12-03T09:10:53+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01612",
+   "true_utc": "2026-12-03T09:25:12+00:00",
+   "recorded": "2026-12-03T09:25:12+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01613",
+   "true_utc": "2026-12-03T09:25:26+00:00",
+   "recorded": "2026-12-03T09:25:26+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01624",
+   "true_utc": "2026-12-03T09:41:36+00:00",
+   "recorded": "2026-12-03T09:38:55+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01636",
+   "true_utc": "2026-12-03T10:02:33+00:00",
+   "recorded": "2026-12-03T10:02:33+00:00",
+   "source": "ERP",
+   "type": "PAYMENT_APPROVE",
+   "label": "MAL",
+   "stage": "S20-Fraud",
+   "note": "Fraudulent payment of 284910.00 to attacker account"
+  },
+  {
+   "event_id": "EVT-01645",
+   "true_utc": "2026-12-03T10:08:19+00:00",
+   "recorded": "2026-12-03T10:08:19+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01646",
+   "true_utc": "2026-12-03T10:09:18+00:00",
+   "recorded": "2026-12-03T10:06:37+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01651",
+   "true_utc": "2026-12-03T10:18:01+00:00",
+   "recorded": "2026-12-03T10:18:01+00:00",
+   "source": "EDR",
+   "type": "PROCESS_START",
+   "label": "DECOY",
+   "stage": "D3-BuildScript",
+   "note": "Encoded PowerShell from signed CI agent; benign"
+  },
+  {
+   "event_id": "EVT-01660",
+   "true_utc": "2026-12-03T10:30:05+00:00",
+   "recorded": "2026-12-03T10:30:05+00:00",
+   "source": "ERP",
+   "type": "PAYMENT_RELEASE",
+   "label": "MAL",
+   "stage": "S20-Fraud",
+   "note": "Funds sent"
+  },
+  {
+   "event_id": "EVT-01663",
+   "true_utc": "2026-12-03T10:42:10+00:00",
+   "recorded": "2026-12-03T10:39:29+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01678",
+   "true_utc": "2026-12-03T11:01:05+00:00",
+   "recorded": "2026-12-03T11:01:05+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01687",
+   "true_utc": "2026-12-03T11:13:10+00:00",
+   "recorded": "2026-12-03T11:10:29+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01704",
+   "true_utc": "2026-12-03T11:47:11+00:00",
+   "recorded": "2026-12-03T11:44:30+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01706",
+   "true_utc": "2026-12-03T11:50:09+00:00",
+   "recorded": "2026-12-03T11:50:09+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01707",
+   "true_utc": "2026-12-03T11:50:22+00:00",
+   "recorded": "2026-12-03T11:50:22+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01728",
+   "true_utc": "2026-12-03T12:17:43+00:00",
+   "recorded": "2026-12-03T12:15:02+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01741",
+   "true_utc": "2026-12-03T12:47:29+00:00",
+   "recorded": "2026-12-03T12:47:29+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01742",
+   "true_utc": "2026-12-03T12:47:34+00:00",
+   "recorded": "2026-12-03T12:47:34+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01743",
+   "true_utc": "2026-12-03T12:48:32+00:00",
+   "recorded": "2026-12-03T12:45:51+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01766",
+   "true_utc": "2026-12-03T13:22:39+00:00",
+   "recorded": "2026-12-03T13:19:58+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01770",
+   "true_utc": "2026-12-03T13:25:42+00:00",
+   "recorded": "2026-12-03T13:25:42+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "DECOY",
+   "stage": "D4-CDN-entropy",
+   "note": "High-entropy CDN hostnames from browsing; benign"
+  },
+  {
+   "event_id": "EVT-01783",
+   "true_utc": "2026-12-03T13:40:28+00:00",
+   "recorded": "2026-12-03T13:40:28+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01784",
+   "true_utc": "2026-12-03T13:40:39+00:00",
+   "recorded": "2026-12-03T13:40:39+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01789",
+   "true_utc": "2026-12-03T13:49:39+00:00",
+   "recorded": "2026-12-03T13:46:58+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01807",
+   "true_utc": "2026-12-03T14:13:16+00:00",
+   "recorded": "2026-12-03T14:13:16+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01809",
+   "true_utc": "2026-12-03T14:13:36+00:00",
+   "recorded": "2026-12-03T14:13:36+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01811",
+   "true_utc": "2026-12-03T14:17:06+00:00",
+   "recorded": "2026-12-03T14:14:25+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01819",
+   "true_utc": "2026-12-03T14:31:55+00:00",
+   "recorded": "2026-12-03T14:31:55+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "DECOY",
+   "stage": "D4-CDN-entropy",
+   "note": "High-entropy CDN hostnames from browsing; benign"
+  },
+  {
+   "event_id": "EVT-01824",
+   "true_utc": "2026-12-03T14:40:20+00:00",
+   "recorded": "2026-12-03T14:40:20+00:00",
+   "source": "SIEM",
+   "type": "ALERT",
+   "label": "CTX",
+   "stage": "S18-DNSTunnel",
+   "note": "Detected tunneling at LOW priority"
+  },
+  {
+   "event_id": "EVT-01835",
+   "true_utc": "2026-12-03T14:51:05+00:00",
+   "recorded": "2026-12-03T14:48:24+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01839",
+   "true_utc": "2026-12-03T14:57:38+00:00",
+   "recorded": "2026-12-03T14:57:38+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "DECOY",
+   "stage": "D4-CDN-entropy",
+   "note": "High-entropy CDN hostnames from browsing; benign"
+  },
+  {
+   "event_id": "EVT-01842",
+   "true_utc": "2026-12-03T15:01:17+00:00",
+   "recorded": "2026-12-03T15:01:17+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01845",
+   "true_utc": "2026-12-03T15:05:10+00:00",
+   "recorded": "2026-12-03T15:05:10+00:00",
+   "source": "ITSM",
+   "type": "TICKET_CLOSED",
+   "label": "CTX",
+   "stage": "S18-DNSTunnel",
+   "note": "Wrongly dismissed as CDN traffic"
+  },
+  {
+   "event_id": "EVT-01853",
+   "true_utc": "2026-12-03T15:17:36+00:00",
+   "recorded": "2026-12-03T15:14:55+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01864",
+   "true_utc": "2026-12-03T15:47:52+00:00",
+   "recorded": "2026-12-03T15:45:11+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01868",
+   "true_utc": "2026-12-03T15:56:22+00:00",
+   "recorded": "2026-12-03T15:56:22+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01877",
+   "true_utc": "2026-12-03T16:18:00+00:00",
+   "recorded": "2026-12-03T16:15:19+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01888",
+   "true_utc": "2026-12-03T16:43:10+00:00",
+   "recorded": "2026-12-03T16:43:10+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01891",
+   "true_utc": "2026-12-03T16:45:40+00:00",
+   "recorded": "2026-12-03T16:42:59+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01900",
+   "true_utc": "2026-12-03T17:19:47+00:00",
+   "recorded": "2026-12-03T17:17:06+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01901",
+   "true_utc": "2026-12-03T17:30:08+00:00",
+   "recorded": "2026-12-03T17:30:08+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01902",
+   "true_utc": "2026-12-03T17:30:31+00:00",
+   "recorded": "2026-12-03T17:30:31+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01903",
+   "true_utc": "2026-12-03T17:45:36+00:00",
+   "recorded": "2026-12-03T17:42:55+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01907",
+   "true_utc": "2026-12-03T18:11:05+00:00",
+   "recorded": "2026-12-03T18:11:05+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01908",
+   "true_utc": "2026-12-03T18:11:09+00:00",
+   "recorded": "2026-12-03T18:11:09+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01909",
+   "true_utc": "2026-12-03T18:12:26+00:00",
+   "recorded": "2026-12-03T18:09:45+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01910",
+   "true_utc": "2026-12-03T18:43:51+00:00",
+   "recorded": "2026-12-03T18:41:10+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01911",
+   "true_utc": "2026-12-03T18:44:34+00:00",
+   "recorded": "2026-12-03T18:44:34+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01912",
+   "true_utc": "2026-12-03T18:44:39+00:00",
+   "recorded": "2026-12-03T18:44:39+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01913",
+   "true_utc": "2026-12-03T19:17:34+00:00",
+   "recorded": "2026-12-03T19:14:53+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01914",
+   "true_utc": "2026-12-03T19:27:30+00:00",
+   "recorded": "2026-12-03T19:27:30+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01915",
+   "true_utc": "2026-12-03T19:49:35+00:00",
+   "recorded": "2026-12-03T19:46:54+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01916",
+   "true_utc": "2026-12-03T20:01:11+00:00",
+   "recorded": "2026-12-03T20:01:11+00:00",
+   "source": "IDP",
+   "type": "AUTH_FAILURE",
+   "label": "MAL",
+   "stage": "S21-Spray",
+   "note": "Low-and-slow password spray: one attempt per account every ~20 min"
+  },
+  {
+   "event_id": "EVT-01919",
+   "true_utc": "2026-12-03T20:20:52+00:00",
+   "recorded": "2026-12-03T20:18:11+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01920",
+   "true_utc": "2026-12-03T20:21:24+00:00",
+   "recorded": "2026-12-03T20:21:24+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01921",
+   "true_utc": "2026-12-03T20:21:38+00:00",
+   "recorded": "2026-12-03T20:21:38+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01922",
+   "true_utc": "2026-12-03T20:23:26+00:00",
+   "recorded": "2026-12-03T20:23:26+00:00",
+   "source": "IDP",
+   "type": "AUTH_FAILURE",
+   "label": "MAL",
+   "stage": "S21-Spray",
+   "note": "Low-and-slow password spray: one attempt per account every ~20 min"
+  },
+  {
+   "event_id": "EVT-01923",
+   "true_utc": "2026-12-03T20:40:17+00:00",
+   "recorded": "2026-12-03T20:40:17+00:00",
+   "source": "IDP",
+   "type": "AUTH_FAILURE",
+   "label": "MAL",
+   "stage": "S21-Spray",
+   "note": "Low-and-slow password spray: one attempt per account every ~20 min"
+  },
+  {
+   "event_id": "EVT-01924",
+   "true_utc": "2026-12-03T20:54:04+00:00",
+   "recorded": "2026-12-03T20:51:23+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01925",
+   "true_utc": "2026-12-03T21:03:14+00:00",
+   "recorded": "2026-12-03T21:03:14+00:00",
+   "source": "IDP",
+   "type": "AUTH_FAILURE",
+   "label": "MAL",
+   "stage": "S21-Spray",
+   "note": "Low-and-slow password spray: one attempt per account every ~20 min"
+  },
+  {
+   "event_id": "EVT-01926",
+   "true_utc": "2026-12-03T21:06:05+00:00",
+   "recorded": "2026-12-03T21:06:05+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01928",
+   "true_utc": "2026-12-03T21:20:35+00:00",
+   "recorded": "2026-12-03T21:20:35+00:00",
+   "source": "IDP",
+   "type": "AUTH_FAILURE",
+   "label": "MAL",
+   "stage": "S21-Spray",
+   "note": "Low-and-slow password spray: one attempt per account every ~20 min"
+  },
+  {
+   "event_id": "EVT-01929",
+   "true_utc": "2026-12-03T21:24:03+00:00",
+   "recorded": "2026-12-03T21:21:22+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01930",
+   "true_utc": "2026-12-03T21:41:54+00:00",
+   "recorded": "2026-12-03T21:41:54+00:00",
+   "source": "IDP",
+   "type": "AUTH_FAILURE",
+   "label": "MAL",
+   "stage": "S21-Spray",
+   "note": "Low-and-slow password spray: one attempt per account every ~20 min"
+  },
+  {
+   "event_id": "EVT-01931",
+   "true_utc": "2026-12-03T21:43:29+00:00",
+   "recorded": "2026-12-03T21:43:29+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01932",
+   "true_utc": "2026-12-03T21:43:30+00:00",
+   "recorded": "2026-12-03T21:43:30+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01933",
+   "true_utc": "2026-12-03T21:57:04+00:00",
+   "recorded": "2026-12-03T21:54:23+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01934",
+   "true_utc": "2026-12-03T22:03:44+00:00",
+   "recorded": "2026-12-03T22:03:44+00:00",
+   "source": "IDP",
+   "type": "AUTH_FAILURE",
+   "label": "MAL",
+   "stage": "S21-Spray",
+   "note": "Low-and-slow password spray: one attempt per account every ~20 min"
+  },
+  {
+   "event_id": "EVT-01937",
+   "true_utc": "2026-12-03T22:22:06+00:00",
+   "recorded": "2026-12-03T22:22:06+00:00",
+   "source": "IDP",
+   "type": "AUTH_FAILURE",
+   "label": "MAL",
+   "stage": "S21-Spray",
+   "note": "Low-and-slow password spray: one attempt per account every ~20 min"
+  },
+  {
+   "event_id": "EVT-01938",
+   "true_utc": "2026-12-03T22:28:35+00:00",
+   "recorded": "2026-12-03T22:25:54+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01939",
+   "true_utc": "2026-12-03T22:35:17+00:00",
+   "recorded": "2026-12-03T22:35:17+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01940",
+   "true_utc": "2026-12-03T22:35:35+00:00",
+   "recorded": "2026-12-03T22:35:35+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01941",
+   "true_utc": "2026-12-03T22:41:10+00:00",
+   "recorded": "2026-12-03T17:41:10-05:00",
+   "source": "Mail-Audit",
+   "type": "MAILBOX_ACCESS",
+   "label": "MAL",
+   "stage": "S21-Spray",
+   "note": "r.patel mailbox read via IMAP from second attacker IP"
+  },
+  {
+   "event_id": "EVT-01942",
+   "true_utc": "2026-12-03T22:42:28+00:00",
+   "recorded": "2026-12-03T22:42:28+00:00",
+   "source": "IDP",
+   "type": "AUTH_SUCCESS",
+   "label": "MAL",
+   "stage": "S21-Spray",
+   "note": "Spray hit; legacy IMAP exempt from MFA (no WARN severity)"
+  },
+  {
+   "event_id": "EVT-01944",
+   "true_utc": "2026-12-03T22:52:30+00:00",
+   "recorded": "2026-12-03T17:52:30-05:00",
+   "source": "Mail-Audit",
+   "type": "MAILBOX_ACCESS",
+   "label": "MAL",
+   "stage": "S21-Spray",
+   "note": "r.patel mailbox read via IMAP from second attacker IP"
+  },
+  {
+   "event_id": "EVT-01945",
+   "true_utc": "2026-12-03T22:56:36+00:00",
+   "recorded": "2026-12-03T22:53:55+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01946",
+   "true_utc": "2026-12-03T23:01:46+00:00",
+   "recorded": "2026-12-03T23:01:46+00:00",
+   "source": "IDP",
+   "type": "AUTH_FAILURE",
+   "label": "MAL",
+   "stage": "S21-Spray",
+   "note": "Low-and-slow password spray: one attempt per account every ~20 min"
+  },
+  {
+   "event_id": "EVT-01947",
+   "true_utc": "2026-12-03T23:05:00+00:00",
+   "recorded": "2026-12-03T18:05:00-05:00",
+   "source": "Mail-Audit",
+   "type": "MAILBOX_ACCESS",
+   "label": "MAL",
+   "stage": "S21-Spray",
+   "note": "r.patel mailbox read via IMAP from second attacker IP"
+  },
+  {
+   "event_id": "EVT-01949",
+   "true_utc": "2026-12-03T23:13:19+00:00",
+   "recorded": "2026-12-03T23:13:19+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01950",
+   "true_utc": "2026-12-03T23:13:37+00:00",
+   "recorded": "2026-12-03T23:13:37+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01951",
+   "true_utc": "2026-12-03T23:18:45+00:00",
+   "recorded": "2026-12-03T18:18:45-05:00",
+   "source": "Mail-Audit",
+   "type": "MAILBOX_ACCESS",
+   "label": "MAL",
+   "stage": "S21-Spray",
+   "note": "r.patel mailbox read via IMAP from second attacker IP"
+  },
+  {
+   "event_id": "EVT-01952",
+   "true_utc": "2026-12-03T23:22:18+00:00",
+   "recorded": "2026-12-03T23:22:18+00:00",
+   "source": "IDP",
+   "type": "AUTH_FAILURE",
+   "label": "MAL",
+   "stage": "S21-Spray",
+   "note": "Low-and-slow password spray: one attempt per account every ~20 min"
+  },
+  {
+   "event_id": "EVT-01953",
+   "true_utc": "2026-12-03T23:27:05+00:00",
+   "recorded": "2026-12-03T23:24:24+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01954",
+   "true_utc": "2026-12-03T23:33:20+00:00",
+   "recorded": "2026-12-03T18:33:20-05:00",
+   "source": "Mail-Audit",
+   "type": "MAILBOX_ACCESS",
+   "label": "MAL",
+   "stage": "S21-Spray",
+   "note": "r.patel mailbox read via IMAP from second attacker IP"
+  },
+  {
+   "event_id": "EVT-01955",
+   "true_utc": "2026-12-03T23:49:00+00:00",
+   "recorded": "2026-12-03T18:49:00-05:00",
+   "source": "Mail-Audit",
+   "type": "MAILBOX_ACCESS",
+   "label": "MAL",
+   "stage": "S21-Spray",
+   "note": "r.patel mailbox read via IMAP from second attacker IP"
+  },
+  {
+   "event_id": "EVT-01956",
+   "true_utc": "2026-12-03T23:58:15+00:00",
+   "recorded": "2026-12-03T23:55:34+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01958",
+   "true_utc": "2026-12-04T00:05:05+00:00",
+   "recorded": "2026-12-04T00:05:05+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01959",
+   "true_utc": "2026-12-04T00:05:19+00:00",
+   "recorded": "2026-12-04T00:05:19+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01963",
+   "true_utc": "2026-12-04T00:30:09+00:00",
+   "recorded": "2026-12-04T00:27:28+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01964",
+   "true_utc": "2026-12-04T00:56:14+00:00",
+   "recorded": "2026-12-04T00:53:33+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01966",
+   "true_utc": "2026-12-04T01:03:04+00:00",
+   "recorded": "2026-12-04T01:03:04+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01968",
+   "true_utc": "2026-12-04T01:26:43+00:00",
+   "recorded": "2026-12-04T01:24:02+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01969",
+   "true_utc": "2026-12-04T01:33:19+00:00",
+   "recorded": "2026-12-04T01:33:19+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01972",
+   "true_utc": "2026-12-04T01:55:56+00:00",
+   "recorded": "2026-12-04T01:53:15+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01977",
+   "true_utc": "2026-12-04T02:08:31+00:00",
+   "recorded": "2026-12-04T02:08:31+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01978",
+   "true_utc": "2026-12-04T02:08:33+00:00",
+   "recorded": "2026-12-04T02:08:33+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01980",
+   "true_utc": "2026-12-04T02:27:12+00:00",
+   "recorded": "2026-12-04T02:24:31+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01983",
+   "true_utc": "2026-12-04T02:58:07+00:00",
+   "recorded": "2026-12-04T02:55:26+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01984",
+   "true_utc": "2026-12-04T03:00:04+00:00",
+   "recorded": "2026-12-04T03:04:16+00:00",
+   "source": "EDR",
+   "type": "PROCESS_START",
+   "label": "MAL",
+   "stage": "S16-Persistence",
+   "note": "Scheduled task runs implant daily"
+  },
+  {
+   "event_id": "EVT-01985",
+   "true_utc": "2026-12-04T03:04:31+00:00",
+   "recorded": "2026-12-04T03:04:31+00:00",
+   "source": "DNS",
+   "type": "DNS_QUERY",
+   "label": "MAL",
+   "stage": "S18-DNSTunnel",
+   "note": "Long random labels, TXT, large responses, beacon-like cadence"
+  },
+  {
+   "event_id": "EVT-01987",
+   "true_utc": "2026-12-04T03:24:59+00:00",
+   "recorded": "2026-12-04T03:22:18+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01988",
+   "true_utc": "2026-12-04T03:57:05+00:00",
+   "recorded": "2026-12-04T03:54:24+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01991",
+   "true_utc": "2026-12-04T04:23:05+00:00",
+   "recorded": "2026-12-04T04:20:24+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01992",
+   "true_utc": "2026-12-04T04:55:08+00:00",
+   "recorded": "2026-12-04T04:52:27+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01993",
+   "true_utc": "2026-12-04T05:21:38+00:00",
+   "recorded": "2026-12-04T05:18:57+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01994",
+   "true_utc": "2026-12-04T05:51:04+00:00",
+   "recorded": "2026-12-04T05:48:23+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01998",
+   "true_utc": "2026-12-04T06:21:42+00:00",
+   "recorded": "2026-12-04T06:19:01+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-01999",
+   "true_utc": "2026-12-04T06:51:08+00:00",
+   "recorded": "2026-12-04T06:48:27+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-02000",
+   "true_utc": "2026-12-04T07:18:03+00:00",
+   "recorded": "2026-12-04T07:15:22+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-02001",
+   "true_utc": "2026-12-04T07:50:09+00:00",
+   "recorded": "2026-12-04T07:47:28+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-02024",
+   "true_utc": "2026-12-04T08:21:11+00:00",
+   "recorded": "2026-12-04T08:18:30+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-02026",
+   "true_utc": "2026-12-04T08:25:00+00:00",
+   "recorded": "2026-12-04T08:25:00+00:00",
+   "source": "ITSM",
+   "type": "TICKET_CREATED",
+   "label": "CTX",
+   "stage": "S22-Response",
+   "note": "Vendor says payment not received; detection by fraud notice"
+  },
+  {
+   "event_id": "EVT-02051",
+   "true_utc": "2026-12-04T08:54:12+00:00",
+   "recorded": "2026-12-04T08:51:31+00:00",
+   "source": "Proxy",
+   "type": "PROXY_CONN",
+   "label": "MAL",
+   "stage": "S9-C2",
+   "note": "C2 beacon continues from SRV-APP-02 after SQL beacon dies (proxy clock -161s)"
+  },
+  {
+   "event_id": "EVT-02068",
+   "true_utc": "2026-12-04T09:10:00+00:00",
+   "recorded": "2026-12-04T09:14:12+00:00",
+   "source": "EDR",
+   "type": "HOST_ISOLATE",
+   "label": "CTX",
+   "stage": "S22-Response",
+   "note": "Containment"
+  },
+  {
+   "event_id": "EVT-02069",
+   "true_utc": "2026-12-04T09:10:20+00:00",
+   "recorded": "2026-12-04T09:10:20+00:00",
+   "source": "EDR",
+   "type": "HOST_ISOLATE",
+   "label": "CTX",
+   "stage": "S22-Response",
+   "note": "Containment"
+  },
+  {
+   "event_id": "EVT-02070",
+   "true_utc": "2026-12-04T09:10:40+00:00",
+   "recorded": "2026-12-04T09:10:40+00:00",
+   "source": "EDR",
+   "type": "HOST_ISOLATE",
+   "label": "CTX",
+   "stage": "S22-Response",
+   "note": "Containment"
+  },
+  {
+   "event_id": "EVT-02071",
+   "true_utc": "2026-12-04T09:12:00+00:00",
+   "recorded": "2026-12-04T09:12:00+00:00",
+   "source": "IDP",
+   "type": "SESSION_REVOKE",
+   "label": "CTX",
+   "stage": "S22-Response",
+   "note": "Containment"
+  },
+  {
+   "event_id": "EVT-02072",
+   "true_utc": "2026-12-04T09:12:00+00:00",
+   "recorded": "2026-12-04T09:12:00+00:00",
+   "source": "IDP",
+   "type": "SESSION_REVOKE",
+   "label": "CTX",
+   "stage": "S22-Response",
+   "note": "Containment"
+  },
+  {
+   "event_id": "EVT-02073",
+   "true_utc": "2026-12-04T09:14:10+00:00",
+   "recorded": "2026-12-04T09:14:10+00:00",
+   "source": "IDP",
+   "type": "MFA_METHOD_REMOVED",
+   "label": "CTX",
+   "stage": "S22-Response",
+   "note": "Attacker TOTP device removed"
+  },
+  {
+   "event_id": "EVT-02085",
+   "true_utc": "2026-12-04T09:31:02+00:00",
+   "recorded": "2026-12-04T09:31:02+00:00",
+   "source": "IDP",
+   "type": "AUTH_FAILURE",
+   "label": "CTX",
+   "stage": "S22-Response",
+   "note": "Attacker retries after reset, fails"
+  }
+ ]
+}
