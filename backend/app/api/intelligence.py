@@ -53,6 +53,14 @@ from app.services.activity_service import record_activity
 from app.services.analysis_orchestrator import filter_analyzable_evidence
 from app.services.gap_detection_service import detect_evidence_gaps, review_evidence_gap
 from app.services.integrity_service import verify_evidence_integrity
+from app.services.interactive_guard import (
+    acquire_interactive_ml_slot,
+    compute_cache_key,
+    compute_investigation_data_version,
+    get_cached_result,
+    invalidate_investigation_cache,
+    set_cached_result,
+)
 from app.services.narrative_service import build_investigation_narrative
 from app.services.nl_search_service import execute_natural_language_search
 from app.services.provenance_service import (
@@ -60,6 +68,11 @@ from app.services.provenance_service import (
     backfill_missing_provenance,
     log_provenance_event,
     reverify_evidence_and_log,
+)
+from app.services.quota_service import (
+    check_guest_feature_enabled,
+    guard_evidence_mutation,
+    workspace_operation,
 )
 from app.services.readiness_service import compute_readiness_assessment
 
@@ -100,24 +113,45 @@ def get_evidence_gaps(
         .order_by(EvidenceGap.created_at.desc())
         .all()
     )
-    # Auto-run initial gap detection on legacy analyzed investigations if empty but records exist
+    # Auto-run initial gap detection on legacy analyzed investigations only ONCE per data version
     if not all_gaps:
         ev_files = filter_analyzable_evidence(
             db.query(EvidenceFile).filter(EvidenceFile.investigation_id == investigation_id).all()
         )
         recs = db.query(EvidenceRecord).filter(EvidenceRecord.investigation_id == investigation_id).all()
         if ev_files and recs:
-            all_gaps = detect_evidence_gaps(
+            data_version = compute_investigation_data_version(db, investigation_id)
+            marker_key = compute_cache_key("gaps_checked", {"inv": investigation_id})
+            already_checked = get_cached_result(
                 db,
-                investigation_id,
-                ev_files,
-                recs,
-                db.query(ExtractedEntity).filter(ExtractedEntity.investigation_id == investigation_id).all(),
-                db.query(TimelineEvent).filter(TimelineEvent.investigation_id == investigation_id).all(),
-                db.query(ConsistencyFinding).filter(ConsistencyFinding.investigation_id == investigation_id).all(),
-                db.query(EntityResolutionCandidate).filter(EntityResolutionCandidate.investigation_id == investigation_id).all(),
+                owner_uid=current_user.uid,
+                investigation_id=investigation_id,
+                cache_key=marker_key,
+                data_version=data_version,
             )
-            db.commit()
+            if already_checked is None:
+                with acquire_interactive_ml_slot(db, raise_on_busy=False) as acquired:
+                    if acquired:
+                        all_gaps = detect_evidence_gaps(
+                            db,
+                            investigation_id,
+                            ev_files,
+                            recs,
+                            db.query(ExtractedEntity).filter(ExtractedEntity.investigation_id == investigation_id).all(),
+                            db.query(TimelineEvent).filter(TimelineEvent.investigation_id == investigation_id).all(),
+                            db.query(ConsistencyFinding).filter(ConsistencyFinding.investigation_id == investigation_id).all(),
+                            db.query(EntityResolutionCandidate).filter(EntityResolutionCandidate.investigation_id == investigation_id).all(),
+                        )
+                        db.commit()
+                        new_version = compute_investigation_data_version(db, investigation_id)
+                        set_cached_result(
+                            db,
+                            owner_uid=current_user.uid,
+                            investigation_id=investigation_id,
+                            cache_key=marker_key,
+                            data_version=new_version,
+                            payload={"checked": True, "count": len(all_gaps)},
+                        )
 
     by_category = {}
     by_status = {}
@@ -156,18 +190,23 @@ def refresh_evidence_gaps(
     current_user: WorkspaceUser = Depends(get_current_user),
 ):
     get_owned_investigation(db, investigation_id, current_user.uid)
-    detect_evidence_gaps(
-        db,
-        investigation_id,
-        filter_analyzable_evidence(db.query(EvidenceFile).filter(EvidenceFile.investigation_id == investigation_id).all()),
-        db.query(EvidenceRecord).filter(EvidenceRecord.investigation_id == investigation_id).all(),
-        db.query(ExtractedEntity).filter(ExtractedEntity.investigation_id == investigation_id).all(),
-        db.query(TimelineEvent).filter(TimelineEvent.investigation_id == investigation_id).all(),
-        db.query(ConsistencyFinding).filter(ConsistencyFinding.investigation_id == investigation_id).all(),
-        db.query(EntityResolutionCandidate).filter(EntityResolutionCandidate.investigation_id == investigation_id).all(),
-    )
-    _recompute_readiness_for_inv(db, investigation_id)
-    db.commit()
+    check_guest_feature_enabled(current_user, "ml")
+    with workspace_operation(db, current_user, "REFRESH_GAPS", investigation_id):
+        guard_evidence_mutation(db, current_user, investigation_id)
+        with acquire_interactive_ml_slot(db, raise_on_busy=True):
+            detect_evidence_gaps(
+                db,
+                investigation_id,
+                filter_analyzable_evidence(db.query(EvidenceFile).filter(EvidenceFile.investigation_id == investigation_id).all()),
+                db.query(EvidenceRecord).filter(EvidenceRecord.investigation_id == investigation_id).all(),
+                db.query(ExtractedEntity).filter(ExtractedEntity.investigation_id == investigation_id).all(),
+                db.query(TimelineEvent).filter(TimelineEvent.investigation_id == investigation_id).all(),
+                db.query(ConsistencyFinding).filter(ConsistencyFinding.investigation_id == investigation_id).all(),
+                db.query(EntityResolutionCandidate).filter(EntityResolutionCandidate.investigation_id == investigation_id).all(),
+            )
+            _recompute_readiness_for_inv(db, investigation_id)
+            invalidate_investigation_cache(db, investigation_id)
+            db.commit()
     return get_evidence_gaps(investigation_id, None, None, db, current_user)
 
 
@@ -326,22 +365,24 @@ def get_investigation_narrative(
         .first()
     )
     if not narrative:
-        narrative = build_investigation_narrative(
-            db,
-            inv,
-            evidence_files=filter_analyzable_evidence(
-                db.query(EvidenceFile).filter(EvidenceFile.investigation_id == investigation_id).all()
-            ),
-            records=db.query(EvidenceRecord).filter(EvidenceRecord.investigation_id == investigation_id).all(),
-            entities=db.query(ExtractedEntity).filter(ExtractedEntity.investigation_id == investigation_id).all(),
-            timeline_events=db.query(TimelineEvent).filter(TimelineEvent.investigation_id == investigation_id).all(),
-            consistency_findings=db.query(ConsistencyFinding).filter(ConsistencyFinding.investigation_id == investigation_id).all(),
-            ecve_findings=db.query(ECVEFinding).filter(ECVEFinding.investigation_id == investigation_id).all(),
-            entity_candidates=db.query(EntityResolutionCandidate).filter(EntityResolutionCandidate.investigation_id == investigation_id).all(),
-            evidence_gaps=db.query(EvidenceGap).filter(EvidenceGap.investigation_id == investigation_id).all(),
-        )
-        db.commit()
-        db.refresh(narrative)
+        with workspace_operation(db, current_user, "BUILD_NARRATIVE", investigation_id):
+            with acquire_interactive_ml_slot(db, raise_on_busy=True):
+                narrative = build_investigation_narrative(
+                    db,
+                    inv,
+                    evidence_files=filter_analyzable_evidence(
+                        db.query(EvidenceFile).filter(EvidenceFile.investigation_id == investigation_id).all()
+                    ),
+                    records=db.query(EvidenceRecord).filter(EvidenceRecord.investigation_id == investigation_id).all(),
+                    entities=db.query(ExtractedEntity).filter(ExtractedEntity.investigation_id == investigation_id).all(),
+                    timeline_events=db.query(TimelineEvent).filter(TimelineEvent.investigation_id == investigation_id).all(),
+                    consistency_findings=db.query(ConsistencyFinding).filter(ConsistencyFinding.investigation_id == investigation_id).all(),
+                    ecve_findings=db.query(ECVEFinding).filter(ECVEFinding.investigation_id == investigation_id).all(),
+                    entity_candidates=db.query(EntityResolutionCandidate).filter(EntityResolutionCandidate.investigation_id == investigation_id).all(),
+                    evidence_gaps=db.query(EvidenceGap).filter(EvidenceGap.investigation_id == investigation_id).all(),
+                )
+                db.commit()
+                db.refresh(narrative)
     return InvestigationNarrativeResponse.model_validate(narrative)
 
 
@@ -390,23 +431,28 @@ def regenerate_investigation_narrative(
     current_user: WorkspaceUser = Depends(get_current_user),
 ):
     inv = get_owned_investigation(db, investigation_id, current_user.uid)
-    narrative = build_investigation_narrative(
-        db,
-        inv,
-        evidence_files=filter_analyzable_evidence(
-            db.query(EvidenceFile).filter(EvidenceFile.investigation_id == investigation_id).all()
-        ),
-        records=db.query(EvidenceRecord).filter(EvidenceRecord.investigation_id == investigation_id).all(),
-        entities=db.query(ExtractedEntity).filter(ExtractedEntity.investigation_id == investigation_id).all(),
-        timeline_events=db.query(TimelineEvent).filter(TimelineEvent.investigation_id == investigation_id).all(),
-        consistency_findings=db.query(ConsistencyFinding).filter(ConsistencyFinding.investigation_id == investigation_id).all(),
-        ecve_findings=db.query(ECVEFinding).filter(ECVEFinding.investigation_id == investigation_id).all(),
-        entity_candidates=db.query(EntityResolutionCandidate).filter(EntityResolutionCandidate.investigation_id == investigation_id).all(),
-        evidence_gaps=db.query(EvidenceGap).filter(EvidenceGap.investigation_id == investigation_id).all(),
-        overwrite_user_summary=True,
-    )
-    db.commit()
-    db.refresh(narrative)
+    check_guest_feature_enabled(current_user, "ml")
+    with workspace_operation(db, current_user, "REGENERATE_NARRATIVE", investigation_id):
+        guard_evidence_mutation(db, current_user, investigation_id)
+        with acquire_interactive_ml_slot(db, raise_on_busy=True):
+            narrative = build_investigation_narrative(
+                db,
+                inv,
+                evidence_files=filter_analyzable_evidence(
+                    db.query(EvidenceFile).filter(EvidenceFile.investigation_id == investigation_id).all()
+                ),
+                records=db.query(EvidenceRecord).filter(EvidenceRecord.investigation_id == investigation_id).all(),
+                entities=db.query(ExtractedEntity).filter(ExtractedEntity.investigation_id == investigation_id).all(),
+                timeline_events=db.query(TimelineEvent).filter(TimelineEvent.investigation_id == investigation_id).all(),
+                consistency_findings=db.query(ConsistencyFinding).filter(ConsistencyFinding.investigation_id == investigation_id).all(),
+                ecve_findings=db.query(ECVEFinding).filter(ECVEFinding.investigation_id == investigation_id).all(),
+                entity_candidates=db.query(EntityResolutionCandidate).filter(EntityResolutionCandidate.investigation_id == investigation_id).all(),
+                evidence_gaps=db.query(EvidenceGap).filter(EvidenceGap.investigation_id == investigation_id).all(),
+                overwrite_user_summary=True,
+            )
+            invalidate_investigation_cache(db, investigation_id)
+            db.commit()
+            db.refresh(narrative)
     return InvestigationNarrativeResponse.model_validate(narrative)
 
 
@@ -418,8 +464,15 @@ def get_investigation_readiness(
     db: Session = Depends(get_db),
     current_user: WorkspaceUser = Depends(get_current_user),
 ):
+    get_owned_investigation(db, investigation_id, current_user.uid)
+    existing = (
+        db.query(ReadinessAssessment)
+        .filter(ReadinessAssessment.investigation_id == investigation_id)
+        .first()
+    )
+    if existing is not None:
+        return ReadinessAssessmentResponse.model_validate(existing)
     with db_write_lock:
-        get_owned_investigation(db, investigation_id, current_user.uid)
         readiness = _recompute_readiness_for_inv(db, investigation_id)
         db.commit()
         db.refresh(readiness)
@@ -431,12 +484,33 @@ def get_investigation_readiness(
 @router.get("/search/{investigation_id}/nl", response_model=NLSearchResponse)
 def natural_language_search(
     investigation_id: str,
-    q: str = Query(..., min_length=2),
+    q: str = Query(..., min_length=2, max_length=256),
     db: Session = Depends(get_db),
     current_user: WorkspaceUser = Depends(get_current_user),
 ):
     get_owned_investigation(db, investigation_id, current_user.uid)
-    payload = execute_natural_language_search(db, investigation_id, q)
+    data_version = compute_investigation_data_version(db, investigation_id)
+    cache_key = compute_cache_key("nl_search", {"q": q.strip().lower()})
+    cached = get_cached_result(
+        db,
+        owner_uid=current_user.uid,
+        investigation_id=investigation_id,
+        cache_key=cache_key,
+        data_version=data_version,
+    )
+    if cached is not None:
+        return NLSearchResponse(**cached)
+
+    with acquire_interactive_ml_slot(db, raise_on_busy=True):
+        payload = execute_natural_language_search(db, investigation_id, q)
+    set_cached_result(
+        db,
+        owner_uid=current_user.uid,
+        investigation_id=investigation_id,
+        cache_key=cache_key,
+        data_version=data_version,
+        payload=payload,
+    )
     return NLSearchResponse(**payload)
 
 

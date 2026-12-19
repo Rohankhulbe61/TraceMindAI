@@ -41,9 +41,12 @@ from app.services.activity_service import record_activity
 from app.services.analysis_job_service import execute_analysis_sync
 from app.services.analysis_orchestrator import get_effective_config
 from app.services.demo_service import load_demo_investigation
+from pathlib import Path
 from app.services.quota_service import (
     check_guest_feature_enabled,
     enforce_investigation_creation_quota,
+    enforce_upload_quota,
+    workspace_operation,
 )
 
 _DEMO_USER_LOCKS_GUARD = threading.Lock()
@@ -464,23 +467,38 @@ def load_demo_dataset(
                 },
             )
 
-        enforce_investigation_creation_quota(db, current_user)
-
-        # Ingest demo investigation without running ML yet, then execute via quota-protected job service
-        res = load_demo_investigation(db, run_analysis=False, owner_uid=current_user.uid)
-        inv = (
-            db.query(Investigation)
-            .filter(Investigation.id == res["investigation_id"], Investigation.owner_uid == current_user.uid)
-            .first()
-        )
-        try:
-            analysis_summary = execute_analysis_sync(db, current_user, inv)
-        except Exception:
-            # Clean up the newly created demo investigation if quota/capacity blocked analysis before execution
-            if inv is not None:
-                db.delete(inv)
-                db.commit()
-            raise
+        with workspace_operation(db, current_user, "DEMO_LOAD"):
+            enforce_investigation_creation_quota(db, current_user)
+            # Ingest demo investigation without running ML yet, then execute via quota-protected job service
+            res = load_demo_investigation(db, run_analysis=False, owner_uid=current_user.uid,
+                before_ingest=lambda inv_id, count, size: enforce_upload_quota(db, current_user, inv_id, count, size))
+            inv = (
+                db.query(Investigation)
+                .filter(Investigation.id == res["investigation_id"], Investigation.owner_uid == current_user.uid)
+                .first()
+            )
+            try:
+                analysis_summary = execute_analysis_sync(db, current_user, inv)
+            except Exception:
+                # Clean up the newly created demo investigation & files if quota/capacity blocked analysis
+                if inv is not None:
+                    ev_rows = db.query(EvidenceFile).filter(EvidenceFile.investigation_id == inv.id).all()
+                    cloud_refs = [ev.cloud_storage_path for ev in ev_rows if ev.cloud_storage_path]
+                    disk_paths = [p for ev in ev_rows for p in (ev.original_path, ev.working_path) if p]
+                    db.delete(inv)
+                    db.commit()
+                    from app.services.storage_service import delete_object_pair
+                    for ref in cloud_refs:
+                        try:
+                            delete_object_pair(ref)
+                        except Exception:
+                            pass
+                    for raw_p in disk_paths:
+                        try:
+                            Path(raw_p).unlink(missing_ok=True)
+                        except OSError:
+                            pass
+                raise
 
         res["analysis"] = analysis_summary
         record_activity(

@@ -10,6 +10,13 @@ from app.database import get_db
 from app.models.entities import EvidenceRecord, TimelineEvent
 from app.schemas.schemas import TimelineEventResponse, TimelineResponse
 from app.services.embedding_service import _record_vectors, get_embedding_model, reuse_record_vectors
+from app.services.interactive_guard import (
+    acquire_interactive_ml_slot,
+    compute_cache_key,
+    compute_investigation_data_version,
+    get_cached_result,
+    set_cached_result,
+)
 from app.services.timeline_service import build_advanced_timeline_insights
 
 router = APIRouter(prefix="/api/timeline", tags=["ChronoTrace"])
@@ -57,29 +64,65 @@ def _fetch_timeline(
     missing_count = sum(1 for e in events if e.timestamp_status == "MISSING_TIMESTAMP")
     discrepancy_count = sum(1 for e in events if e.timestamp_status == "DISCREPANCY_FLAGGED")
 
-    with reuse_record_vectors():
-        if len(events) >= 2:
-            _, status_label = get_embedding_model()
-            cache = _record_vectors.get()
-            if cache is not None:
-                import numpy as np
+    data_version = compute_investigation_data_version(db, investigation_id)
+    cache_key = compute_cache_key(
+        "timeline_insights",
+        {
+            "source_filename": source_filename or "",
+            "category": (category or "").upper(),
+            "timestamp_status": (timestamp_status or "").upper(),
+            "entity": (entity or "").strip().lower(),
+            "transaction_only": bool(transaction_only),
+            "q": (q or "").strip().lower(),
+        },
+    )
+    cached_insights = get_cached_result(
+        db,
+        owner_uid=owner_uid,
+        investigation_id=investigation_id,
+        cache_key=cache_key,
+        data_version=data_version,
+    )
+    if cached_insights is not None:
+        insights = cached_insights
+    else:
+        with acquire_interactive_ml_slot(db, raise_on_busy=False) as acquired:
+            if not acquired:
+                # Graceful degradation keeps timeline exploration available under ML load
+                insights = build_advanced_timeline_insights(events, include_semantic=False)
+                insights["clustering_backend"] = "deferred-busy"
+            else:
+                with reuse_record_vectors():
+                    if len(events) >= 2:
+                        _, status_label = get_embedding_model()
+                        cache = _record_vectors.get()
+                        if cache is not None:
+                            import numpy as np
 
-                rec_ids = {e.record_id for e in events if e.record_id}
-                rows = (
-                    db.query(EvidenceRecord.content, EvidenceRecord.embedding_json)
-                    .filter(
-                        EvidenceRecord.investigation_id == investigation_id,
-                        EvidenceRecord.id.in_(rec_ids),
-                        EvidenceRecord.embedding_model == status_label,
-                    )
-                    .all()
+                            rec_ids = {e.record_id for e in events if e.record_id}
+                            rows = (
+                                db.query(EvidenceRecord.content, EvidenceRecord.embedding_json)
+                                .filter(
+                                    EvidenceRecord.investigation_id == investigation_id,
+                                    EvidenceRecord.id.in_(rec_ids),
+                                    EvidenceRecord.embedding_model == status_label,
+                                )
+                                .all()
+                            )
+                            for content, emb in rows:
+                                if emb:
+                                    vec = np.asarray(emb, dtype=np.float32)
+                                    cache.setdefault(content, vec)
+                                    cache.setdefault((content or "")[:500], vec)
+                    insights = build_advanced_timeline_insights(events)
+                set_cached_result(
+                    db,
+                    owner_uid=owner_uid,
+                    investigation_id=investigation_id,
+                    cache_key=cache_key,
+                    data_version=data_version,
+                    payload=insights,
                 )
-                for content, emb in rows:
-                    if emb:
-                        vec = np.asarray(emb, dtype=np.float32)
-                        cache.setdefault(content, vec)
-                        cache.setdefault((content or "")[:500], vec)
-        insights = build_advanced_timeline_insights(events)
 
     return TimelineResponse(
         investigation_id=investigation_id,

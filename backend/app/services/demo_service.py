@@ -167,6 +167,7 @@ def load_demo_investigation(
     run_analysis: bool = True,
     owner_uid: str = "local-default",
     fixed_id: Optional[str] = None,
+    before_ingest=None,
 ) -> Dict:
     """Create a synthetic demo investigation scoped to owner_uid, ingest all 8 files, and run pipeline."""
     target_id = fixed_id or generate_id("DEMO")
@@ -202,7 +203,7 @@ def load_demo_investigation(
         )
         db.add(inv)
         try:
-            db.commit()
+            db.flush()
         except IntegrityError:
             db.rollback()
             existing = (
@@ -222,10 +223,14 @@ def load_demo_investigation(
         db.refresh(inv)
 
         ingested_ids = []
-        for fname, mime, payload in generate_synthetic_demo_files():
-            ev = ingest_evidence_bytes(db, inv, fname, mime, payload, owner_uid=owner_uid, storage_mode="LOCAL")
+        files = generate_synthetic_demo_files()
+        if before_ingest:
+            before_ingest(inv.id, len(files), sum(len(payload) for _, _, payload in files))
+        for fname, mime, payload in files:
+            ev = ingest_evidence_bytes(db, inv, fname, mime, payload, owner_uid=owner_uid, storage_mode="LOCAL", auto_commit=False)
             ingested_ids.append(ev.id)
 
+        db.commit()
         analysis_summary = None
         if run_analysis:
             analysis_summary = run_investigation_analysis(db, inv)

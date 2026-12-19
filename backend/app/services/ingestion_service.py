@@ -137,7 +137,7 @@ def ingest_evidence_bytes(
         created_disk_paths.append(working_path)
 
     effective_storage_mode = storage_mode if storage_mode in {"LOCAL", "CLOUD"} else "LOCAL"
-    effective_cloud_path = cloud_storage_path
+    effective_cloud_path = None
     if settings.is_durable_object_storage:
         from app.services.storage_service import build_object_key, store_object_bytes
 

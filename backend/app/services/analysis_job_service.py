@@ -1,22 +1,27 @@
 """Bounded ML analysis job queue, concurrency protection, duplicate guard, and stale recovery."""
 
 from datetime import datetime, timedelta, timezone
+from contextlib import contextmanager
 import logging
 import threading
-from typing import Any, Dict, List, Optional
+import time
+from typing import Any, Dict, Optional
 
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.auth.supabase_auth import WorkspaceUser
 from app.config import settings
-from app.models.entities import AnalysisJob, EvidenceFile, Investigation
+from app.models.entities import AnalysisJob, EvidenceFile, Investigation, QuotaReservation
 from app.services.activity_service import record_activity
 from app.services.analysis_orchestrator import run_investigation_analysis
+from app.services.interactive_guard import invalidate_investigation_cache
+from app.services.local_file_cleanup_service import sweep_replica_local_files_safe
 from app.services.quota_service import (
     check_guest_feature_enabled,
     enforce_analysis_record_limit,
-    finalize_quota_reservation,
+    acquire_guard,
+    check_workspace,
     get_effective_limits,
     reserve_analysis_quota,
 )
@@ -24,8 +29,11 @@ from app.utils.security import generate_id
 
 logger = logging.getLogger(__name__)
 
-_JOB_LOCK = threading.Lock()
-_DISPATCH_LOCK = threading.Lock()
+
+class LeaseLostError(RuntimeError):
+    """Raised when an analysis worker loses its database lease mid-pipeline."""
+
+
 
 
 def _utcnow() -> datetime:
@@ -41,23 +49,35 @@ def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
 
 
 def recover_stale_jobs(db: Session) -> int:
-    """Mark abandoned RUNNING jobs whose heartbeat expired as FAILED so capacity recovers cleanly."""
+    acquire_guard(db, "analysis")
     cutoff = _utcnow() - timedelta(seconds=settings.analysis_job_stale_seconds)
-    stale_jobs = (
-        db.query(AnalysisJob)
-        .filter(AnalysisJob.status == "RUNNING", AnalysisJob.heartbeat_at < cutoff)
-        .all()
+    query = db.query(AnalysisJob).filter(
+        AnalysisJob.status == "RUNNING", AnalysisJob.heartbeat_at < cutoff
     )
-    if not stale_jobs:
-        return 0
-    now = _utcnow()
-    for job in stale_jobs:
+    if db.get_bind().dialect.name == "postgresql":
+        query = query.with_for_update(skip_locked=True)
+    stale = query.populate_existing().all()
+    for job in stale:
         job.status = "FAILED"
         job.stage = "STALE_RECOVERED"
-        job.completed_at = now
-        job.error_message = "Analysis worker did not complete before timeout; slot recovered automatically."
-    db.commit()
-    return len(stale_jobs)
+        job.error_message = "Worker stopped renewing its lease."
+        job.completed_at = _utcnow()
+        _set_usage(db, job, "FAILED")
+    if stale:
+        db.commit()
+    return len(stale)
+
+
+def _set_usage(db, job, status):
+    db.query(QuotaReservation).filter_by(job_id=job.id).update(
+        {"status": status, "updated_at": _utcnow()}, synchronize_session=False
+    )
+
+
+def _priority(job):
+    # Five minutes of investigator priority, then FIFO regardless of account type.
+    created = _as_utc(job.created_at)
+    return (created + timedelta(minutes=5 if job.account_type == "guest" else 0), created, job.id)
 
 
 def _validate_analyzable_investigation(db: Session, investigation_id: str) -> None:
@@ -89,7 +109,7 @@ def _compute_queue_position(db: Session, job: AnalysisJob) -> Optional[int]:
     # Fair priority: approved investigators ahead of queued guests, FIFO within tier
     ordered = sorted(
         queued,
-        key=lambda j: (0 if j.account_type == "investigator" else 1, _as_utc(j.created_at) or _utcnow()),
+        key=_priority,
     )
     for idx, item in enumerate(ordered, start=1):
         if item.id == job.id:
@@ -124,135 +144,176 @@ def serialize_job(db: Session, job: AnalysisJob) -> Dict[str, Any]:
     }
 
 
-def _run_job_execution(
-    session_factory: sessionmaker,
-    job_id: str,
-    reservation_id: Optional[str],
-    user_email: str,
-) -> None:
-    db = session_factory()
+def _owned_run(db, job_id):
+    return db.query(AnalysisJob).filter(
+        AnalysisJob.id == job_id, AnalysisJob.status == "RUNNING",
+        AnalysisJob.heartbeat_at >= _utcnow() - timedelta(seconds=settings.analysis_job_stale_seconds)
+    )
+
+
+@contextmanager
+def _heartbeat(factory, job_id):
+    stopped = threading.Event()
+
+    def renew():
+        while not stopped.wait(min(15, settings.analysis_job_stale_seconds / 3)):
+            try:
+                with factory.begin() as db:
+                    if not _owned_run(db, job_id).update({"heartbeat_at": _utcnow()}, synchronize_session=False):
+                        return
+            except Exception:
+                logger.warning("Heartbeat unavailable for job %s", job_id)
+
+    thread = threading.Thread(target=renew, name="analysis-heartbeat", daemon=True)
+    thread.start()
     try:
-        job = db.query(AnalysisJob).filter(AnalysisJob.id == job_id).first()
-        if not job or job.status == "CANCELLED":
-            if reservation_id:
-                finalize_quota_reservation(db, reservation_id, "RELEASED")
-            return
-
-        inv = (
-            db.query(Investigation)
-            .filter(Investigation.id == job.investigation_id, Investigation.owner_uid == job.owner_uid)
-            .first()
-        )
-        if not inv:
-            job.status = "FAILED"
-            job.stage = "FAILED"
-            job.completed_at = _utcnow()
-            job.error_message = "Investigation no longer exists."
-            db.commit()
-            if reservation_id:
-                finalize_quota_reservation(db, reservation_id, "RELEASED")
-            return
-
-        params = dict(job.params_json or {})
-        job.stage = "ANALYZING_PIPELINE"
-        job.heartbeat_at = _utcnow()
-        db.commit()
-
-        result = run_investigation_analysis(
-            db=db,
-            investigation=inv,
-            w_e=params.get("weight_semantic"),
-            w_m=params.get("weight_entity"),
-            w_t=params.get("weight_temporal"),
-            threshold=params.get("correlation_threshold"),
-        )
-        # Convert datetime fields for JSON storage
-        serializable_result = dict(result)
-        if hasattr(serializable_result.get("ran_at"), "isoformat"):
-            serializable_result["ran_at"] = serializable_result["ran_at"].isoformat()
-
-        job.status = "COMPLETED"
-        job.stage = "COMPLETED"
-        job.result_json = serializable_result
-        job.completed_at = _utcnow()
-        job.heartbeat_at = _utcnow()
-        db.commit()
-
-        if reservation_id:
-            finalize_quota_reservation(db, reservation_id, "COMPLETED")
-
-        record_activity(
-            db,
-            owner_uid=job.owner_uid,
-            event_type="ANALYSIS_COMPLETED",
-            title=f"AI analysis completed on {inv.id} ({result['ecve_findings_created']} ECVE findings)",
-            actor_email=user_email,
-            investigation_id=inv.id,
-            target_id=inv.id,
-            notify_level="info",
-            notify_message=(
-                f"Generated {result['timeline_events_created']} timeline events, "
-                f"{result['consistency_findings_created']} consistency flags, and "
-                f"{result['ecve_findings_created']} ECVE items requiring verification."
-            ),
-        )
-    except Exception as exc:
-        logger.exception("Analysis job %s failed", job_id)
-        db.rollback()
-        job = db.query(AnalysisJob).filter(AnalysisJob.id == job_id).first()
-        if job and job.status != "CANCELLED":
-            job.status = "FAILED"
-            job.stage = "FAILED"
-            job.error_message = str(exc)[:1000]
-            job.completed_at = _utcnow()
-            job.heartbeat_at = _utcnow()
-            db.commit()
-        if reservation_id:
-            finalize_quota_reservation(db, reservation_id, "FAILED")
+        yield
     finally:
-        db.close()
-        _pump_queue(session_factory)
+        stopped.set()
+        thread.join(timeout=1)
 
 
-def _pump_queue(session_factory: sessionmaker) -> None:
-    """Promote eligible queued jobs up to GLOBAL_MAX_CONCURRENT_ANALYSES with fair priority."""
-    with _DISPATCH_LOCK:
-        db = session_factory()
+def _execute(factory, job_id):
+    def _update_stage(stage_name: str) -> None:
+        with factory.begin() as stage_db:
+            updated = _owned_run(stage_db, job_id).update(
+                {"stage": stage_name, "heartbeat_at": _utcnow()},
+                synchronize_session=False,
+            )
+            if not updated:
+                raise LeaseLostError("Analysis worker lost its lease.")
+
+    with factory() as db:
+        owns_run = False
         try:
-            recover_stale_jobs(db)
-            running_count = db.query(AnalysisJob).filter(AnalysisJob.status == "RUNNING").count()
-            if running_count >= settings.global_max_concurrent_analyses:
-                return
-            slots = settings.global_max_concurrent_analyses - running_count
-            queued = db.query(AnalysisJob).filter(AnalysisJob.status == "QUEUED").all()
-            if not queued:
-                return
-            ordered = sorted(
-                queued,
-                key=lambda j: (0 if j.account_type == "investigator" else 1, _as_utc(j.created_at) or _utcnow()),
-            )
-            to_start = ordered[:slots]
-            started_payloads = []
-            now = _utcnow()
-            for job in to_start:
-                job.status = "RUNNING"
-                job.stage = "STARTING"
-                job.started_at = now
-                job.heartbeat_at = now
-                params = dict(job.params_json or {})
-                started_payloads.append((job.id, params.get("reservation_id"), params.get("actor_email", "")))
+            # STARTING can be consumed once. Recovery terminates a job permanently.
+            if not _owned_run(db, job_id).filter_by(stage="STARTING").update(
+                {"stage": "ANALYZING_PIPELINE"}, synchronize_session=False
+            ):
+                raise LeaseLostError("Analysis lease is unavailable.")
+            job = db.get(AnalysisJob, job_id)
+            params = dict(job.params_json or {})
+            inv_id, uid, acct_type = job.investigation_id, job.owner_uid, job.account_type
+            check_workspace(db, WorkspaceUser(uid=uid, account_type=acct_type))
             db.commit()
-        finally:
-            db.close()
+            owns_run = True
+            with _heartbeat(factory, job_id):
+                inv = db.query(Investigation).filter_by(id=inv_id, owner_uid=uid).one()
+                result = run_investigation_analysis(
+                    db=db,
+                    investigation=inv,
+                    w_e=params.get("weight_semantic"),
+                    w_m=params.get("weight_entity"),
+                    w_t=params.get("weight_temporal"),
+                    threshold=params.get("correlation_threshold"),
+                    auto_commit=False,
+                    detached_inference=True,
+                    progress_callback=_update_stage,
+                )
+                payload = dict(result)
+                payload["ran_at"] = payload["ran_at"].isoformat()
+                invalidate_investigation_cache(db, inv_id)
+                # The conditional update fences every derived write in this transaction.
+                if not _owned_run(db, job_id).update({
+                    "status": "COMPLETED", "stage": "COMPLETED", "result_json": payload,
+                    "completed_at": _utcnow()
+                }, synchronize_session=False):
+                    raise LeaseLostError("Analysis worker lost its lease.")
+                _set_usage(db, job, "COMPLETED")
+                db.commit()
+            return result
+        except LeaseLostError:
+            db.rollback()
+            raise
+        except Exception:
+            db.rollback()
+            if owns_run and _owned_run(db, job_id).update({
+                "status": "FAILED", "stage": "FAILED", "error_message": "Analysis failed.",
+                "completed_at": _utcnow()
+            }, synchronize_session=False):
+                _set_usage(db, db.get(AnalysisJob, job_id), "FAILED")
+                db.commit()
+            raise
 
-        for jid, res_id, actor_email in started_payloads:
-            t = threading.Thread(
-                target=_run_job_execution,
-                args=(session_factory, jid, res_id, actor_email),
-                name=f"tm-analysis-{jid}",
-                daemon=True,
-            )
-            t.start()
+
+def _run_job_execution(factory, job_id):
+    try:
+        result = _execute(factory, job_id)
+        with factory() as db:
+            job = db.get(AnalysisJob, job_id)
+            if job:
+                record_activity(db, owner_uid=job.owner_uid, event_type="ANALYSIS_COMPLETED",
+                    title=f"AI analysis completed on {job.investigation_id}",
+                    actor_email=(job.params_json or {}).get("actor_email", ""),
+                    investigation_id=job.investigation_id, target_id=job.investigation_id,
+                    notify_level="info", notify_message=f"Generated {result['timeline_events_created']} timeline events.")
+    except Exception:
+        logger.exception("Analysis worker failed for %s", job_id)
+    finally:
+        _pump_queue(factory)
+
+
+def _claim_jobs(db):
+    acquire_guard(db, "analysis")
+    running = db.query(AnalysisJob).filter_by(status="RUNNING").count()
+    slots = max(0, settings.global_max_concurrent_analyses - running)
+    claimed = []
+    for job in sorted(db.query(AnalysisJob).filter_by(status="QUEUED").all(), key=_priority):
+        user = WorkspaceUser(uid=job.owner_uid, account_type=job.account_type)
+        try:
+            check_workspace(db, user)
+            check_guest_feature_enabled(user, "ml")
+            enforce_analysis_record_limit(db, user, job.investigation_id)
+        except HTTPException:
+            job.status = job.stage = "CANCELLED"
+            job.completed_at = _utcnow()
+            _set_usage(db, job, "RELEASED")
+            continue
+        if len(claimed) < slots:
+            job.status = "RUNNING"
+            job.stage = "STARTING"
+            job.started_at = job.heartbeat_at = _utcnow()
+            _set_usage(db, job, "RUNNING")
+            claimed.append(job.id)
+    db.commit()
+    return claimed
+
+
+def _pump_queue(factory):
+    with factory() as db:
+        recover_stale_jobs(db)
+        claimed = _claim_jobs(db)
+    for job_id in claimed:
+        threading.Thread(target=_run_job_execution, args=(factory, job_id),
+                         name=f"analysis-{job_id}", daemon=True).start()
+
+
+def poll_queue(factory, stopped):
+    last_local_sweep = 0.0
+    while not stopped.is_set():
+        try:
+            _pump_queue(factory)
+        except Exception:
+            logger.exception("Queue poll failed")
+        now_mono = time.monotonic()
+        if (now_mono - last_local_sweep) >= 600.0:
+            last_local_sweep = now_mono
+            sweep_replica_local_files_safe(factory)
+        stopped.wait(5)
+
+
+@contextmanager
+def _admission(db, user):
+    if not settings.analysis_accepting_jobs:
+        raise HTTPException(503, "Analysis submissions are temporarily paused.")
+    recover_stale_jobs(db)
+    acquire_guard(db, "analysis")
+    check_workspace(db, user)
+    try:
+        yield
+    except Exception:
+        db.rollback()
+        raise
 
 
 def submit_analysis_job(
@@ -268,8 +329,7 @@ def submit_analysis_job(
     _validate_analyzable_investigation(db, investigation.id)
     enforce_analysis_record_limit(db, user, investigation.id)
 
-    with _JOB_LOCK:
-        recover_stale_jobs(db)
+    with _admission(db, user):
 
         # Duplicate / idempotency check
         existing_active = (
@@ -286,15 +346,12 @@ def submit_analysis_job(
             return serialize_job(db, existing_active), False
 
         if idempotency_key:
-            recent_cutoff = _utcnow() - timedelta(minutes=5)
             idem_job = (
                 db.query(AnalysisJob)
                 .filter(
                     AnalysisJob.investigation_id == investigation.id,
                     AnalysisJob.owner_uid == user.uid,
                     AnalysisJob.idempotency_key == idempotency_key,
-                    AnalysisJob.created_at >= recent_cutoff,
-                    AnalysisJob.status.in_(["QUEUED", "RUNNING", "COMPLETED"]),
                 )
                 .order_by(AnalysisJob.created_at.desc())
                 .first()
@@ -368,7 +425,7 @@ def submit_analysis_job(
         db.refresh(job)
 
         bind = db.get_bind()
-        session_factory = sessionmaker(autocommit=False, autoflush=False, bind=bind, future=True)
+        session_factory = sessionmaker(autocommit=False, expire_on_commit=False, autoflush=False, bind=bind, future=True)
 
     _pump_queue(session_factory)
 
@@ -380,28 +437,26 @@ def submit_analysis_job(
 
 def cancel_analysis_job(db: Session, user: WorkspaceUser, job_id: str) -> Dict[str, Any]:
     """Cancel a QUEUED analysis job owned by the current user and release its quota reservation."""
-    with _JOB_LOCK:
-        job = (
-            db.query(AnalysisJob)
-            .filter(AnalysisJob.id == job_id, AnalysisJob.owner_uid == user.uid)
-            .first()
+    acquire_guard(db, "analysis")
+    job = (
+        db.query(AnalysisJob)
+        .filter(AnalysisJob.id == job_id, AnalysisJob.owner_uid == user.uid)
+        .first()
+    )
+    if not job:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Analysis job not found.")
+    if job.status != "QUEUED":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Cannot cancel job in state '{job.status}'. Only queued jobs can be cancelled.",
         )
-        if not job:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Analysis job not found.")
-        if job.status != "QUEUED":
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=f"Cannot cancel job in state '{job.status}'. Only queued jobs can be cancelled.",
-            )
-        job.status = "CANCELLED"
-        job.stage = "CANCELLED"
-        job.completed_at = _utcnow()
-        res_id = (job.params_json or {}).get("reservation_id")
-        db.commit()
-        if res_id:
-            finalize_quota_reservation(db, res_id, "RELEASED")
-        db.refresh(job)
-        return serialize_job(db, job)
+    job.status = "CANCELLED"
+    job.stage = "CANCELLED"
+    job.completed_at = _utcnow()
+    _set_usage(db, job, "RELEASED")
+    db.commit()
+    db.refresh(job)
+    return serialize_job(db, job)
 
 
 def execute_analysis_sync(
@@ -419,8 +474,7 @@ def execute_analysis_sync(
     _validate_analyzable_investigation(db, investigation.id)
     enforce_analysis_record_limit(db, user, investigation.id)
 
-    with _JOB_LOCK:
-        recover_stale_jobs(db)
+    with _admission(db, user):
         existing_active = (
             db.query(AnalysisJob)
             .filter(
@@ -441,7 +495,11 @@ def execute_analysis_sync(
             )
 
         running_global = db.query(AnalysisJob).filter(AnalysisJob.status == "RUNNING").count()
-        if running_global >= settings.global_max_concurrent_analyses:
+        active_user = db.query(AnalysisJob).filter(AnalysisJob.owner_uid == user.uid,
+            AnalysisJob.status.in_(["QUEUED", "RUNNING"])).count()
+        if active_user >= get_effective_limits(user.account_type)["max_concurrent_analyses"]:
+            raise HTTPException(429, "Another analysis is active for this workspace.", headers={"Retry-After": "15"})
+        if running_global >= settings.global_max_concurrent_analyses or db.query(AnalysisJob).filter_by(status="QUEUED").first():
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                 detail={
@@ -455,13 +513,14 @@ def execute_analysis_sync(
         job_id = generate_id("JOB")
         reservation = reserve_analysis_quota(db, user, investigation.id, job_id=job_id)
         now = _utcnow()
+        reservation.status = "RUNNING"
         job = AnalysisJob(
             id=job_id,
             investigation_id=investigation.id,
             owner_uid=user.uid,
             account_type=user.account_type,
             status="RUNNING",
-            stage="ANALYZING_PIPELINE",
+            stage="STARTING",
             params_json={
                 "weight_semantic": w_e,
                 "weight_entity": w_m,
@@ -476,36 +535,5 @@ def execute_analysis_sync(
         db.add(job)
         db.commit()
 
-    try:
-        result = run_investigation_analysis(
-            db=db,
-            investigation=investigation,
-            w_e=w_e,
-            w_m=w_m,
-            w_t=w_t,
-            threshold=threshold,
-        )
-        serializable_result = dict(result)
-        if hasattr(serializable_result.get("ran_at"), "isoformat"):
-            serializable_result["ran_at"] = serializable_result["ran_at"].isoformat()
-
-        job.status = "COMPLETED"
-        job.stage = "COMPLETED"
-        job.result_json = serializable_result
-        job.completed_at = _utcnow()
-        job.heartbeat_at = _utcnow()
-        db.commit()
-        finalize_quota_reservation(db, reservation.id, "COMPLETED")
-        return result
-    except Exception as exc:
-        db.rollback()
-        job = db.query(AnalysisJob).filter(AnalysisJob.id == job_id).first()
-        if job:
-            job.status = "FAILED"
-            job.stage = "FAILED"
-            job.error_message = str(exc)[:1000]
-            job.completed_at = _utcnow()
-            job.heartbeat_at = _utcnow()
-            db.commit()
-        finalize_quota_reservation(db, reservation.id, "FAILED")
-        raise
+    factory = sessionmaker(bind=db.get_bind(), autoflush=False, expire_on_commit=False)
+    return _execute(factory, job_id)

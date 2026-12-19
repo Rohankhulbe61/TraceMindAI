@@ -1,7 +1,7 @@
 """Pipeline orchestrator executing TraceMind Core, ChronoTrace, EvidenceX, and ECVE."""
 
 from datetime import datetime, timezone
-from typing import Dict, List, Optional
+from typing import Callable, Dict, List, Optional
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
@@ -69,6 +69,8 @@ def run_investigation_analysis(
     w_t: Optional[float] = None,
     threshold: Optional[float] = None,
     auto_commit: bool = True,
+    detached_inference: bool = False,
+    progress_callback: Optional[Callable[[str], None]] = None,
 ) -> Dict:
     """Execute the complete AI processing pipeline on an investigation's working evidence."""
     with profile("analysis"), db_write_lock, reuse_record_vectors():
@@ -80,6 +82,8 @@ def run_investigation_analysis(
             w_t=w_t,
             threshold=threshold,
             auto_commit=auto_commit,
+            detached_inference=detached_inference,
+            progress_callback=progress_callback,
         )
 
 
@@ -93,7 +97,7 @@ def filter_analyzable_evidence(evidence_files: List[EvidenceFile]) -> List[Evide
 
 
 @timed("entity_extraction")
-def _extract_entities(db, investigation, records):
+def _extract_entities(investigation_id, records):
     nlp_backend = "none"
     extracted_entity_rows = []
     signals = {}
@@ -120,7 +124,7 @@ def _extract_entities(db, investigation, records):
             extracted_entity_rows.append(
                 ExtractedEntity(
                     id=generate_id("ENT"),
-                    investigation_id=investigation.id,
+                    investigation_id=investigation_id,
                     evidence_id=rec.evidence_id,
                     record_id=rec.id,
                     entity_type=ent["entity_type"],
@@ -130,8 +134,6 @@ def _extract_entities(db, investigation, records):
                     extraction_method=ent["extraction_method"],
                 )
             )
-    if extracted_entity_rows:
-        db.bulk_save_objects(extracted_entity_rows)
     return extracted_entity_rows, nlp_backend, signals
 
 
@@ -143,7 +145,16 @@ def _run_investigation_analysis_impl(
     w_t: Optional[float] = None,
     threshold: Optional[float] = None,
     auto_commit: bool = True,
+    detached_inference: bool = False,
+    progress_callback: Optional[Callable[[str], None]] = None,
 ) -> Dict:
+    def _emit_stage(stage_name: str, *, detached_only: bool = False) -> None:
+        if progress_callback is None:
+            return
+        if detached_only and db.get_bind().dialect.name == "sqlite" and db.in_transaction():
+            return
+        progress_callback(stage_name)
+
     cfg = get_effective_config(db)
     profile = db.query(UserProfile).filter(UserProfile.uid == investigation.owner_uid).first()
     eff_we = w_e if w_e is not None else (profile.weight_semantic if profile else cfg.weight_semantic)
@@ -167,6 +178,28 @@ def _run_investigation_analysis_impl(
     )
     # Exclude non-incident documentation/container records from analytical engines while keeping files inspectable
     records = [r for r in all_records if r.evidence_id in incident_ids]
+    investigation_id = investigation.id
+    if detached_inference:
+        # Snapshot loaded records, release the read transaction during NLP and embedding inference.
+        for record in all_records:
+            db.expunge(record)
+        db.commit()
+    # STEP 3: Entity Extraction
+    _emit_stage("EXTRACTING_ENTITIES", detached_only=True)
+    extracted_entity_rows, nlp_backend, signals = _extract_entities(investigation_id, records)
+
+    # STEP 4 & 5: Embeddings (cached) + Cross-Source Correlation
+    _emit_stage("CORRELATING_EVIDENCE", detached_only=True)
+    correlations, emb_backend = discover_cross_source_correlations(
+        records,
+        w_e=eff_we,
+        w_m=eff_wm,
+        w_t=eff_wt,
+        threshold=eff_thr,
+    )
+
+    if detached_inference:
+        db.add_all(all_records)
     for non_inc_rec in all_records:
         if non_inc_rec.evidence_id not in incident_ids:
             non_inc_rec.entities_json = []
@@ -203,19 +236,11 @@ def _run_investigation_analysis_impl(
     db.query(ECVEFinding).filter(ECVEFinding.investigation_id == investigation.id).delete()
     db.flush()
 
-    # STEP 3: Entity Extraction
-    extracted_entity_rows, nlp_backend, signals = _extract_entities(db, investigation, records)
-
-    # STEP 4 & 5: Embeddings (cached) + Cross-Source Correlation
-    correlations, emb_backend = discover_cross_source_correlations(
-        records,
-        w_e=eff_we,
-        w_m=eff_wm,
-        w_t=eff_wt,
-        threshold=eff_thr,
-    )
+    if extracted_entity_rows:
+        db.bulk_save_objects(extracted_entity_rows)
 
     # STEP 6: ChronoTrace Timeline Reconstruction
+    _emit_stage("BUILDING_TIMELINE", detached_only=True)
     timeline_events = reconstruct_timeline(investigation.id, evidence_files, records, nlp_by_rec=signals)
     for evt in timeline_events:
         if (evt.record_id, evt.event_category) in prior_tl_reviews:
@@ -224,6 +249,7 @@ def _run_investigation_analysis_impl(
         db.add_all(timeline_events)
 
     # STEP 7: EvidenceX Consistency Analysis
+    _emit_stage("ANALYZING_CONSISTENCY", detached_only=True)
     consistency_findings = analyze_consistency(
         investigation.id, evidence_files, records, timeline_events, nlp_by_rec=signals
     )
@@ -235,6 +261,7 @@ def _run_investigation_analysis_impl(
         db.add_all(consistency_findings)
 
     # STEP 8: ECVE Classification
+    _emit_stage("CLASSIFYING_FINDINGS", detached_only=True)
     ecve_findings = build_ecve_findings(
         investigation.id,
         records,
@@ -250,6 +277,7 @@ def _run_investigation_analysis_impl(
         db.add_all(ecve_findings)
 
     # STEP 9: Cross-Source Entity Resolution (Human confirmation required before merge)
+    _emit_stage("ENTITY_RESOLUTION", detached_only=True)
     entity_candidates = generate_entity_resolution_candidates(
         db, investigation.id, records, extracted_entity_rows
     )
@@ -260,6 +288,7 @@ def _run_investigation_analysis_impl(
     )
 
     # STEP 11: Reproducible 8-Category Evidence Gap Detection
+    _emit_stage("DETECTING_GAPS", detached_only=True)
     evidence_gaps = detect_evidence_gaps(
         db,
         investigation.id,
@@ -273,6 +302,7 @@ def _run_investigation_analysis_impl(
     )
 
     # STEP 12: Investigation Narrative Builder & Readiness Assessment
+    _emit_stage("BUILDING_NARRATIVE", detached_only=True)
     build_investigation_narrative(
         db,
         investigation,
@@ -325,6 +355,7 @@ def _run_investigation_analysis_impl(
 
     now = datetime.now(timezone.utc)
     investigation.last_analyzed_at = now
+    _emit_stage("PERSISTING_RESULTS", detached_only=True)
     if auto_commit:
         with stage("commit"):
             db.commit()

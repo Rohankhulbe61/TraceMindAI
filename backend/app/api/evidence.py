@@ -1,6 +1,7 @@
 """Evidence upload, inspection, preview, download, and SHA-256 integrity API routes."""
 
-import json
+import logging
+from app.config import settings
 from pathlib import Path
 from typing import List, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
@@ -49,12 +50,17 @@ from app.services.archive_service import (
 )
 from app.services.ingestion_service import ingest_evidence_bytes
 from app.services.integrity_service import verify_evidence_integrity
+from app.services.interactive_guard import invalidate_investigation_cache
 from app.services.provenance_service import log_provenance_event
 from app.services.quota_service import (
     check_guest_feature_enabled,
     enforce_upload_quota,
+    guard_evidence_mutation,
     get_effective_limits,
+    workspace_operation,
 )
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/evidence", tags=["Evidence"])
 
@@ -121,54 +127,72 @@ async def upload_evidence(
     max_file_bytes = int(limits["max_file_size_bytes"])
     file_payloads: List[tuple[UploadFile, bytes]] = []
     total_bytes = 0
+    if len(files) > limits["max_files_per_investigation"]:
+        raise HTTPException(413, "Too many files in one upload.")
     for up_file in files:
-        raw_bytes = await up_file.read()
+        raw_bytes = await up_file.read(max_file_bytes + 1)
         if len(raw_bytes) > max_file_bytes:
             raise HTTPException(
                 status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
                 detail=f"File '{up_file.filename or 'evidence'}' exceeds maximum allowed size of {limits['max_file_size_mb']} MB.",
             )
         total_bytes += len(raw_bytes)
+        if total_bytes > settings.max_request_mb * 1024**2:
+            raise HTTPException(413, "Upload request too large.")
         file_payloads.append((up_file, raw_bytes))
 
-    enforce_upload_quota(db, current_user, inv.id, len(file_payloads), total_bytes)
+    with workspace_operation(db, current_user, "UPLOAD", inv.id):
+        enforce_upload_quota(db, current_user, inv.id, len(file_payloads), total_bytes)
 
-    cloud_paths_map = {}
-    if cloud_paths_json:
+        ingested: List[EvidenceFile] = []
+        created_cloud_refs: List[str] = []
+        created_disk_paths: List[Path] = []
         try:
-            cloud_paths_map = json.loads(cloud_paths_json) or {}
+            for up_file, raw_bytes in file_payloads:
+                fname = up_file.filename or "evidence.txt"
+                ev = ingest_evidence_bytes(
+                    db=db,
+                    investigation=inv,
+                    filename=fname,
+                    content_type=up_file.content_type or "application/octet-stream",
+                    raw_bytes=raw_bytes,
+                    owner_uid=current_user.uid,
+                    storage_mode=storage_mode.upper(),
+                    auto_commit=False,
+                    created_cloud_refs=created_cloud_refs,
+                    created_disk_paths=created_disk_paths,
+                    max_file_size_bytes=max_file_bytes,
+                )
+                ingested.append(ev)
+
+            invalidate_investigation_cache(db, inv.id)
+            record_activity(
+                db,
+                owner_uid=current_user.uid,
+                event_type="EVIDENCE_UPLOADED",
+                title=f"Ingested {len(ingested)} evidence file(s) into {inv.id}",
+                actor_email=current_user.email,
+                investigation_id=inv.id,
+                target_id=ingested[0].id if ingested else None,
+                notify_level="success",
+                notify_message=f"Evidence processing completed for {len(ingested)} file(s) ({storage_mode.upper()} mode).",
+            )
+            return _enrich_evidence_list(db, ingested)
         except Exception:
-            cloud_paths_map = {}
+            db.rollback()
+            from app.services.storage_service import delete_object_pair
 
-    ingested: List[EvidenceFile] = []
-    for up_file, raw_bytes in file_payloads:
-        fname = up_file.filename or "evidence.txt"
-        ev = ingest_evidence_bytes(
-            db=db,
-            investigation=inv,
-            filename=fname,
-            content_type=up_file.content_type or "application/octet-stream",
-            raw_bytes=raw_bytes,
-            owner_uid=current_user.uid,
-            storage_mode=storage_mode.upper(),
-            cloud_storage_path=cloud_paths_map.get(fname),
-            auto_commit=False,
-            max_file_size_bytes=max_file_bytes,
-        )
-        ingested.append(ev)
-
-    record_activity(
-        db,
-        owner_uid=current_user.uid,
-        event_type="EVIDENCE_UPLOADED",
-        title=f"Ingested {len(ingested)} evidence file(s) into {inv.id}",
-        actor_email=current_user.email,
-        investigation_id=inv.id,
-        target_id=ingested[0].id if ingested else None,
-        notify_level="success",
-        notify_message=f"Evidence processing completed for {len(ingested)} file(s) ({storage_mode.upper()} mode).",
-    )
-    return _enrich_evidence_list(db, ingested)
+            for ref in created_cloud_refs:
+                try:
+                    delete_object_pair(ref)
+                except Exception:
+                    logger.warning("Failed to clean up orphaned cloud object after upload rollback.")
+            for p in created_disk_paths:
+                try:
+                    p.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            raise
 
 
 @router.post("/archive/upload-session", response_model=ArchiveUploadSessionResponse)
@@ -180,16 +204,18 @@ def authorize_archive_upload_session(
     inv = get_owned_investigation(db, payload.investigation_id, current_user.uid)
     check_guest_feature_enabled(current_user, "uploads")
     limits = get_effective_limits(current_user.account_type)
-    enforce_upload_quota(db, current_user, inv.id, 1, payload.file_size)
-    session_info = create_archive_upload_session(
-        db=db,
-        investigation=inv,
-        filename=payload.filename,
-        file_size=payload.file_size,
-        content_type=payload.content_type,
-        owner_uid=current_user.uid,
-        max_compressed_bytes=limits["max_archive_compressed_bytes"],
-    )
+    with workspace_operation(db, current_user, "ARCHIVE_SESSION", inv.id):
+        enforce_upload_quota(db, current_user, inv.id, 1,
+            limits["max_archive_compressed_bytes"] if settings.active_object_storage_backend == "supabase" else payload.file_size)
+        session_info = create_archive_upload_session(
+            db=db,
+            investigation=inv,
+            filename=payload.filename,
+            file_size=payload.file_size,
+            content_type=payload.content_type,
+            owner_uid=current_user.uid,
+            max_compressed_bytes=limits["max_archive_compressed_bytes"],
+        )
     return ArchiveUploadSessionResponse(**session_info)
 
 
@@ -202,16 +228,17 @@ def preview_direct_staged_archive(
     inv = get_owned_investigation(db, payload.investigation_id, current_user.uid)
     check_guest_feature_enabled(current_user, "uploads")
     limits = get_effective_limits(current_user.account_type)
-    preview = preview_staged_zip_archive(
-        db=db,
-        investigation=inv,
-        staging_id=payload.staging_id,
-        owner_uid=current_user.uid,
-        max_compressed_bytes=limits["max_archive_compressed_bytes"],
-        max_uncompressed_bytes=limits["max_archive_extracted_size_bytes"],
-        max_file_count=limits["max_archive_files"],
-        max_single_file_bytes=limits["max_file_size_bytes"],
-    )
+    with workspace_operation(db, current_user, "ARCHIVE_PREVIEW", inv.id):
+        preview = preview_staged_zip_archive(
+            db=db,
+            investigation=inv,
+            staging_id=payload.staging_id,
+            owner_uid=current_user.uid,
+            max_compressed_bytes=limits["max_archive_compressed_bytes"],
+            max_uncompressed_bytes=limits["max_archive_extracted_size_bytes"],
+            max_file_count=limits["max_archive_files"],
+            max_single_file_bytes=limits["max_file_size_bytes"],
+        )
     return ArchivePreviewResponse(**preview)
 
 
@@ -234,19 +261,21 @@ async def preview_archive_upload(
     inv = get_owned_investigation(db, investigation_id, current_user.uid)
     check_guest_feature_enabled(current_user, "uploads")
     limits = get_effective_limits(current_user.account_type)
-    raw_bytes = await file.read()
-    preview = preview_zip_archive(
-        db=db,
-        investigation=inv,
-        filename=file.filename or "evidence_archive.zip",
-        content_type=file.content_type or "application/zip",
-        raw_bytes=raw_bytes,
-        owner_uid=current_user.uid,
-        max_compressed_bytes=limits["max_archive_compressed_bytes"],
-        max_uncompressed_bytes=limits["max_archive_extracted_size_bytes"],
-        max_file_count=limits["max_archive_files"],
-        max_single_file_bytes=limits["max_file_size_bytes"],
-    )
+    raw_bytes = await file.read(limits["max_archive_compressed_bytes"] + 1)
+    with workspace_operation(db, current_user, "ARCHIVE_PREVIEW", inv.id):
+        enforce_upload_quota(db, current_user, inv.id, 1, len(raw_bytes))
+        preview = preview_zip_archive(
+            db=db,
+            investigation=inv,
+            filename=file.filename or "evidence_archive.zip",
+            content_type=file.content_type or "application/zip",
+            raw_bytes=raw_bytes,
+            owner_uid=current_user.uid,
+            max_compressed_bytes=limits["max_archive_compressed_bytes"],
+            max_uncompressed_bytes=limits["max_archive_extracted_size_bytes"],
+            max_file_count=limits["max_archive_files"],
+            max_single_file_bytes=limits["max_file_size_bytes"],
+        )
     return ArchivePreviewResponse(**preview)
 
 
@@ -256,7 +285,7 @@ def confirm_archive_import(
     db: Session = Depends(get_db),
     current_user: WorkspaceUser = Depends(get_current_user),
 ):
-    with db_write_lock:
+    with workspace_operation(db, current_user, "ARCHIVE_IMPORT", payload.investigation_id), db_write_lock:
         inv = get_owned_investigation(db, payload.investigation_id, current_user.uid)
         check_guest_feature_enabled(current_user, "uploads")
         limits = get_effective_limits(current_user.account_type)
@@ -273,7 +302,7 @@ def confirm_archive_import(
             max_file_count=limits["max_archive_files"],
             max_single_file_bytes=limits["max_file_size_bytes"],
             before_register_fn=lambda cnt, total_sz: enforce_upload_quota(
-                db, current_user, inv.id, cnt + 1, total_sz
+                db, current_user, inv.id, cnt + 1, total_sz, replacing_stage=payload.preview_token
             ),
         )
         record_activity(
@@ -407,9 +436,10 @@ def delete_evidence_item(
     current_user: WorkspaceUser = Depends(get_current_user),
 ):
     """Delete an evidence file and purge derived findings/groups/gaps inside one transaction while preserving audit history."""
-    with db_write_lock:
+    with workspace_operation(db, current_user, "DELETE_EVIDENCE"), db_write_lock:
         ev = get_owned_evidence(db, evidence_id, current_user.uid)
         inv_id = ev.investigation_id
+        guard_evidence_mutation(db, current_user, inv_id)
         fname = ev.original_filename
         is_container = bool(getattr(ev, "is_archive_container", False))
         paths_to_remove = [Path(p) for p in (ev.original_path, ev.working_path) if p]
@@ -463,6 +493,7 @@ def delete_evidence_item(
         db.query(EvidenceRecord).filter(EvidenceRecord.evidence_id == evidence_id).delete(synchronize_session=False)
         db.query(InvestigationNarrative).filter(InvestigationNarrative.investigation_id == inv_id).delete(synchronize_session=False)
         db.query(ReadinessAssessment).filter(ReadinessAssessment.investigation_id == inv_id).delete(synchronize_session=False)
+        invalidate_investigation_cache(db, inv_id)
 
         db.expire(ev, ["entities", "records"])
         db.delete(ev)
@@ -490,7 +521,10 @@ def delete_evidence_item(
         if cloud_ref_to_remove:
             from app.services.storage_service import delete_object_pair
 
-            delete_object_pair(cloud_ref_to_remove)
+            try:
+                delete_object_pair(cloud_ref_to_remove)
+            except Exception as exc:
+                logger.warning("Failed to delete cloud object for evidence %s: %s", evidence_id, type(exc).__name__)
 
         record_activity(
             db,
