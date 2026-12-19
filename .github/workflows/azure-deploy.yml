@@ -35,7 +35,7 @@ jobs:
       IMAGE: tracemindregistry.azurecr.io/tracemind-backend:${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
       SUFFIX: ci-${{ github.run_id }}-${{ github.run_attempt }}
       AZURE_CORE_OUTPUT: none
-      DEPLOYMENT_ACCESS_MODE: restricted
+      DEPLOYMENT_ACCESS_MODE: public
     steps:
       - uses: actions/checkout@v4
         with:
@@ -98,14 +98,22 @@ jobs:
       - name: Verify target and publish versioned image
         run: |
           set -euo pipefail
-          test "$DEPLOYMENT_ACCESS_MODE" = restricted
-          az containerapp show -g "$GROUP" -n "$APP" -o json | jq -e '
+          case "$DEPLOYMENT_ACCESS_MODE" in
+            public|restricted) ;;
+            *) echo "Invalid deployment access mode."; exit 1 ;;
+          esac
+          az containerapp show -g "$GROUP" -n "$APP" -o json | jq -e --arg mode "$DEPLOYMENT_ACCESS_MODE" '
             (.properties.configuration.activeRevisionsMode | ascii_downcase) == "single"
             and (.properties.template.containers | length) == 1
             and (.properties.template.containers[0].image | startswith("tracemindregistry.azurecr.io/tracemind-backend:"))
-            and (.properties.configuration.ingress.ipSecurityRestrictions | length) == 1
-            and .properties.configuration.ingress.ipSecurityRestrictions[0].action == "Allow"
-            and (.properties.configuration.ingress.ipSecurityRestrictions[0].ipAddressRange | endswith("/32"))
+            and .properties.configuration.ingress.external == true
+            and (if $mode == "public" then
+              (.properties.configuration.ingress.ipSecurityRestrictions // [] | length) == 0
+            else
+              (.properties.configuration.ingress.ipSecurityRestrictions | length) == 1
+              and .properties.configuration.ingress.ipSecurityRestrictions[0].action == "Allow"
+              and (.properties.configuration.ingress.ipSecurityRestrictions[0].ipAddressRange | endswith("/32"))
+            end)
           ' >/dev/null || { echo "Unexpected app, revision mode or IP restriction. Deployment stopped."; exit 1; }
           az acr login --name "$REGISTRY"
           docker push "$IMAGE"
