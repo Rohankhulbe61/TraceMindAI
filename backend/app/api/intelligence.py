@@ -307,7 +307,7 @@ def reverify_evidence_hash(
     current_user: WorkspaceUser = Depends(get_current_user),
 ):
     ev = get_owned_evidence(db, evidence_id, current_user.uid)
-    result = reverify_evidence_and_log(db, ev, actor="Lead Investigator")
+    result = reverify_evidence_and_log(db, ev, actor=_resolve_reviewer_identity(None, current_user))
     return result
 
 

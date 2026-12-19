@@ -1,13 +1,14 @@
-"""TraceMind Core Analysis, Graph, and Semantic Search API routes."""
+"""TraceMind Core Analysis, Queued Job Execution, Graph, and Semantic Search API routes."""
 
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.auth.local_workspace import WorkspaceUser, get_current_user
 from app.auth.ownership import get_owned_investigation
-from app.database import db_write_lock, get_db
+from app.database import get_db
 from app.models.entities import (
+    AnalysisJob,
     ECVEFinding,
     EntityResolutionCandidate,
     EvidenceFile,
@@ -17,6 +18,7 @@ from app.models.entities import (
     TimelineEvent,
 )
 from app.schemas.schemas import (
+    AnalysisJobResponse,
     AnalysisRunRequest,
     AnalysisRunSummary,
     ECVEFindingResponse,
@@ -24,7 +26,14 @@ from app.schemas.schemas import (
     SearchResponse,
 )
 from app.services.activity_service import record_activity
-from app.services.analysis_orchestrator import filter_analyzable_evidence, run_investigation_analysis
+from app.services.analysis_job_service import (
+    cancel_analysis_job,
+    execute_analysis_sync,
+    recover_stale_jobs,
+    serialize_job,
+    submit_analysis_job,
+)
+from app.services.analysis_orchestrator import filter_analyzable_evidence
 from app.services.correlation_service import build_evidence_graph, search_records
 
 router = APIRouter(prefix="/api/analysis", tags=["Analysis"])
@@ -37,50 +46,110 @@ def run_analysis(
     db: Session = Depends(get_db),
     current_user: WorkspaceUser = Depends(get_current_user),
 ):
-    with db_write_lock:
-        inv = get_owned_investigation(db, investigation_id, current_user.uid)
+    inv = get_owned_investigation(db, investigation_id, current_user.uid)
+    req = payload or AnalysisRunRequest()
+    result = execute_analysis_sync(
+        db=db,
+        user=current_user,
+        investigation=inv,
+        w_e=req.weight_semantic,
+        w_m=req.weight_entity,
+        w_t=req.weight_temporal,
+        threshold=req.correlation_threshold,
+    )
 
-        ev_count = (
-            db.query(EvidenceFile)
-            .filter(
-                EvidenceFile.investigation_id == investigation_id,
-                EvidenceFile.is_archive_container.is_(False),
-                EvidenceFile.file_format != "ZIP",
-            )
-            .count()
-        )
-        if ev_count == 0:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Cannot run analysis: no analyzable evidence files uploaded for this investigation.",
-            )
+    record_activity(
+        db,
+        owner_uid=current_user.uid,
+        event_type="ANALYSIS_COMPLETED",
+        title=f"AI analysis completed on {inv.id} ({result['ecve_findings_created']} ECVE findings)",
+        actor_email=current_user.email,
+        investigation_id=inv.id,
+        target_id=inv.id,
+        notify_level="info",
+        notify_message=(
+            f"Generated {result['timeline_events_created']} timeline events, "
+            f"{result['consistency_findings_created']} consistency flags, and "
+            f"{result['ecve_findings_created']} ECVE items requiring verification."
+        ),
+    )
+    return AnalysisRunSummary(**result)
 
-        req = payload or AnalysisRunRequest()
-        result = run_investigation_analysis(
-            db=db,
-            investigation=inv,
-            w_e=req.weight_semantic,
-            w_m=req.weight_entity,
-            w_t=req.weight_temporal,
-            threshold=req.correlation_threshold,
-        )
 
-        record_activity(
-            db,
-            owner_uid=current_user.uid,
-            event_type="ANALYSIS_COMPLETED",
-            title=f"AI analysis completed on {inv.id} ({result['ecve_findings_created']} ECVE findings)",
-            actor_email=current_user.email,
-            investigation_id=inv.id,
-            target_id=inv.id,
-            notify_level="info",
-            notify_message=(
-                f"Generated {result['timeline_events_created']} timeline events, "
-                f"{result['consistency_findings_created']} consistency flags, and "
-                f"{result['ecve_findings_created']} ECVE items requiring verification."
-            ),
+@router.post("/{investigation_id}/jobs", response_model=AnalysisJobResponse)
+def enqueue_analysis_job(
+    investigation_id: str,
+    response: Response,
+    payload: Optional[AnalysisRunRequest] = None,
+    db: Session = Depends(get_db),
+    current_user: WorkspaceUser = Depends(get_current_user),
+):
+    inv = get_owned_investigation(db, investigation_id, current_user.uid)
+    req = payload or AnalysisRunRequest()
+    job_dict, created_new = submit_analysis_job(
+        db=db,
+        user=current_user,
+        investigation=inv,
+        params={
+            "weight_semantic": req.weight_semantic,
+            "weight_entity": req.weight_entity,
+            "weight_temporal": req.weight_temporal,
+            "correlation_threshold": req.correlation_threshold,
+        },
+        idempotency_key=req.idempotency_key,
+    )
+    response.status_code = status.HTTP_202_ACCEPTED if created_new else status.HTTP_200_OK
+    return AnalysisJobResponse(**job_dict)
+
+
+@router.get("/{investigation_id}/jobs/active", response_model=Optional[AnalysisJobResponse])
+def get_active_investigation_job(
+    investigation_id: str,
+    db: Session = Depends(get_db),
+    current_user: WorkspaceUser = Depends(get_current_user),
+):
+    get_owned_investigation(db, investigation_id, current_user.uid)
+    recover_stale_jobs(db)
+    job = (
+        db.query(AnalysisJob)
+        .filter(
+            AnalysisJob.investigation_id == investigation_id,
+            AnalysisJob.owner_uid == current_user.uid,
+            AnalysisJob.status.in_(["QUEUED", "RUNNING"]),
         )
-        return AnalysisRunSummary(**result)
+        .order_by(AnalysisJob.created_at.desc())
+        .first()
+    )
+    if not job:
+        return None
+    return AnalysisJobResponse(**serialize_job(db, job))
+
+
+@router.get("/jobs/{job_id}", response_model=AnalysisJobResponse)
+def get_analysis_job_status(
+    job_id: str,
+    db: Session = Depends(get_db),
+    current_user: WorkspaceUser = Depends(get_current_user),
+):
+    recover_stale_jobs(db)
+    job = (
+        db.query(AnalysisJob)
+        .filter(AnalysisJob.id == job_id, AnalysisJob.owner_uid == current_user.uid)
+        .first()
+    )
+    if not job:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Analysis job not found.")
+    return AnalysisJobResponse(**serialize_job(db, job))
+
+
+@router.post("/jobs/{job_id}/cancel", response_model=AnalysisJobResponse)
+def cancel_queued_analysis_job(
+    job_id: str,
+    db: Session = Depends(get_db),
+    current_user: WorkspaceUser = Depends(get_current_user),
+):
+    job_dict = cancel_analysis_job(db, current_user, job_id)
+    return AnalysisJobResponse(**job_dict)
 
 
 @router.get("/{investigation_id}/results")

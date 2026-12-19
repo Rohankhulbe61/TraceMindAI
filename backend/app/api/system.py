@@ -1,7 +1,9 @@
 """System health, user profile, dashboard metrics, global search, activity, notifications, demo, settings."""
 
+from datetime import datetime, timedelta, timezone
+import threading
 from typing import List
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -12,6 +14,7 @@ from app.auth.ownership import ensure_vercel_demo_if_empty
 from app.database import get_db
 from app.models.entities import (
     ActivityEvent,
+    AnalysisJob,
     ConsistencyFinding,
     ECVEFinding,
     EvidenceFile,
@@ -35,8 +38,16 @@ from app.schemas.schemas import (
     UserProfileUpdate,
 )
 from app.services.activity_service import record_activity
+from app.services.analysis_job_service import execute_analysis_sync
 from app.services.analysis_orchestrator import get_effective_config
 from app.services.demo_service import load_demo_investigation
+from app.services.quota_service import (
+    check_guest_feature_enabled,
+    enforce_investigation_creation_quota,
+)
+
+_DEMO_USER_LOCKS_GUARD = threading.Lock()
+_DEMO_USER_LOCKS: dict[str, threading.Lock] = {}
 
 router = APIRouter(prefix="/api", tags=["System"])
 
@@ -52,7 +63,9 @@ def health_check():
         "status": "healthy",
         "service": "TraceMind AI Backend",
         "version": "2.0.0",
-        "workspace_mode": "local",
+        "workspace_mode": "supabase-auth",
+        "auth_configured": settings.is_auth_configured,
+        "guest_mode_enabled": settings.guest_mode_enabled,
         "database_backend": db_backend,
         "object_storage_backend": storage_backend,
         "durable_persistence": bool(
@@ -61,8 +74,8 @@ def health_check():
         ),
         "ephemeral_fallback_active": ephemeral_runtime,
         "disclaimer": (
-            "Investigative assistance prototype for local workspace use; configure authentication and "
-            "access control before any public deployment."
+            "TraceMind AI investigative assistance prototype. Authentication and workspace "
+            "isolation are enforced on all protected routes."
         ),
     }
 
@@ -416,19 +429,74 @@ def load_demo_dataset(
     db: Session = Depends(get_db),
     current_user: WorkspaceUser = Depends(get_current_user),
 ):
-    res = load_demo_investigation(db, run_analysis=True, owner_uid=current_user.uid)
-    record_activity(
-        db,
-        owner_uid=current_user.uid,
-        event_type="DEMO_LOADED",
-        title=f"Loaded synthetic demonstration investigation {res['investigation_id']}",
-        actor_email=current_user.email,
-        investigation_id=res["investigation_id"],
-        target_id=res["investigation_id"],
-        notify_level="info",
-        notify_message="Synthetic demonstration dataset ingested and analyzed.",
-    )
-    return res
+    check_guest_feature_enabled(current_user, "uploads")
+    check_guest_feature_enabled(current_user, "ml")
+
+    with _DEMO_USER_LOCKS_GUARD:
+        user_lock = _DEMO_USER_LOCKS.setdefault(current_user.uid, threading.Lock())
+
+    if not user_lock.acquire(blocking=False):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "DEMO_LOAD_IN_PROGRESS",
+                "message": "Synthetic demo dataset load is already in progress for your workspace.",
+            },
+        )
+    try:
+        # Prevent rapid duplicate demo creation when a demo was just loaded or is currently analyzing
+        active_demo_job = (
+            db.query(AnalysisJob)
+            .join(Investigation, AnalysisJob.investigation_id == Investigation.id)
+            .filter(
+                AnalysisJob.owner_uid == current_user.uid,
+                Investigation.is_demo.is_(True),
+                AnalysisJob.status.in_(["QUEUED", "RUNNING"]),
+            )
+            .first()
+        )
+        if active_demo_job is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "code": "DEMO_LOAD_IN_PROGRESS",
+                    "message": "A demonstration analysis is already running in your workspace.",
+                },
+            )
+
+        enforce_investigation_creation_quota(db, current_user)
+
+        # Ingest demo investigation without running ML yet, then execute via quota-protected job service
+        res = load_demo_investigation(db, run_analysis=False, owner_uid=current_user.uid)
+        inv = (
+            db.query(Investigation)
+            .filter(Investigation.id == res["investigation_id"], Investigation.owner_uid == current_user.uid)
+            .first()
+        )
+        try:
+            analysis_summary = execute_analysis_sync(db, current_user, inv)
+        except Exception:
+            # Clean up the newly created demo investigation if quota/capacity blocked analysis before execution
+            if inv is not None:
+                db.delete(inv)
+                db.commit()
+            raise
+
+        res["analysis"] = analysis_summary
+        record_activity(
+            db,
+            owner_uid=current_user.uid,
+            event_type="DEMO_LOADED",
+            title=f"Loaded synthetic demonstration investigation {res['investigation_id']}",
+            actor_email=current_user.email,
+            investigation_id=res["investigation_id"],
+            target_id=res["investigation_id"],
+            notify_level="info",
+            notify_message="Synthetic demonstration dataset ingested and analyzed.",
+        )
+        return res
+    finally:
+        user_lock.release()
 
 
 @router.get("/settings", response_model=AnalysisConfigResponse)

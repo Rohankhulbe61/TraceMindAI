@@ -148,3 +148,37 @@ export function triggerBlobDownload(blob: Blob, filename: string): void {
   a.remove();
   URL.revokeObjectURL(url);
 }
+
+export function clearAllSessionEvidenceCache(): void {
+  memoryPreviews.clear();
+  memoryIntegrity.clear();
+  memoryFiles.clear();
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < window.sessionStorage.length; i += 1) {
+      const k = window.sessionStorage.key(i);
+      if (k && (k.startsWith(STORAGE_PREFIX) || k.startsWith(INTEGRITY_PREFIX))) {
+        keysToRemove.push(k);
+      }
+    }
+    keysToRemove.forEach((k) => window.sessionStorage.removeItem(k));
+  } catch {
+    // Ignore storage errors
+  }
+  try {
+    const localKeysToRemove: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const k = window.localStorage.key(i);
+      if (
+        k &&
+        k !== 'tracemind_theme_preference' &&
+        (k.startsWith('tracemind_active_inv') || k.startsWith('tracemind_recent_search'))
+      ) {
+        localKeysToRemove.push(k);
+      }
+    }
+    localKeysToRemove.forEach((k) => window.localStorage.removeItem(k));
+  } catch {
+    // Ignore storage errors
+  }
+}

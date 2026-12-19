@@ -1,7 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { api } from '../api/client';
+import { ApiError, api } from '../api/client';
 import { useTheme, type ThemePreference } from '../contexts/ThemeContext';
-import type { Investigation, NotificationItem, UserProfile } from '../types/api';
+import { useOptionalAuth } from './AuthContext';
+import type { AnalysisConfig, AnalysisJob, Investigation, NotificationItem, UserProfile } from '../types/api';
 
 export const MAX_VISIBLE_TOASTS = 2;
 export const TOAST_AUTO_DISMISS_MS = 5000;
@@ -12,9 +13,11 @@ export interface ToastItem {
   message: string;
 }
 
-export type SyncState = 'local';
+export type SyncState = 'cloud' | 'local';
 
-const LOCAL_WORKSPACE_UID = 'local-default';
+function activeInvStorageKey(uid: string): string {
+  return `tracemind_active_inv:${uid}`;
+}
 
 interface WorkspaceContextValue {
   workspaceUid: string;
@@ -39,19 +42,23 @@ interface WorkspaceContextValue {
   closeEvidenceViewer: () => void;
   commandPaletteOpen: boolean;
   setCommandPaletteOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  activeAnalysisJob: AnalysisJob | null;
+  startAnalysisJob: (investigationId: string, weights?: Partial<AnalysisConfig>) => Promise<AnalysisJob | null>;
+  cancelActiveAnalysisJob: () => Promise<void>;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | undefined>(undefined);
 
 export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { setThemePreference } = useTheme();
+  const auth = useOptionalAuth();
+  const currentUid = auth?.authSession?.uid || '';
+  const isAuthenticated = auth ? auth.status === 'authenticated' : true;
+
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
-  const syncState: SyncState = 'local';
   const [investigations, setInvestigations] = useState<Investigation[]>([]);
-  const [activeInvestigationId, setActiveInvestigationIdState] = useState<string>(
-    () => localStorage.getItem('tracemind_active_inv') || ''
-  );
-  const [loadingInvestigations, setLoadingInvestigations] = useState<boolean>(true);
+  const [activeInvestigationId, setActiveInvestigationIdState] = useState<string>('');
+  const [loadingInvestigations, setLoadingInvestigations] = useState<boolean>(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState<boolean>(false);
@@ -60,9 +67,15 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     highlightLocation?: string;
     highlightRecordId?: string;
   } | null>(null);
+  const [activeAnalysisJob, setActiveAnalysisJob] = useState<AnalysisJob | null>(null);
 
   const toastTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const toastSeqRef = useRef(0);
+  const warned80Ref = useRef<Set<string>>(new Set());
+  const jobPollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const syncState: SyncState =
+    userProfile?.storage_mode === 'CLOUD' ? 'cloud' : 'local';
 
   const dismissToast = useCallback((id: string) => {
     const timer = toastTimersRef.current.get(id);
@@ -73,7 +86,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  // Clean up timers for any toast evicted by the max-2 FIFO queue
   useEffect(() => {
     const activeIds = new Set(toasts.map((t) => t.id));
     for (const [id, timer] of toastTimersRef.current.entries()) {
@@ -84,7 +96,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   }, [toasts]);
 
-  // Clear all pending toast timers on unmount
   useEffect(() => {
     const timers = toastTimersRef.current;
     return () => {
@@ -92,6 +103,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         clearTimeout(timer);
       }
       timers.clear();
+      if (jobPollTimerRef.current) {
+        clearTimeout(jobPollTimerRef.current);
+      }
     };
   }, []);
 
@@ -99,7 +113,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     (type: ToastItem['type'], message: string) => {
       toastSeqRef.current += 1;
       const id = `${Date.now()}-${toastSeqRef.current}`;
-      // Store newest first so index 0 is upper position, index 1 is lower; cap at MAX_VISIBLE_TOASTS
       setToasts((prev) => [{ id, type, message }, ...prev].slice(0, MAX_VISIBLE_TOASTS));
       const timer = setTimeout(() => {
         toastTimersRef.current.delete(id);
@@ -110,23 +123,28 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     []
   );
 
-  const setActiveInvestigationId = useCallback((id: string) => {
-    setActiveInvestigationIdState(id);
-    if (id) {
-      localStorage.setItem('tracemind_active_inv', id);
-    } else {
-      localStorage.removeItem('tracemind_active_inv');
-    }
-  }, []);
+  const setActiveInvestigationId = useCallback(
+    (id: string) => {
+      setActiveInvestigationIdState(id);
+      const key = currentUid ? activeInvStorageKey(currentUid) : 'tracemind_active_inv';
+      if (id) {
+        localStorage.setItem(key, id);
+      } else {
+        localStorage.removeItem(key);
+      }
+    },
+    [currentUid]
+  );
 
   const refreshNotifications = useCallback(async () => {
+    if (!isAuthenticated) return;
     try {
       const list = await api.listNotifications();
       setNotifications(list);
     } catch {
       // Ignore transient errors
     }
-  }, []);
+  }, [isAuthenticated]);
 
   const markAllNotificationsRead = useCallback(async () => {
     try {
@@ -138,6 +156,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   }, []);
 
   const loadWorkspaceProfile = useCallback(async () => {
+    if (!isAuthenticated) return;
     try {
       const prof = await api.getProfile();
       setUserProfile(prof);
@@ -151,9 +170,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
       }
     } catch {
-      // Backend handles fallback smoothly
+      // Handled gracefully
     }
-  }, [setThemePreference]);
+  }, [isAuthenticated, setThemePreference]);
 
   const updateWorkspaceProfile = useCallback(async (patch: Partial<UserProfile>) => {
     const updated = await api.updateProfile(patch);
@@ -162,12 +181,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   }, []);
 
   const refreshInvestigations = useCallback(async () => {
+    if (!isAuthenticated) return [];
     setLoadingInvestigations(true);
     try {
       const list = await api.listInvestigations();
       setInvestigations(list);
+      const key = currentUid ? activeInvStorageKey(currentUid) : 'tracemind_active_inv';
       if (list.length > 0) {
-        const stored = localStorage.getItem('tracemind_active_inv');
+        const stored = localStorage.getItem(key);
         const exists = list.some((i) => i.id === stored);
         if (!exists) {
           setActiveInvestigationId(list[0].id);
@@ -178,20 +199,158 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setActiveInvestigationId('');
       }
       void refreshNotifications();
+      if (auth?.refreshUsage) {
+        void auth.refreshUsage();
+      }
       return list;
     } catch (err) {
-      notify('error', `Failed to load investigations: ${err instanceof Error ? err.message : 'Unknown error'}`);
+      if (!(err instanceof ApiError && err.status === 401)) {
+        notify('error', `Failed to load investigations: ${err instanceof Error ? err.message : 'Unknown error'}`);
+      }
       return [];
     } finally {
       setLoadingInvestigations(false);
     }
-  }, [activeInvestigationId, notify, refreshNotifications, setActiveInvestigationId]);
+  }, [activeInvestigationId, auth, currentUid, isAuthenticated, notify, refreshNotifications, setActiveInvestigationId]);
 
+  // Subtle 80% guest usage notification
   useEffect(() => {
+    const u = auth?.usage;
+    if (!u || u.account_type !== 'guest') return;
+    const checks: Array<{ key: string; label: string; used: number; limit: number | null }> = [
+      { key: 'inv', label: 'guest investigations', used: u.investigations_used, limit: u.investigations_limit },
+      { key: 'storage', label: 'guest evidence storage', used: u.storage_used_bytes, limit: u.storage_limit_bytes },
+      { key: 'hr_ml', label: 'hourly ML analyses', used: u.analyses_hour_used, limit: u.analyses_hour_limit },
+      { key: 'day_ml', label: 'daily ML analyses', used: u.analyses_day_used, limit: u.analyses_day_limit },
+      { key: 'reports', label: 'hourly PDF reports', used: u.reports_hour_used, limit: u.reports_hour_limit },
+    ];
+    for (const c of checks) {
+      if (c.limit && c.limit > 0) {
+        const ratio = c.used / c.limit;
+        if (ratio >= 0.8 && ratio < 1 && !warned80Ref.current.has(c.key)) {
+          warned80Ref.current.add(c.key);
+          notify('info', `Guest usage notice: ${Math.round(ratio * 100)}% of ${c.label} used (${c.used}/${c.limit}).`);
+          break;
+        }
+      }
+    }
+  }, [auth?.usage, notify]);
+
+  // Load workspace data strictly when authenticated, and reset immediately on sign-out / identity switch
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setUserProfile(null);
+      setInvestigations([]);
+      setActiveInvestigationIdState('');
+      setNotifications([]);
+      setActiveAnalysisJob(null);
+      warned80Ref.current.clear();
+      return;
+    }
+    const key = currentUid ? activeInvStorageKey(currentUid) : 'tracemind_active_inv';
+    setActiveInvestigationIdState(localStorage.getItem(key) || '');
     void loadWorkspaceProfile();
     void refreshInvestigations();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [isAuthenticated, currentUid]);
+
+  // Restore any active queued/running analysis job when switching investigations or reloading
+  useEffect(() => {
+    if (!isAuthenticated || !activeInvestigationId) {
+      setActiveAnalysisJob(null);
+      return;
+    }
+    let cancelled = false;
+    api
+      .getActiveAnalysisJob(activeInvestigationId)
+      .then((job) => {
+        if (!cancelled) {
+          setActiveAnalysisJob(job);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [activeInvestigationId, isAuthenticated]);
+
+  // Poll active QUEUED / RUNNING job with clean interval & stop on completion
+  useEffect(() => {
+    if (jobPollTimerRef.current) {
+      clearTimeout(jobPollTimerRef.current);
+      jobPollTimerRef.current = null;
+    }
+    if (!activeAnalysisJob || (activeAnalysisJob.status !== 'QUEUED' && activeAnalysisJob.status !== 'RUNNING')) {
+      return;
+    }
+    const delayMs = activeAnalysisJob.status === 'QUEUED' ? 3000 : 2000;
+    const jobId = activeAnalysisJob.job_id;
+    jobPollTimerRef.current = setTimeout(async () => {
+      try {
+        const updated = await api.getAnalysisJob(jobId);
+        setActiveAnalysisJob(updated);
+        if (updated.status === 'COMPLETED') {
+          await refreshInvestigations();
+          const summary = updated.result;
+          if (summary) {
+            notify(
+              'success',
+              `AI analysis complete (${updated.elapsed_seconds}s): ${summary.entities_extracted} entities, ${summary.timeline_events_created} events, ${summary.consistency_findings_created} flags.`
+            );
+          } else {
+            notify('success', 'AI analysis complete.');
+          }
+        } else if (updated.status === 'FAILED') {
+          notify('error', `Analysis failed: ${updated.error_message || 'Unknown error'}`);
+          if (auth?.refreshUsage) void auth.refreshUsage();
+        } else if (updated.status === 'CANCELLED') {
+          notify('info', 'Queued analysis job cancelled.');
+          if (auth?.refreshUsage) void auth.refreshUsage();
+        }
+      } catch {
+        // Keep polling gracefully on transient error
+      }
+    }, delayMs);
+
+    return () => {
+      if (jobPollTimerRef.current) {
+        clearTimeout(jobPollTimerRef.current);
+        jobPollTimerRef.current = null;
+      }
+    };
+  }, [activeAnalysisJob, auth, notify, refreshInvestigations]);
+
+  const startAnalysisJob = useCallback(
+    async (investigationId: string, weights?: Partial<AnalysisConfig>): Promise<AnalysisJob | null> => {
+      if (!investigationId) return null;
+      const idempotencyKey = `run:${investigationId}:${Date.now()}`;
+      const job = await api.submitAnalysisJob(investigationId, {
+        ...(weights || {}),
+        idempotency_key: idempotencyKey,
+      });
+      setActiveAnalysisJob(job);
+      if (auth?.refreshUsage) {
+        void auth.refreshUsage();
+      }
+      if (job.status === 'COMPLETED') {
+        await refreshInvestigations();
+      }
+      return job;
+    },
+    [auth, refreshInvestigations]
+  );
+
+  const cancelActiveAnalysisJob = useCallback(async () => {
+    if (!activeAnalysisJob || activeAnalysisJob.status !== 'QUEUED') return;
+    try {
+      const updated = await api.cancelAnalysisJob(activeAnalysisJob.job_id);
+      setActiveAnalysisJob(updated);
+      notify('info', 'Queued analysis cancelled and quota slot released.');
+      if (auth?.refreshUsage) void auth.refreshUsage();
+    } catch (err) {
+      notify('error', `Unable to cancel job: ${err instanceof Error ? err.message : 'Error'}`);
+    }
+  }, [activeAnalysisJob, auth, notify]);
 
   // Global Ctrl+K / Cmd+K command palette shortcut
   useEffect(() => {
@@ -222,7 +381,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   return (
     <WorkspaceContext.Provider
       value={{
-        workspaceUid: LOCAL_WORKSPACE_UID,
+        workspaceUid: currentUid,
         userProfile,
         updateWorkspaceProfile,
         syncState,
@@ -244,6 +403,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         closeEvidenceViewer,
         commandPaletteOpen,
         setCommandPaletteOpen,
+        activeAnalysisJob,
+        startAnalysisJob,
+        cancelActiveAnalysisJob,
       }}
     >
       {children}

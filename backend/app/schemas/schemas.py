@@ -14,6 +14,7 @@ class UserProfileResponse(BaseModel):
     photo_url: str
     workspace_name: str
     role: str
+    account_type: str = "investigator"
     storage_mode: str
     theme_preference: str
     onboarding_completed: bool
@@ -271,6 +272,71 @@ class AnalysisRunRequest(BaseModel):
     weight_entity: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     weight_temporal: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     correlation_threshold: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    idempotency_key: Optional[str] = Field(default=None, max_length=128)
+
+
+class AnalysisJobResponse(BaseModel):
+    job_id: str
+    investigation_id: str
+    owner_uid: str
+    account_type: str
+    status: str
+    stage: str
+    queue_position: Optional[int] = None
+    elapsed_seconds: float = 0.0
+    queue_wait_seconds: float = 0.0
+    result: Optional[Dict[str, Any]] = None
+    error_message: Optional[str] = None
+    created_at: datetime
+    started_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
+
+
+class GuestControlsStatus(BaseModel):
+    guest_mode_enabled: bool
+    guest_ml_enabled: bool
+    guest_uploads_enabled: bool
+    guest_reports_enabled: bool
+
+
+class UsageSummaryResponse(BaseModel):
+    uid: str
+    account_type: str
+    is_anonymous: bool
+    investigations_used: int
+    investigations_limit: Optional[int] = None
+    files_per_investigation_limit: int
+    max_file_size_mb: int
+    storage_used_bytes: int
+    storage_limit_bytes: Optional[int] = None
+    storage_limit_mb: Optional[int] = None
+    analyses_hour_used: int
+    analyses_hour_limit: int
+    analyses_day_used: int
+    analyses_day_limit: int
+    reports_hour_used: int
+    reports_hour_limit: int
+    max_records_per_analysis: Optional[int] = None
+    max_archive_extracted_size_mb: int
+    max_archive_files: int
+    workspace_expires_at: Optional[datetime] = None
+    remaining_seconds: Optional[int] = None
+    next_analysis_reset_at: Optional[datetime] = None
+    next_report_reset_at: Optional[datetime] = None
+    privacy_acknowledged: bool = False
+    guest_controls: GuestControlsStatus
+
+
+class AuthSessionResponse(BaseModel):
+    uid: str
+    email: str
+    name: str
+    account_type: str
+    is_anonymous: bool
+    workspace_expires_at: Optional[datetime] = None
+    privacy_acknowledged: bool
+    profile: UserProfileResponse
+    usage: UsageSummaryResponse
 
 
 class AnalysisRunSummary(BaseModel):

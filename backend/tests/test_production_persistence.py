@@ -323,6 +323,8 @@ def _make_isolated_client(db_file: Path):
 
 
 def test_cross_instance_persistence_and_durable_supabase_storage(tmp_path, monkeypatch):
+    from tests.conftest import TEST_INVESTIGATOR_UID, TEST_JWT_SECRET, TEST_SUPABASE_URL, make_supabase_token
+
     buckets, objects, _ = _install_mock_cloud_storage(monkeypatch)
     db_file = tmp_path / "persistent.db"
     upload_dir = tmp_path / "ephemeral_uploads"
@@ -333,11 +335,16 @@ def test_cross_instance_persistence_and_durable_supabase_storage(tmp_path, monke
     monkeypatch.setattr(settings, "supabase_url", "https://mock-proj.supabase.co")
     monkeypatch.setattr(settings, "supabase_service_role_key", "mock-service-role-key")
     monkeypatch.setattr(settings, "supabase_storage_bucket", "tracemind-evidence")
+    monkeypatch.setattr(settings, "supabase_jwt_secret", TEST_JWT_SECRET)
+    monkeypatch.setattr(settings, "allowed_user_ids", TEST_INVESTIGATOR_UID)
+    auth_hdrs = {
+        "Authorization": f"Bearer {make_supabase_token(sub=TEST_INVESTIGATOR_UID, issuer='https://mock-proj.supabase.co/auth/v1')}"
+    }
 
     # --- Instance A: create case, upload evidence, analyze, verify finding ---
     eng_a, app_a = _make_isolated_client(db_file)
     try:
-        with TestClient(app_a) as client_a:
+        with TestClient(app_a, headers=auth_hdrs) as client_a:
             health = client_a.get("/api/health").json()
             assert health["object_storage_backend"] == "supabase"
 
@@ -409,7 +416,7 @@ def test_cross_instance_persistence_and_durable_supabase_storage(tmp_path, monke
     # --- Instance B: fresh engine + client with empty local upload_dir ---
     eng_b, app_b = _make_isolated_client(db_file)
     try:
-        with TestClient(app_b) as client_b:
+        with TestClient(app_b, headers=auth_hdrs) as client_b:
             inv_list = client_b.get("/api/investigations").json()
             assert any(i["id"] == inv_id for i in inv_list)
 
@@ -453,6 +460,8 @@ def test_cross_instance_persistence_and_durable_supabase_storage(tmp_path, monke
 
 
 def test_vercel_blob_adapter_roundtrip(tmp_path, monkeypatch):
+    from tests.conftest import TEST_INVESTIGATOR_UID, TEST_JWT_SECRET, TEST_SUPABASE_URL, make_supabase_token
+
     _, _, blobs = _install_mock_cloud_storage(monkeypatch)
     db_file = tmp_path / "blob.db"
     upload_dir = tmp_path / "blob_uploads"
@@ -460,13 +469,16 @@ def test_vercel_blob_adapter_roundtrip(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "db_url", f"sqlite:///{db_file.as_posix()}")
     monkeypatch.setattr(settings, "upload_dir", str(upload_dir))
     monkeypatch.setattr(settings, "object_storage_provider", "vercel_blob")
-    monkeypatch.setattr(settings, "supabase_url", "")
+    monkeypatch.setattr(settings, "supabase_url", TEST_SUPABASE_URL)
+    monkeypatch.setattr(settings, "supabase_jwt_secret", TEST_JWT_SECRET)
+    monkeypatch.setattr(settings, "allowed_user_ids", TEST_INVESTIGATOR_UID)
     monkeypatch.setattr(settings, "supabase_service_role_key", "")
     monkeypatch.setattr(settings, "blob_read_write_token", "mock-blob-token")
+    auth_hdrs = {"Authorization": f"Bearer {make_supabase_token(sub=TEST_INVESTIGATOR_UID)}"}
 
     eng, app = _make_isolated_client(db_file)
     try:
-        with TestClient(app) as client:
+        with TestClient(app, headers=auth_hdrs) as client:
             inv_id = client.post(
                 "/api/investigations",
                 json={"investigation_id": "TM-BLOB-01", "title": "Blob Test"},
