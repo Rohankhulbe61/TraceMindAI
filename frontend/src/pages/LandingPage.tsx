@@ -1,3 +1,4 @@
+import { Captcha } from '../components/auth/Captcha';
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
@@ -22,6 +23,8 @@ import { ForensicEntryVisual } from '../components/auth/ForensicEntryVisual';
 export const LandingPage: React.FC<{ focusLogin?: boolean }> = ({ focusLogin = false }) => {
   const prefersReducedMotion = useReducedMotion();
   const { resolvedTheme, setThemePreference } = useTheme();
+  const [captchaToken, setCaptchaToken] = useState<string>();
+  const [challenge, setChallenge] = useState(0);
   const { signInWithPassword, continueAsGuest, isConfigured, authError, clearAuthError } = useAuth();
   const navigate = useNavigate();
 
@@ -41,8 +44,10 @@ export const LandingPage: React.FC<{ focusLogin?: boolean }> = ({ focusLogin = f
     setFormError(null);
     setSubmitting('login');
     try {
-      const res = await signInWithPassword(email, password);
+      const res = await signInWithPassword(email, password, captchaToken);
       if (!res.ok) {
+        setCaptchaToken(undefined);
+        setChallenge((n) => n + 1);
         setFormError(res.error || 'Authentication failed.');
         return;
       }
@@ -57,8 +62,10 @@ export const LandingPage: React.FC<{ focusLogin?: boolean }> = ({ focusLogin = f
     setFormError(null);
     setSubmitting('guest');
     try {
-      const res = await continueAsGuest();
+      const res = await continueAsGuest(captchaToken);
       if (!res.ok) {
+        setCaptchaToken(undefined);
+        setChallenge((n) => n + 1);
         setFormError(res.error || 'Unable to start guest session.');
         return;
       }
@@ -259,6 +266,7 @@ export const LandingPage: React.FC<{ focusLogin?: boolean }> = ({ focusLogin = f
             </div>
 
             {/* Investigator Email & Password Form */}
+            <Captcha key={challenge} onChange={setCaptchaToken} />
             <form onSubmit={(e) => void handleSignIn(e)} className="space-y-3.5" noValidate>
               <div>
                 <label htmlFor="login-email" className="block text-xs font-medium mb-1.5">
