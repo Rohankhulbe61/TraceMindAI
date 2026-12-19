@@ -264,9 +264,29 @@ def _starts_discrete_line(line: str) -> bool:
     return False
 
 
+# Some log exporters wrap fields across lines and start the next event mid-line.
+_EVENT_START = re.compile(
+    r"\[\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?\]\s+event_id=([^\s]+)"
+)
+_DATASET_SECTION_RE = re.compile(
+    r"^(?:TRACEMIND\s+AI\s+—|INVESTIGATION\s+SCENARIO\b|ENTITY\s+REFERENCE\b|EVENT\s+RECORDS\b|ANALYST\s+NOTES\b|END\s+OF\s+SYNTHETIC\s+DATASET\b)",
+    re.IGNORECASE,
+)
+
+
+def _event_blocks(paragraph, first_line):
+    markers = list(_EVENT_START.finditer(paragraph))
+    line = first_line
+    for index, marker in enumerate(markers):
+        end = markers[index + 1].start() if index + 1 < len(markers) else len(paragraph)
+        span = paragraph[marker.start():end]
+        yield line, line + span.rstrip().count("\n"), span.rstrip(), False
+        line += span.count("\n")
+
+
 def _extract_txt(path: Path) -> Tuple[str, Dict[str, Any], List[Dict[str, Any]]]:
     raw_text = path.read_text(encoding="utf-8", errors="replace")
-    cleaned = sanitize_text(raw_text, max_length=200000)
+    cleaned = sanitize_text(raw_text, max_length=len(raw_text))
     lines = cleaned.splitlines()
     doc_date_hint = extract_document_date_hint(cleaned)
     metadata = {
@@ -278,6 +298,7 @@ def _extract_txt(path: Path) -> Tuple[str, Dict[str, Any], List[Dict[str, Any]]]
     # Group lines into logical blocks (chat timestamp + wrapped speaker block, bullet lines,
     # metadata headers, or wrapped narrative prose paragraphs) preserving exact line provenance.
     blocks: List[Tuple[int, int, str, bool]] = []
+    has_event_blocks = False
     n = len(lines)
     i = 0
     while i < n:
@@ -285,6 +306,17 @@ def _extract_txt(path: Path) -> Tuple[str, Dict[str, Any], List[Dict[str, Any]]]
         if not stripped:
             i += 1
             continue
+
+        if stripped.startswith("[") and (i == 0 or not lines[i - 1].strip()):
+            end = i + 1
+            while end < n and lines[end].strip():
+                end += 1
+            paragraph = "\n".join(lines[i:end]).lstrip()
+            if _EVENT_START.match(paragraph):
+                has_event_blocks = True
+                blocks.extend(_event_blocks(paragraph, i + 1))
+                i = end
+                continue
 
         # 1. Standalone timestamp header line followed by wrapped speaker/log lines in same block
         if _is_standalone_timestamp_line(stripped):
@@ -327,11 +359,17 @@ def _extract_txt(path: Path) -> Tuple[str, Dict[str, Any], List[Dict[str, Any]]]
             document_date_hint=doc_date_hint,
         )
         loc = f"Line {start_no}" if start_no == end_no else f"Lines {start_no}-{end_no}"
+        effective_meta_header = is_meta_header or (
+            has_event_blocks and raw_ts is None and bool(_DATASET_SECTION_RE.match(text_block))
+        )
         struct: Dict[str, Any] = {
             "line": start_no,
             "end_line": end_no,
-            "is_metadata_header": is_meta_header,
+            "is_metadata_header": effective_meta_header,
         }
+        marker = _EVENT_START.match(text_block)
+        if marker:
+            struct["log_event_id"] = marker.group(1)
         if doc_date_hint and raw_ts and dt_utc and "doc date" in tz_label:
             struct["inferred_date_from_doc_header"] = True
             struct["document_date_hint"] = doc_date_hint
