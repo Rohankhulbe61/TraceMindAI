@@ -101,6 +101,7 @@ def get_postgres_migration_statements() -> list[str]:
     """Return idempotent PostgreSQL DDL migration statements for upgrading existing schemas."""
     return [
         "ALTER TABLE investigations ADD COLUMN IF NOT EXISTS owner_uid VARCHAR(128) NOT NULL DEFAULT 'local-default'",
+        "ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS account_type VARCHAR(32) NOT NULL DEFAULT 'investigator'",
         "ALTER TABLE evidence_files ADD COLUMN IF NOT EXISTS owner_uid VARCHAR(128) NOT NULL DEFAULT 'local-default'",
         "ALTER TABLE evidence_files ADD COLUMN IF NOT EXISTS storage_mode VARCHAR(16) NOT NULL DEFAULT 'LOCAL'",
         "ALTER TABLE evidence_files ADD COLUMN IF NOT EXISTS cloud_storage_path VARCHAR(512)",
@@ -114,6 +115,10 @@ def get_postgres_migration_statements() -> list[str]:
         "CREATE INDEX IF NOT EXISTS ix_ecve_findings_inv_level_status ON ecve_findings (investigation_id, ecve_level, review_status)",
         "CREATE INDEX IF NOT EXISTS ix_entity_candidates_inv_status ON entity_resolution_candidates (investigation_id, verification_status)",
         "CREATE INDEX IF NOT EXISTS ix_evidence_gaps_inv_cat_status ON evidence_gaps (investigation_id, gap_category, resolution_status)",
+        "CREATE INDEX IF NOT EXISTS ix_quota_res_owner_res_created ON quota_reservations (owner_uid, resource_type, created_at)",
+        "CREATE INDEX IF NOT EXISTS ix_quota_res_type_res_created ON quota_reservations (account_type, resource_type, created_at)",
+        "CREATE INDEX IF NOT EXISTS ix_analysis_jobs_inv_status ON analysis_jobs (investigation_id, status)",
+        "CREATE INDEX IF NOT EXISTS ix_analysis_jobs_owner_status ON analysis_jobs (owner_uid, status)",
     ]
 
 
@@ -121,15 +126,19 @@ def ensure_schema_migrations(target_engine=engine) -> None:
     """Add newly introduced columns to existing SQLite or PostgreSQL tables without destroying data."""
     url_str = str(target_engine.url)
     if url_str.startswith("postgresql"):
+        Base.metadata.create_all(bind=target_engine)
         with target_engine.begin() as conn:
             for stmt in get_postgres_migration_statements():
                 conn.execute(text(stmt))
-            Base.metadata.create_all(bind=target_engine)
         return
 
     if not url_str.startswith("sqlite"):
         return
     with target_engine.begin() as conn:
+        prof_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(user_profiles)")).fetchall()}
+        if prof_cols and "account_type" not in prof_cols:
+            conn.execute(text("ALTER TABLE user_profiles ADD COLUMN account_type VARCHAR(32) NOT NULL DEFAULT 'investigator'"))
+
         inv_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(investigations)")).fetchall()}
         if inv_cols and "owner_uid" not in inv_cols:
             conn.execute(text("ALTER TABLE investigations ADD COLUMN owner_uid VARCHAR(128) NOT NULL DEFAULT 'local-default'"))

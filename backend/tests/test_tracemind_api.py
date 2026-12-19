@@ -13,14 +13,23 @@ def _make_docx_bytes(lines):
     return buf.getvalue()
 
 
-def test_health_and_direct_dashboard_access_without_login(client):
-    res = client.get("/api/health")
+from tests.conftest import TEST_INVESTIGATOR_UID
+
+
+def test_health_public_and_dashboard_requires_auth(test_ctx):
+    client = test_ctx["client"]
+    unauth = test_ctx["make_client"](None)
+
+    res = unauth.get("/api/health")
     assert res.status_code == 200
     data_h = res.json()
     assert data_h["status"] == "healthy"
-    assert data_h["workspace_mode"] == "local"
+    assert data_h["workspace_mode"] == "supabase-auth"
 
-    # Dashboard and investigations load directly with zero authentication headers
+    # Protected routes must reject unauthenticated access
+    assert unauth.get("/api/dashboard").status_code == 401
+
+    # Authenticated investigator loads their isolated empty dashboard cleanly
     dash = client.get("/api/dashboard")
     assert dash.status_code == 200
     data = dash.json()
@@ -33,7 +42,7 @@ def test_health_and_direct_dashboard_access_without_login(client):
 def test_investigation_lifecycle_and_workspace_profile(client):
     prof = client.get("/api/profile")
     assert prof.status_code == 200
-    assert prof.json()["uid"] == "local-default"
+    assert prof.json()["uid"] == TEST_INVESTIGATOR_UID
 
     upd_prof = client.put(
         "/api/profile",
@@ -53,7 +62,7 @@ def test_investigation_lifecycle_and_workspace_profile(client):
         json={"id": "CASE-101", "title": "Wire Inquiry", "description": "Local workspace case"},
     )
     assert res.status_code == 201
-    assert res.json()["owner_uid"] == "local-default"
+    assert res.json()["owner_uid"] == TEST_INVESTIGATOR_UID
 
     # Duplicate ID rejected
     dup = client.post("/api/investigations", json={"id": "CASE-101", "title": "Dup"})

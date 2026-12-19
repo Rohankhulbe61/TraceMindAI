@@ -1,10 +1,19 @@
 import React, { Suspense, lazy } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
 import { Analytics } from '@vercel/analytics/react';
 import { ThemeProvider } from './contexts/ThemeContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { WorkspaceProvider } from './context/WorkspaceContext';
 import { Layout } from './components/Layout';
+import { QuotaLimitModal } from './components/guest/QuotaLimitModal';
 import { DashboardPage } from './pages/DashboardPage';
+import { LandingPage } from './pages/LandingPage';
+import {
+  AccessDeniedPage,
+  ForgotPasswordPage,
+  GuestInitPage,
+  ResetPasswordPage,
+} from './pages/AuthFlowPages';
 
 const InvestigationsPage = lazy(() =>
   import('./pages/InvestigationsPage').then((m) => ({ default: m.InvestigationsPage }))
@@ -52,23 +61,89 @@ const PageSkeleton: React.FC = () => (
   </div>
 );
 
+const AuthLoadingScreen: React.FC = () => (
+  <div
+    className="min-h-screen flex items-center justify-center p-6"
+    style={{ backgroundColor: 'var(--bg-primary)', color: 'var(--text-primary)' }}
+  >
+    <div className="w-full max-w-md rounded-2xl p-6 glass-standard space-y-3 text-center">
+      <div className="h-6 w-40 mx-auto rounded-md glass-skeleton animate-pulse" />
+      <div className="h-4 w-56 mx-auto rounded-md glass-skeleton animate-pulse" />
+    </div>
+  </div>
+);
+
+const AuthenticatedShell: React.FC = () => {
+  const { status } = useAuth();
+  if (status === 'loading') return <AuthLoadingScreen />;
+  if (status === 'access_denied' || status === 'guest_expired') {
+    return <Navigate to="/access-denied" replace />;
+  }
+  if (status !== 'authenticated') {
+    return <Navigate to="/login" replace />;
+  }
+  return (
+    <WorkspaceProvider>
+      <Layout />
+    </WorkspaceProvider>
+  );
+};
+
+const RootEntryRoute: React.FC = () => {
+  const { status } = useAuth();
+  if (status === 'loading') return <AuthLoadingScreen />;
+  if (status === 'access_denied' || status === 'guest_expired') {
+    return <AccessDeniedPage />;
+  }
+  if (status === 'authenticated') {
+    return <Navigate to="/dashboard" replace />;
+  }
+  return <LandingPage />;
+};
+
+const LoginRoute: React.FC = () => {
+  const { status } = useAuth();
+  if (status === 'loading') return <AuthLoadingScreen />;
+  if (status === 'authenticated') return <Navigate to="/dashboard" replace />;
+  if (status === 'access_denied' || status === 'guest_expired') {
+    return <Navigate to="/access-denied" replace />;
+  }
+  return <LandingPage focusLogin />;
+};
+
+const PublicOnlyWrapper: React.FC = () => <Outlet />;
+
 export const AppRoutes: React.FC = () => (
   <Suspense fallback={<PageSkeleton />}>
     <Routes>
-      <Route path="/" element={<Layout />}>
-        <Route index element={<DashboardPage />} />
-        <Route path="investigations" element={<InvestigationsPage />} />
-        <Route path="evidence" element={<EvidenceRepositoryPage />} />
-        <Route path="intelligence" element={<EvidenceIntelligencePage />} />
-        <Route path="chronotrace" element={<ChronoTracePage />} />
-        <Route path="evidencex" element={<EvidenceXPage />} />
-        <Route path="verification" element={<VerificationCentrePage />} />
-        <Route path="gaps" element={<EvidenceGapAnalysisPage />} />
-        <Route path="narrative" element={<NarrativeBuilderPage />} />
-        <Route path="provenance" element={<EvidenceHistoryPage />} />
-        <Route path="reports" element={<ReportsPage />} />
-        <Route path="settings" element={<SettingsPage />} />
+      {/* Public Auth & Entry Routes */}
+      <Route element={<PublicOnlyWrapper />}>
+        <Route path="/login" element={<LoginRoute />} />
+        <Route path="/guest" element={<GuestInitPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="/access-denied" element={<AccessDeniedPage />} />
       </Route>
+
+      {/* Root "/" renders LandingPage when unauthenticated, or redirects to /dashboard when authenticated */}
+      <Route path="/" element={<RootEntryRoute />} />
+
+      {/* Protected Workspace Routes */}
+      <Route element={<AuthenticatedShell />}>
+        <Route path="/dashboard" element={<DashboardPage />} />
+        <Route path="/investigations" element={<InvestigationsPage />} />
+        <Route path="/evidence" element={<EvidenceRepositoryPage />} />
+        <Route path="/intelligence" element={<EvidenceIntelligencePage />} />
+        <Route path="/chronotrace" element={<ChronoTracePage />} />
+        <Route path="/evidencex" element={<EvidenceXPage />} />
+        <Route path="/verification" element={<VerificationCentrePage />} />
+        <Route path="/gaps" element={<EvidenceGapAnalysisPage />} />
+        <Route path="/narrative" element={<NarrativeBuilderPage />} />
+        <Route path="/provenance" element={<EvidenceHistoryPage />} />
+        <Route path="/reports" element={<ReportsPage />} />
+        <Route path="/settings" element={<SettingsPage />} />
+      </Route>
+
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   </Suspense>
@@ -78,10 +153,11 @@ export function App() {
   return (
     <ThemeProvider>
       <BrowserRouter>
-        <WorkspaceProvider>
+        <AuthProvider>
           <AppRoutes />
+          <QuotaLimitModal />
           <Analytics />
-        </WorkspaceProvider>
+        </AuthProvider>
       </BrowserRouter>
     </ThemeProvider>
   );

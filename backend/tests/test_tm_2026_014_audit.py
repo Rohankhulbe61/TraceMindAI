@@ -213,9 +213,9 @@ def test_tm_2026_014_end_to_end_forensic_validation(client):
     ver_after_rev = client.get("/api/verification/TM-2026-014").json()
     audits = ver_after_rev["audit_logs"]
     assert len(audits) == 5
-    # Verify "Lead Investigator" resolved to authenticated local email, and previous decision wasn't lost in audit log
+    # Verify "Lead Investigator" resolved to authenticated investigator identity, and previous decision wasn't lost in audit log
     reviewers = {a["reviewer"] for a in audits}
-    assert "investigator@local.tracemind" in reviewers
+    assert "Test Investigator" in reviewers
     assert "Inspector Rao" in reviewers
     transitions = {(a["previous_status"], a["new_status"]) for a in audits if a["target_id"] == ecve_target}
     assert ("PENDING", "ACCEPTED") in transitions
@@ -263,8 +263,8 @@ def test_tm_2026_014_end_to_end_forensic_validation(client):
     assert rep_res.headers["content-type"] == "application/pdf"
     assert rep_res.content.startswith(b"%PDF-")
 
-    # 8. Separate client session on the same DB verifies persistence across requests/restarts
-    with client.__class__(client.app) as client2:
+    # 8. Separate authenticated client session on the same DB verifies persistence across requests/restarts
+    with client.__class__(client.app, headers=client.headers) as client2:
         ver_reloaded = client2.get("/api/verification/TM-2026-014").json()
         assert len(ver_reloaded["audit_logs"]) == 5
         tl_reloaded = client2.get("/api/timeline/TM-2026-014").json()

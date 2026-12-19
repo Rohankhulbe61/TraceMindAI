@@ -8,6 +8,7 @@ from app.auth.local_workspace import WorkspaceUser, get_current_user
 from app.auth.ownership import get_owned_investigation
 from app.database import get_db
 from app.services.activity_service import record_activity
+from app.services.quota_service import reserve_report_quota
 from app.services.report_service import generate_investigation_pdf
 
 router = APIRouter(prefix="/api/reports", tags=["Reports"])
@@ -20,6 +21,7 @@ def generate_report(
     current_user: WorkspaceUser = Depends(get_current_user),
 ):
     inv = get_owned_investigation(db, investigation_id, current_user.uid)
+    reserve_report_quota(db, current_user, inv.id)
     pdf_path = generate_investigation_pdf(db, inv)
 
     record_activity(

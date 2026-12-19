@@ -15,6 +15,7 @@ from app.schemas.schemas import (
     InvestigationUpdate,
 )
 from app.services.activity_service import record_activity
+from app.services.quota_service import enforce_investigation_creation_quota
 from app.utils.security import generate_id
 
 router = APIRouter(prefix="/api/investigations", tags=["Investigations"])
@@ -67,6 +68,7 @@ def create_investigation(
     db: Session = Depends(get_db),
     current_user: WorkspaceUser = Depends(get_current_user),
 ):
+    enforce_investigation_creation_quota(db, current_user)
     inv_id = payload.id or generate_id("INV")
     existing = db.query(Investigation).filter(Investigation.id == inv_id).first()
     if existing:

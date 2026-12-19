@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import (
     analysis,
+    auth,
     consistency,
     evidence,
     intelligence,
@@ -69,6 +70,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth.router)
 app.include_router(system.router)
 app.include_router(investigations.router)
 app.include_router(evidence.router)

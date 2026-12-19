@@ -32,7 +32,13 @@ ALLOWED_EXTENSIONS = {
 }
 
 
-def validate_upload_payload(filename: str, content_type: str, raw_bytes: bytes) -> Tuple[str, str]:
+def validate_upload_payload(
+    filename: str,
+    content_type: str,
+    raw_bytes: bytes,
+    *,
+    max_file_size_bytes: Optional[int] = None,
+) -> Tuple[str, str]:
     """Validate file extension, MIME type, size limit, and magic-byte structure."""
     safe_name = sanitize_filename(filename)
     ext = Path(safe_name).suffix.lower()
@@ -56,10 +62,12 @@ def validate_upload_payload(filename: str, content_type: str, raw_bytes: bytes) 
             detail="Uploaded file is empty (0 bytes).",
         )
 
-    if len(raw_bytes) > settings.max_file_size_bytes:
+    effective_max_bytes = max_file_size_bytes or settings.max_file_size_bytes
+    if len(raw_bytes) > effective_max_bytes:
+        limit_mb = round(effective_max_bytes / (1024 * 1024), 1)
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail=f"File exceeds maximum allowed size of {settings.max_file_size_mb} MB.",
+            detail=f"File exceeds maximum allowed size of {limit_mb:g} MB.",
         )
 
     # Magic-byte sanity validation to block disguised/invalid binaries
@@ -99,14 +107,20 @@ def ingest_evidence_bytes(
     auto_commit: bool = True,
     created_cloud_refs: Optional[List[str]] = None,
     created_disk_paths: Optional[List[Path]] = None,
+    max_file_size_bytes: Optional[int] = None,
 ) -> EvidenceFile:
     """Ingest raw file bytes safely: hash, store immutable original, copy to working, extract."""
-    safe_name, file_format = validate_upload_payload(filename, content_type, raw_bytes)
+    from app.services.storage_service import sanitize_owner_segment
+
+    safe_name, file_format = validate_upload_payload(
+        filename, content_type, raw_bytes, max_file_size_bytes=max_file_size_bytes
+    )
     evidence_id = generate_id("EVD")
     sha256_hash = compute_sha256_bytes(raw_bytes)
 
-    orig_dir = resolve_safe_path(settings.originals_dir, investigation.id)
-    work_dir = resolve_safe_path(settings.working_dir, investigation.id)
+    owner_seg = sanitize_owner_segment(owner_uid)
+    orig_dir = resolve_safe_path(settings.originals_dir, owner_seg, investigation.id)
+    work_dir = resolve_safe_path(settings.working_dir, owner_seg, investigation.id)
     orig_dir.mkdir(parents=True, exist_ok=True)
     work_dir.mkdir(parents=True, exist_ok=True)
 
@@ -128,8 +142,8 @@ def ingest_evidence_bytes(
         from app.services.storage_service import build_object_key, store_object_bytes
 
         mime = content_type or "application/octet-stream"
-        orig_key = build_object_key("originals", investigation.id, stored_filename)
-        work_key = build_object_key("working", investigation.id, stored_filename)
+        orig_key = build_object_key("originals", investigation.id, stored_filename, owner_uid=owner_uid)
+        work_key = build_object_key("working", investigation.id, stored_filename, owner_uid=owner_uid)
         _, orig_ref = store_object_bytes(orig_key, raw_bytes, mime)
         if orig_ref and created_cloud_refs is not None:
             created_cloud_refs.append(orig_ref)

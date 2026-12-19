@@ -10,6 +10,7 @@ signed storage URLs are ever leaked into source code or frontend bundles.
 """
 
 import json
+import re
 from typing import Dict, Optional, Tuple
 from urllib import error as url_error
 from urllib import parse as url_parse
@@ -21,10 +22,25 @@ from app.config import settings
 _SUPABASE_BUCKET_VERIFIED: set[str] = set()
 
 
-def build_object_key(kind: str, investigation_id: str, filename: str) -> str:
+def sanitize_owner_segment(owner_uid: Optional[str]) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", (owner_uid or "").strip()).strip("._")
+    return cleaned[:128] or "anonymous"
+
+
+def build_object_key(
+    kind: str,
+    investigation_id: str,
+    filename: str,
+    owner_uid: Optional[str] = None,
+) -> str:
     clean_kind = kind.strip("/").lower()
     clean_inv = investigation_id.strip("/")
     clean_name = filename.strip("/")
+    if owner_uid:
+        safe_owner = sanitize_owner_segment(owner_uid)
+        if clean_kind == "reports":
+            return f"{clean_kind}/{clean_inv}/{safe_owner}/{clean_name}"
+        return f"{clean_kind}/{safe_owner}/{clean_inv}/{clean_name}"
     return f"{clean_kind}/{clean_inv}/{clean_name}"
 
 

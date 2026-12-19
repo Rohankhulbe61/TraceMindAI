@@ -1174,7 +1174,7 @@ def generate_investigation_pdf(db: Session, investigation: Investigation) -> Pat
     if settings.is_durable_object_storage:
         from app.services.storage_service import build_object_key, store_object_bytes
 
-        report_key = build_object_key("reports", investigation.id, out_path.name)
+        report_key = build_object_key("reports", investigation.id, out_path.name, owner_uid=investigation.owner_uid)
         backend_name, report_ref = store_object_bytes(report_key, out_path.read_bytes(), "application/pdf")
         if report_ref:
             report_details["storage_backend"] = backend_name
