@@ -287,6 +287,76 @@ def _event_blocks(paragraph, first_line):
 def _extract_txt(path: Path) -> Tuple[str, Dict[str, Any], List[Dict[str, Any]]]:
     raw_text = path.read_text(encoding="utf-8", errors="replace")
     cleaned = sanitize_text(raw_text, max_length=len(raw_text))
+
+    # Structured single-line [ts] event_id=... forensic log fast path (WI-01/02/03/05).
+    # Keeps headers/footers as metadata ONLY (excluded from EvidenceRecord rows, NER, ECVE, EvidenceX).
+    from app.services.structured_log_config import load_structured_log_config
+    from app.services.structured_log_parser import (
+        is_single_line_structured_log_text,
+        parse_structured_log_text,
+    )
+
+    if is_single_line_structured_log_text(cleaned):
+        cfg = load_structured_log_config()
+        ws_tz = str((cfg.get("timezone") or {}).get("workspace_default") or "UTC")
+        parsed = parse_structured_log_text(cleaned, workspace_default_tz=ws_tz)
+        metadata = {
+            "is_structured_log": True,
+            "line_count": len(cleaned.splitlines()),
+            "char_count": len(cleaned),
+            "total_event_lines": parsed["total_event_lines"],
+            "distinct_event_count": parsed["distinct_event_count"],
+            "distinct_event_id_count": parsed["distinct_event_id_count"],
+            "duplicate_count": parsed.get("duplicate_count", 0),
+            "header_metadata": parsed["header_metadata"],
+            "header_line_count": len(parsed["header_lines"]),
+            "footer_line_count": len(parsed["footer_lines"]),
+            "dominant_offsets_by_source": parsed["dominant_offsets_by_source"],
+            "file_dominant_offset": parsed["file_dominant_offset"],
+            "quality_findings": parsed["quality_findings"],
+            "audit_decisions": parsed["audit_decisions"],
+        }
+        records: List[Dict[str, Any]] = []
+        for rec_idx, ev in enumerate(parsed["events"]):
+            tz_label = ev["ts_offset_raw"] or "UNKNOWN"
+            if ev["ts_assumed_tz"] and ev["ts_tz_reason"]:
+                tz_label = f"ASSUMED_TZ ({ev['ts_tz_reason']})"[:64]
+            struct_json = {
+                "structured_log": True,
+                "log_event_id": ev["event_id"],
+                "event_id": ev["event_id"],
+                "source": ev["source"],
+                "type": ev["type"],
+                "severity": ev["severity"],
+                "message": ev["message"],
+                "fields": ev["fields"],
+                "aliases": ev["aliases"],
+                "line": ev["line_no"],
+                "end_line": ev["line_no"],
+                "content_hash": ev["content_hash"],
+                "quality_flags": ev["quality_flags"],
+                "is_duplicate": ev["is_duplicate"],
+                "duplicate_of_line": ev["duplicate_of_line"],
+                "collision_with_lines": ev["collision_with_lines"],
+                "ts_has_offset": ev["ts_has_offset"],
+                "ts_assumed_tz": ev["ts_assumed_tz"],
+                "ts_tz_reason": ev["ts_tz_reason"],
+                "ts_tz_confidence": ev["ts_tz_confidence"],
+                "is_metadata_header": False,
+            }
+            records.append(
+                {
+                    "record_index": rec_idx,
+                    "page_or_row": f"Line {ev['line_no']}",
+                    "timestamp_raw": ev["ts_raw"] or None,
+                    "timestamp_normalized": ev["ts_utc"],
+                    "timezone_detected": tz_label[:64],
+                    "content": ev["raw_line"],
+                    "structured_json": struct_json,
+                }
+            )
+        return cleaned, metadata, records
+
     lines = cleaned.splitlines()
     doc_date_hint = extract_document_date_hint(cleaned)
     metadata = {

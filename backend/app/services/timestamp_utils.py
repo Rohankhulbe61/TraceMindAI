@@ -1,7 +1,7 @@
 """Timestamp extraction, preservation, and timezone normalization helpers."""
 
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional, Tuple
 from dateutil import parser as dateutil_parser
 from dateutil.tz import tzoffset, tzutc
@@ -18,7 +18,77 @@ TZ_INFOS = {
     "PDT": tzoffset("PDT", -7 * 3600),
     "CET": tzoffset("CET", 1 * 3600),
     "SGT": tzoffset("SGT", 8 * 3600),
+    "ASIA/KOLKATA": tzoffset("IST", 5 * 3600 + 30 * 60),
 }
+
+
+def _offset_str_to_tz(offset_str: str) -> Optional[Tuple[timezone, str]]:
+    s = (offset_str or "").strip().upper()
+    if s in {"Z", "UTC", "GMT", "+00:00", "+0000"}:
+        return timezone.utc, "+00:00"
+    m = re.fullmatch(r"([+-])(\d{2}):?(\d{2})", s)
+    if m:
+        sign = 1 if m.group(1) == "+" else -1
+        hh, mm = int(m.group(2)), int(m.group(3))
+        td_off = sign * timedelta(hours=hh, minutes=mm)
+        return timezone(td_off), f"{m.group(1)}{hh:02d}:{mm:02d}"
+    if s in TZ_INFOS:
+        tz_obj = TZ_INFOS[s]
+        utcoff = tz_obj.utcoffset(datetime(2026, 1, 1)) or timedelta(0)
+        total = int(utcoff.total_seconds())
+        sign = "+" if total >= 0 else "-"
+        hh = abs(total) // 3600
+        mm = (abs(total) % 3600) // 60
+        return timezone(utcoff), f"{sign}{hh:02d}:{mm:02d}"
+    return None
+
+
+def resolve_offsetless_timestamp(
+    raw_ts: str,
+    *,
+    source_name: str = "UNKNOWN",
+    source_dominant_offset: Optional[str] = None,
+    file_dominant_offset: Optional[str] = None,
+    workspace_default_tz: str = "UTC",
+) -> Tuple[Optional[datetime], str, str, str]:
+    """Resolve an offset-less timestamp deterministically (never using OS locale).
+
+    Precedence:
+      1. dominant explicit offset of the same source in this evidence file
+      2. dominant explicit offset of the whole evidence file
+      3. workspace default timezone (defaults to UTC)
+
+    Returns (dt_utc, offset_label, reason, confidence).
+    """
+    if not raw_ts or not str(raw_ts).strip():
+        return None, "UNKNOWN", "empty timestamp", "NONE"
+    norm = re.sub(r"^(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2}:\d{2})", r"\1T\2", str(raw_ts).strip())
+    try:
+        naive = datetime.fromisoformat(norm)
+    except ValueError:
+        try:
+            naive = dateutil_parser.parse(str(raw_ts).strip(), fuzzy=False).replace(tzinfo=None)
+        except (ValueError, OverflowError, TypeError):
+            return None, "UNKNOWN", "unparseable timestamp", "NONE"
+
+    if source_dominant_offset:
+        parsed = _offset_str_to_tz(source_dominant_offset)
+        if parsed is not None:
+            tz_obj, label = parsed
+            dt_utc = naive.replace(tzinfo=tz_obj).astimezone(timezone.utc)
+            return dt_utc, f"ASSUMED_TZ ({label})", f"source {source_name} dominant offset {label}", "HIGH"
+
+    if file_dominant_offset:
+        parsed = _offset_str_to_tz(file_dominant_offset)
+        if parsed is not None:
+            tz_obj, label = parsed
+            dt_utc = naive.replace(tzinfo=tz_obj).astimezone(timezone.utc)
+            return dt_utc, f"ASSUMED_TZ ({label})", f"file dominant offset {label}", "MEDIUM"
+
+    parsed = _offset_str_to_tz(workspace_default_tz) or (timezone.utc, "+00:00")
+    tz_obj, label = parsed
+    dt_utc = naive.replace(tzinfo=tz_obj).astimezone(timezone.utc)
+    return dt_utc, f"ASSUMED_TZ ({label})", f"workspace default {workspace_default_tz} ({label})", "LOW"
 
 # Patterns ordered from most specific (date + time) to least specific
 DATETIME_PATTERNS = [

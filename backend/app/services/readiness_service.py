@@ -7,7 +7,7 @@ regression/classification with feature attributions and forensic guardrails.
 
 from app.services.performance import timed
 from datetime import datetime, timezone
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 from sqlalchemy.orm import Session
 
 from app.models.entities import (
@@ -35,6 +35,7 @@ def compute_readiness_assessment(
     ecve_findings: List[ECVEFinding],
     entity_candidates: List[EntityResolutionCandidate],
     evidence_gaps: List[EvidenceGap],
+    structured_inputs: Optional[Dict[str, Any]] = None,
 ) -> ReadinessAssessment:
     """Evaluate and persist an explainable readiness assessment with strict methodological transparency."""
     incident_files = [ev for ev in evidence_files if classify_evidence_role(ev) == "INCIDENT_EVIDENCE"]
@@ -74,8 +75,32 @@ def compute_readiness_assessment(
         "cross_file_corroboration": min(1.0, cross_file_corroboration),
     }
 
-    ml_out = predict_readiness_ml(ml_features)
-    score = float(ml_out["score"])
+    if structured_inputs:
+        # WI-14: Structured-log readiness combines parse rate, entity resolution coverage,
+        # clock-sync confidence, independent corroborating sources, meaningful open gaps, and review progress.
+        parse_rate = float(structured_inputs.get("parse_success_rate", 1.0))
+        ent_cov = float(structured_inputs.get("entity_resolution_coverage", 1.0))
+        clk_conf = float(structured_inputs.get("clock_sync_confidence", 0.8))
+        ind_sources = int(structured_inputs.get("independent_sources_count", 0))
+        src_factor = min(1.0, ind_sources / 6.0)
+        gap_factor = max(0.0, 1.0 - (len(open_gaps) / 20.0))
+        ml_features["file_coverage"] = max(ml_features["file_coverage"], src_factor)
+        ml_features["cross_file_corroboration"] = max(ml_features["cross_file_corroboration"], src_factor)
+        ml_features["open_gap_ratio"] = min(1.0, len(open_gaps) / 20.0)
+        ml_features["high_gap_density"] = min(1.0, len(high_gaps) / 10.0)
+        ml_out = predict_readiness_ml(ml_features)
+        det_score = (
+            20.0 * parse_rate
+            + 18.0 * ent_cov
+            + 17.0 * clk_conf
+            + 20.0 * src_factor
+            + 15.0 * gap_factor
+            + 10.0 * verified_ratio
+        )
+        score = round(min(99.0, max(10.0, 0.70 * det_score + 0.30 * float(ml_out["score"]))), 1)
+    else:
+        ml_out = predict_readiness_ml(ml_features)
+        score = float(ml_out["score"])
     if total_files == 0:
         score = min(score, 18.0)
 
@@ -132,6 +157,13 @@ def compute_readiness_assessment(
         "ml_review_probability": float(probs.get("REVIEW_RECOMMENDED", 0.0)),
         "ml_gaps_probability": float(probs.get("SIGNIFICANT_EVIDENCE_GAPS", 0.0)),
     }
+    if structured_inputs:
+        factors["parse_success_rate"] = round(float(structured_inputs.get("parse_success_rate", 0.0)), 4)
+        factors["entity_resolution_coverage"] = round(float(structured_inputs.get("entity_resolution_coverage", 0.0)), 4)
+        factors["clock_sync_confidence"] = round(float(structured_inputs.get("clock_sync_confidence", 0.0)), 4)
+        factors["independent_sources_count"] = int(structured_inputs.get("independent_sources_count", 0))
+        factors["meaningful_open_gaps"] = int(structured_inputs.get("meaningful_open_gaps", len(open_gaps)))
+        factors["explainability_coverage"] = round(float(structured_inputs.get("explainability_coverage", 1.0)), 4)
 
     backend_id = str(ml_out.get("model_backend") or "linear-scoring-fallback")
     is_ml_backend = backend_id.startswith("sklearn")

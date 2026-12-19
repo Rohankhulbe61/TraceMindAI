@@ -83,6 +83,13 @@ def _recompute_readiness_for_inv(db: Session, investigation_id: str) -> Readines
     analyzable_files = filter_analyzable_evidence(
         db.query(EvidenceFile).filter(EvidenceFile.investigation_id == investigation_id).all()
     )
+    narrative = (
+        db.query(InvestigationNarrative)
+        .filter(InvestigationNarrative.investigation_id == investigation_id)
+        .first()
+    )
+    sa = (narrative.sections_json or {}).get("structured_analysis") if narrative and isinstance(narrative.sections_json, dict) else None
+    structured_inputs = sa.get("readiness_inputs") if isinstance(sa, dict) else None
     return compute_readiness_assessment(
         db,
         investigation_id,
@@ -92,6 +99,7 @@ def _recompute_readiness_for_inv(db: Session, investigation_id: str) -> Readines
         ecve_findings=db.query(ECVEFinding).filter(ECVEFinding.investigation_id == investigation_id).all(),
         entity_candidates=db.query(EntityResolutionCandidate).filter(EntityResolutionCandidate.investigation_id == investigation_id).all(),
         evidence_gaps=db.query(EvidenceGap).filter(EvidenceGap.investigation_id == investigation_id).all(),
+        structured_inputs=structured_inputs,
     )
 
 

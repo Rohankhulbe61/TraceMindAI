@@ -1,7 +1,7 @@
 """Pipeline orchestrator executing TraceMind Core, ChronoTrace, EvidenceX, and ECVE."""
 
 from datetime import datetime, timezone
-from typing import Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
@@ -12,10 +12,14 @@ from app.models.entities import (
     AnalysisConfig,
     ConsistencyFinding,
     ECVEFinding,
+    EntityResolutionCandidate,
     EvidenceFile,
+    EvidenceGap,
     EvidenceRecord,
     ExtractedEntity,
+    FindingGroup,
     Investigation,
+    InvestigationNarrative,
     TimelineEvent,
     UserProfile,
 )
@@ -179,6 +183,23 @@ def _run_investigation_analysis_impl(
     # Exclude non-incident documentation/container records from analytical engines while keeping files inspectable
     records = [r for r in all_records if r.evidence_id in incident_ids]
     investigation_id = investigation.id
+
+    # Fast deterministic structured-log pipeline (WI-01..WI-14): avoids O(N^2) embeddings & spaCy noise
+    if evidence_files and all((ev.metadata_json or {}).get("is_structured_log") for ev in evidence_files):
+        return _run_structured_log_analysis(
+            db=db,
+            investigation=investigation,
+            evidence_files=evidence_files,
+            records=records,
+            population=population,
+            eff_we=eff_we,
+            eff_wm=eff_wm,
+            eff_wt=eff_wt,
+            eff_thr=eff_thr,
+            auto_commit=auto_commit,
+            emit_stage=_emit_stage,
+        )
+
     if detached_inference:
         # Snapshot loaded records, release the read transaction during NLP and embedding inference.
         for record in all_records:
@@ -374,6 +395,584 @@ def _run_investigation_analysis_impl(
         "readiness_label": readiness.readiness_label,
         "embedding_backend": emb_backend,
         "nlp_backend": nlp_backend,
+        "weights_used": {
+            "semantic_E": eff_we,
+            "entity_M": eff_wm,
+            "temporal_T": eff_wt,
+            "threshold": eff_thr,
+        },
+        "ran_at": now,
+    }
+
+
+def _as_utc_opt(dt: Optional[datetime]) -> Optional[datetime]:
+    if dt is None:
+        return None
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+
+
+def _run_structured_log_analysis(
+    *,
+    db: Session,
+    investigation: Investigation,
+    evidence_files: List[EvidenceFile],
+    records: List[EvidenceRecord],
+    population: Dict[str, Any],
+    eff_we: float,
+    eff_wm: float,
+    eff_wt: float,
+    eff_thr: float,
+    auto_commit: bool,
+    emit_stage: Callable[..., None],
+) -> Dict:
+    """Execute deterministic structured-log pipeline (WI-01..WI-14) with zero O(N^2) embeddings."""
+    import hashlib
+    from app.services.structured_intel_service import run_structured_log_pipeline
+
+    def det_id(prefix: str, key: str) -> str:
+        return f"{prefix}-{hashlib.sha256(key.encode('utf-8')).hexdigest()[:10].upper()}"
+
+    emit_stage("EXTRACTING_ENTITIES", detached_only=True)
+    primary_ev = evidence_files[0]
+    ev_meta = primary_ev.metadata_json or {}
+    parsed_events: List[Dict[str, Any]] = []
+    rec_by_ev_key: Dict[tuple, EvidenceRecord] = {}
+    extracted_entity_rows: List[ExtractedEntity] = []
+    entity_seen: set = set()
+
+    for rec in records:
+        sj = rec.structured_json or {}
+        dt_utc = _as_utc_opt(rec.timestamp_normalized)
+        ev_dict = {
+            "line_no": int(sj.get("line") or rec.record_index + 1),
+            "raw_line": rec.content,
+            "content_hash": sj.get("content_hash", ""),
+            "ts_raw": rec.timestamp_raw or "",
+            "ts_utc": dt_utc,
+            "ts_offset_raw": rec.timezone_detected or "",
+            "ts_has_offset": bool(sj.get("ts_has_offset", True)),
+            "ts_assumed_tz": bool(sj.get("ts_assumed_tz", False)),
+            "ts_tz_reason": sj.get("ts_tz_reason", ""),
+            "ts_tz_confidence": sj.get("ts_tz_confidence", "EXPLICIT"),
+            "event_id": sj.get("event_id") or sj.get("log_event_id") or "",
+            "source": sj.get("source") or "",
+            "type": sj.get("type") or "",
+            "severity": sj.get("severity") or "",
+            "message": sj.get("message") or "",
+            "fields": dict(sj.get("fields") or {}),
+            "aliases": dict(sj.get("aliases") or {}),
+            "quality_flags": list(sj.get("quality_flags") or []),
+            "is_duplicate": bool(sj.get("is_duplicate", False)),
+            "duplicate_of_line": sj.get("duplicate_of_line"),
+            "collision_with_lines": list(sj.get("collision_with_lines") or []),
+            "evidence_id": rec.evidence_id,
+            "record_id": rec.id,
+            "source_filename": rec.source_filename,
+        }
+        parsed_events.append(ev_dict)
+        if ev_dict["event_id"] and not ev_dict["is_duplicate"]:
+            rec_by_ev_key[(ev_dict["event_id"], ev_dict["source"], ev_dict["type"])] = rec
+            rec_by_ev_key.setdefault((ev_dict["event_id"], "", ""), rec)
+
+        if not ev_dict["is_duplicate"]:
+            ents, _ = extract_entities_for_record(rec.content, sj, rec.page_or_row)
+            rec.entities_json = ents
+            for ent in ents:
+                ekey = (rec.id, ent["entity_type"], ent["normalized_value"])
+                if ekey in entity_seen:
+                    continue
+                entity_seen.add(ekey)
+                extracted_entity_rows.append(
+                    ExtractedEntity(
+                        id=det_id("ENT", f"{investigation.id}|{ekey}"),
+                        investigation_id=investigation.id,
+                        evidence_id=rec.evidence_id,
+                        record_id=rec.id,
+                        entity_type=ent["entity_type"],
+                        value=ent["value"],
+                        normalized_value=ent["normalized_value"],
+                        page_or_row=ent["page_or_row"],
+                        extraction_method=ent["extraction_method"],
+                    )
+                )
+
+    parsed_log = {
+        "header_metadata": ev_meta.get("header_metadata") or {},
+        "total_event_lines": sum((e.metadata_json or {}).get("total_event_lines", 0) for e in evidence_files) or len(parsed_events),
+        "distinct_event_count": sum(1 for e in parsed_events if not e["is_duplicate"]),
+        "distinct_event_id_count": len({e["event_id"] for e in parsed_events if not e["is_duplicate"] and e["event_id"]}),
+        "duplicate_count": sum(1 for e in parsed_events if e["is_duplicate"]),
+        "dominant_offsets_by_source": ev_meta.get("dominant_offsets_by_source") or {},
+        "file_dominant_offset": ev_meta.get("file_dominant_offset") or "+00:00",
+        "quality_findings": [qf for e in evidence_files for qf in ((e.metadata_json or {}).get("quality_findings") or [])],
+        "audit_decisions": [ad for e in evidence_files for ad in ((e.metadata_json or {}).get("audit_decisions") or [])],
+        "events": parsed_events,
+    }
+
+    emit_stage("CORRELATING_EVIDENCE", detached_only=True)
+    sa = run_structured_log_pipeline(parsed_log)
+
+    # Snapshot existing human review decisions before clearing derived tables
+    prior_tl_reviews = {
+        (e.record_id, e.event_category): e.review_status
+        for e in db.query(TimelineEvent.record_id, TimelineEvent.event_category, TimelineEvent.review_status)
+        .filter(TimelineEvent.investigation_id == investigation.id, TimelineEvent.review_status != "PENDING")
+    }
+    prior_con_reviews = {
+        (c.inconsistency_type, c.record_a_id, c.title): (c.review_status, c.reviewer_notes)
+        for c in db.query(ConsistencyFinding).filter(
+            ConsistencyFinding.investigation_id == investigation.id,
+            or_(ConsistencyFinding.review_status != "PENDING", ConsistencyFinding.reviewer_notes != ""),
+        )
+    }
+    prior_ecve_reviews = {
+        (f.ecve_level, f.title): (f.review_status, f.reviewer_notes, f.reviewed_at)
+        for f in db.query(ECVEFinding).filter(
+            ECVEFinding.investigation_id == investigation.id,
+            or_(ECVEFinding.review_status != "PENDING", ECVEFinding.reviewer_notes != ""),
+        )
+    }
+    prior_er_reviews = {
+        c.candidate_key: (c.verification_status, c.reviewer_notes, c.reviewed_at)
+        for c in db.query(EntityResolutionCandidate).filter(
+            EntityResolutionCandidate.investigation_id == investigation.id,
+            EntityResolutionCandidate.verification_status.in_(["CONFIRMED", "REJECTED"]),
+        )
+    }
+    prior_gap_reviews = {
+        g.gap_fingerprint: (g.resolution_status, g.reviewer_notes, g.reviewed_at)
+        for g in db.query(EvidenceGap).filter(
+            EvidenceGap.investigation_id == investigation.id,
+            EvidenceGap.resolution_status != "NEW",
+        )
+    }
+
+    db.query(ExtractedEntity).filter(ExtractedEntity.investigation_id == investigation.id).delete()
+    db.query(TimelineEvent).filter(TimelineEvent.investigation_id == investigation.id).delete()
+    db.query(ConsistencyFinding).filter(ConsistencyFinding.investigation_id == investigation.id).delete()
+    db.query(ECVEFinding).filter(ECVEFinding.investigation_id == investigation.id).delete()
+    db.query(EntityResolutionCandidate).filter(EntityResolutionCandidate.investigation_id == investigation.id).delete()
+    db.query(FindingGroup).filter(FindingGroup.investigation_id == investigation.id).delete()
+    db.query(EvidenceGap).filter(EvidenceGap.investigation_id == investigation.id).delete()
+    db.flush()
+
+    if extracted_entity_rows:
+        db.bulk_save_objects(extracted_entity_rows)
+
+    # Timeline events (deduplicated; corrected UTC stored alongside raw original_timestamp)
+    emit_stage("BUILDING_TIMELINE", detached_only=True)
+    distinct_events = [e for e in parsed_events if not e["is_duplicate"]]
+    distinct_events.sort(key=lambda e: (0 if e["ts_corrected_utc"] else 1, e["ts_corrected_utc"].timestamp() if e["ts_corrected_utc"] else float("inf"), e["line_no"]))
+
+    def _cat_for_source(src: str, typ: str) -> str:
+        if src in {"IDP", "VPN"} or typ in {"AUTH_SUCCESS", "AUTH_FAILURE", "MFA_PUSH", "PASSWORD_OK"}:
+            return "AUTHENTICATION"
+        if src in {"Mail-GW", "Mail-Audit"}:
+            return "COMMUNICATION"
+        if src == "ERP" and typ in {"PAYMENT_APPROVE", "PAYMENT_RELEASE", "VENDOR_BANK_CHANGE", "VENDOR_BANK_CHANGE_APPROVE"}:
+            return "TRANSACTION"
+        return "SYSTEM_LOG"
+
+    timeline_events: List[TimelineEvent] = []
+    for ev in distinct_events:
+        status_lbl = "MISSING_TIMESTAMP" if ev["ts_corrected_utc"] is None else (
+            "DISCREPANCY_FLAGGED" if (ev["skew_status"] == "VERIFIED_CORRECTED" or ev["late_ingest"]) else "VALID"
+        )
+        notes = []
+        if ev["ts_assumed_tz"]:
+            notes.append(f"ASSUMED_TZ ({ev['ts_tz_reason']})")
+        if ev["skew_status"] == "VERIFIED_CORRECTED":
+            notes.append(f"Clock correction {ev['skew_applied_seconds']:+.0f}s (raw={ev['ts_raw']})")
+        elif ev["skew_status"] == "UNVERIFIED_CLOCK":
+            notes.append("UNVERIFIED_CLOCK")
+        if ev["late_ingest"]:
+            notes.append("LATE_INGEST batch")
+        cat = _cat_for_source(ev["source"], ev["type"])
+        te = TimelineEvent(
+            id=det_id("EVT", f"{investigation.id}|{ev['record_id']}|{ev['line_no']}"),
+            investigation_id=investigation.id,
+            evidence_id=ev["evidence_id"],
+            record_id=ev["record_id"],
+            source_filename=ev["source_filename"][:255],
+            source_location=f"Line {ev['line_no']}",
+            description=ev["raw_line"][:500],
+            event_category=cat,
+            original_timestamp=ev["ts_raw"][:128] if ev["ts_raw"] else None,
+            normalized_timestamp=ev["ts_corrected_utc"],
+            timezone_info=(
+                f"ASSUMED_TZ ({ev['ts_tz_reason']})" if ev["ts_assumed_tz"] else (ev["ts_offset_raw"] or "UNKNOWN")
+            )[:64],
+            timestamp_status=status_lbl,
+            discrepancy_note="; ".join(notes) if notes else None,
+            uncertainty_note=("; ".join(notes) or "Parsed with explicit UTC offset.")[:255],
+            confidence_indicator=0.92 if ev["ts_has_offset"] else 0.72,
+            review_status=prior_tl_reviews.get((ev["record_id"], cat), "PENDING"),
+        )
+        timeline_events.append(te)
+    if timeline_events:
+        db.bulk_save_objects(timeline_events)
+
+    # EvidenceX Consistency alerts: ALL WI-02 quality defects + WI-04 clock/late-ingest/ordering findings
+    emit_stage("ANALYZING_CONSISTENCY", detached_only=True)
+    consistency_findings: List[ConsistencyFinding] = []
+    default_rec = records[0]
+
+    def _find_rec(eid: str, src: str = "", typ: str = "") -> EvidenceRecord:
+        if eid and (eid, src, typ) in rec_by_ev_key:
+            return rec_by_ev_key[(eid, src, typ)]
+        if eid and (eid, "", "") in rec_by_ev_key:
+            return rec_by_ev_key[(eid, "", "")]
+        return default_rec
+
+    def _add_cf(inc_type: str, title: str, expl: str, sev: str, unc: str, ra: EvidenceRecord, method: str, rb: Optional[EvidenceRecord] = None) -> None:
+        p_stat, p_notes = prior_con_reviews.get((inc_type, ra.id, title[:255]), ("PENDING", ""))
+        consistency_findings.append(
+            ConsistencyFinding(
+                id=det_id("CON", f"{investigation.id}|{inc_type}|{ra.id}|{title}"),
+                investigation_id=investigation.id,
+                inconsistency_type=inc_type[:64],
+                title=title[:255],
+                explanation=expl,
+                severity=sev[:16],
+                uncertainty_indicator=unc[:128],
+                record_a_id=ra.id,
+                record_a_evidence_id=ra.evidence_id,
+                record_a_source=ra.source_filename[:255],
+                record_a_location=ra.page_or_row[:64],
+                record_a_summary=ra.content[:400],
+                record_b_id=rb.id if rb else None,
+                record_b_evidence_id=rb.evidence_id if rb else None,
+                record_b_source=rb.source_filename[:255] if rb else None,
+                record_b_location=rb.page_or_row[:64] if rb else None,
+                record_b_summary=rb.content[:400] if rb else None,
+                matching_methodology=method[:255],
+                review_status=p_stat,
+                reviewer_notes=p_notes,
+            )
+        )
+
+    for qf in sa["quality_findings"]:
+        ra = _find_rec(qf.get("event_id", ""), qf.get("source", ""), qf.get("type", ""))
+        _add_cf(
+            qf["kind"],
+            f"Data quality ({qf['kind']}): {qf.get('event_id', '')} at line {qf.get('line_no', '')}",
+            qf["description"],
+            qf.get("severity", "LOW"),
+            "LOW_UNCERTAINTY (deterministic parser check)",
+            ra,
+            "Structured log parser data-quality audit (WI-02)",
+        )
+    for sf in sa["clock_analysis"]["skew_findings"]:
+        ra = _find_rec(sf["event_ids"][0] if sf.get("event_ids") else "")
+        _add_cf(
+            "TIMESTAMP_MISMATCH",
+            f"{sf['kind']}: {sf['source']}" + (f" ({sf['host']})" if sf.get("host") else ""),
+            sf["description"],
+            sf.get("severity", "MEDIUM"),
+            f"{sf.get('confidence', 'LOW')}_CONFIDENCE (anchor delta statistics)",
+            ra,
+            sf.get("basis", "Cross-source clock-skew estimator (WI-04)"),
+        )
+    for li in sa["clock_analysis"]["late_ingest_findings"]:
+        ra = _find_rec(li["event_ids"][0] if li.get("event_ids") else "")
+        _add_cf(
+            "LATE_INGEST",
+            f"Late-ingested batch: {li['source']} / {li['host']} ({li['count']} events)",
+            li["description"],
+            li.get("severity", "MEDIUM"),
+            "LOW_UNCERTAINTY (ingestion-order monotonicity check)",
+            ra,
+            "Ingestion-order vs event-time comparison (WI-04)",
+        )
+    for oa in sa["clock_analysis"]["ordering_anomalies"]:
+        ra = _find_rec(oa["cause_event_id"])
+        rb = _find_rec(oa["effect_event_id"])
+        _add_cf(
+            "TIMESTAMP_MISMATCH",
+            f"Effect-before-cause ordering anomaly: {oa['effect_event_id']} before {oa['cause_event_id']}",
+            oa["description"],
+            "MEDIUM",
+            "LOW_UNCERTAINTY (causal ordering check)",
+            ra,
+            "Cross-source causal pair check (WI-04)",
+            rb=rb,
+        )
+    if consistency_findings:
+        db.add_all(consistency_findings)
+
+    # ECVE Levels 1, 2, 3 (deterministic rule findings, structured correlations, incident chain hypotheses)
+    emit_stage("CLASSIFYING_FINDINGS", detached_only=True)
+    ecve_findings: List[ECVEFinding] = []
+    for f in sa["findings"]:
+        ra = _find_rec(f["event_ids"][0] if f["event_ids"] else "")
+        p_stat, p_notes, p_rev = prior_ecve_reviews.get(("OBSERVED_FACT", f["title"][:255]), ("PENDING", "", None))
+        ecve_findings.append(
+            ECVEFinding(
+                id=f["id"],
+                investigation_id=investigation.id,
+                ecve_level="OBSERVED_FACT",
+                title=f["title"][:255],
+                extracted_information=f["rationale"],
+                evidence_ids_json=[ev.id for ev in evidence_files],
+                source_filename=primary_ev.original_filename[:255],
+                source_record_id=ra.id,
+                page_or_timestamp=f"{f['rule']} | {f['stage_hint']} | {f['event_count']} evt(s)"[:128],
+                matching_methodology=f"Deterministic rule {f['rule']} ({f['mitre_attack']})"[:255],
+                supporting_records_json=[
+                    {"record_id": ra.id, "evidence_id": ra.evidence_id, "source_filename": ra.source_filename, "location": f"Line {r['line_no']}", "event_id": r["event_id"], "excerpt": f"{r['source']}/{r['type']}"}
+                    for r in f["event_refs"][:12]
+                ],
+                algorithmic_score=1.0 if f["confidence"] == "HIGH" else (0.7 if f["confidence"] == "MEDIUM" else 0.4),
+                score_breakdown_json={
+                    "rule": f["rule"],
+                    "stage_hint": f["stage_hint"],
+                    "label": f["label"],
+                    "mitre_attack": f["mitre_attack"],
+                    "confidence": f["confidence"],
+                    "severity": f["severity"],
+                    "event_ids": f["event_ids"],
+                    "thresholds_hit": f["thresholds_hit"],
+                    "benign_alternatives": f["benign_alternatives"],
+                    "needs_human_review": True,
+                    "explained_by": f.get("explained_by"),
+                    "matched_attributes": f.get("matched_attributes", []),
+                },
+                uncertainty_indicator="LOW_UNCERTAINTY" if f["confidence"] == "HIGH" else "MODERATE_UNCERTAINTY",
+                review_status=p_stat,
+                reviewer_notes=p_notes,
+                reviewed_at=p_rev,
+            )
+        )
+    for c in sa["correlations"]:
+        ra = _find_rec(c["event_ids"][0] if c["event_ids"] else "")
+        p_stat, p_notes, p_rev = prior_ecve_reviews.get(("CORRELATED_FINDING", c["title"][:255]), ("PENDING", "", None))
+        ecve_findings.append(
+            ECVEFinding(
+                id=c["id"],
+                investigation_id=investigation.id,
+                ecve_level="CORRELATED_FINDING",
+                title=c["title"][:255],
+                extracted_information=c["explanation"],
+                evidence_ids_json=[ev.id for ev in evidence_files],
+                source_filename=", ".join(c["sources"])[:255],
+                source_record_id=ra.id,
+                page_or_timestamp=c["phase"][:128],
+                matching_methodology=f"Structured join on {', '.join(c['join_keys'])}"[:255],
+                supporting_records_json=[
+                    {"record_id": ra.id, "evidence_id": ra.evidence_id, "source_filename": r["source"], "location": f"Line {r['line_no']}", "event_id": r["event_id"], "excerpt": f"{r['source']}/{r['type']}"}
+                    for r in c["event_refs"][:10]
+                ],
+                algorithmic_score=c["score"],
+                score_breakdown_json=c["score_breakdown"],
+                uncertainty_indicator=c["uncertainty"],
+                review_status=p_stat,
+                reviewer_notes=p_notes,
+                reviewed_at=p_rev,
+            )
+        )
+    for h in sa["hypotheses"]:
+        ra = _find_rec(h["event_ids"][0] if h["event_ids"] else "")
+        p_stat, p_notes, p_rev = prior_ecve_reviews.get(("INVESTIGATIVE_HYPOTHESIS", h["title"][:255]), ("PENDING", "", None))
+        ecve_findings.append(
+            ECVEFinding(
+                id=h["id"],
+                investigation_id=investigation.id,
+                ecve_level="INVESTIGATIVE_HYPOTHESIS",
+                title=h["title"][:255],
+                extracted_information=h["explanation"],
+                evidence_ids_json=[ev.id for ev in evidence_files],
+                source_filename="Multiple sources",
+                source_record_id=ra.id,
+                page_or_timestamp=f"{h['stage_count']} stages"[:128],
+                matching_methodology="Deterministic kill-chain entity linking (WI-10)",
+                supporting_records_json=[],
+                algorithmic_score=None,
+                score_breakdown_json={
+                    "hypothesis_type": h["hypothesis_type"],
+                    "stages_covered": h["stages_covered"],
+                    "entities": h["entities"],
+                    "alternative_explanations": h["alternative_explanations"],
+                    "unverified_assumptions": h["unverified_assumptions"],
+                    "recommended_actions": h["recommended_actions"],
+                    "guilt_probability_assigned": False,
+                },
+                uncertainty_indicator="REQUIRES_CORROBORATION",
+                review_status=p_stat,
+                reviewer_notes=p_notes,
+                reviewed_at=p_rev,
+            )
+        )
+    if ecve_findings:
+        db.add_all(ecve_findings)
+
+    # Entity resolution candidates (WI-12)
+    emit_stage("ENTITY_RESOLUTION", detached_only=True)
+    entity_candidates: List[EntityResolutionCandidate] = []
+    for c in sa["entity_candidates"]:
+        p_stat, p_notes, p_rev = prior_er_reviews.get(c["candidate_key"], ("PENDING", "", None))
+        entity_candidates.append(
+            EntityResolutionCandidate(
+                id=det_id("ERC", f"{investigation.id}|{c['candidate_key']}"),
+                investigation_id=investigation.id,
+                candidate_key=c["candidate_key"][:255],
+                entity_a_value=c["entity_a_value"][:255],
+                entity_a_type=c["entity_a_type"][:64],
+                entity_a_norm=c["entity_a_norm"][:255],
+                entity_b_value=c["entity_b_value"][:255],
+                entity_b_type=c["entity_b_type"][:64],
+                entity_b_norm=c["entity_b_norm"][:255],
+                source_records_json=c.get("source_records", []),
+                matching_attributes_json=c.get("matching_attributes", []),
+                matching_methodology=c["matching_methodology"][:255],
+                similarity_score=c["similarity_score"],
+                uncertainty=c["uncertainty"][:64],
+                verification_status=p_stat,
+                reviewer_notes=p_notes,
+                reviewed_at=p_rev,
+            )
+        )
+    if entity_candidates:
+        db.add_all(entity_candidates)
+
+    # Actionable evidence gaps (WI-11)
+    emit_stage("DETECTING_GAPS", detached_only=True)
+    evidence_gaps: List[EvidenceGap] = []
+    for g in sa["gaps"]:
+        p_stat, p_notes, p_rev = prior_gap_reviews.get(g["fingerprint"], ("NEW", "", None))
+        evidence_gaps.append(
+            EvidenceGap(
+                id=det_id("GAP", f"{investigation.id}|{g['fingerprint']}"),
+                investigation_id=investigation.id,
+                gap_fingerprint=g["fingerprint"],
+                gap_category=g["gap_category"],
+                title=g["title"][:255],
+                description=g["description"],
+                severity=g["severity"],
+                expected_evidence_type=g["expected_evidence_type"][:128],
+                related_entities_json=g["related_entities"],
+                related_record_ids_json=g["related_event_ids"],
+                supporting_sources_json=[],
+                detection_method=g["detection_method"][:255],
+                confidence_indicator=g["confidence_indicator"],
+                uncertainty_note=g["uncertainty_note"][:255],
+                resolution_status=p_stat,
+                reviewer_notes=p_notes,
+                reviewed_at=p_rev,
+            )
+        )
+    if evidence_gaps:
+        db.add_all(evidence_gaps)
+
+    # Narrative & Readiness (WI-13/WI-14)
+    emit_stage("BUILDING_NARRATIVE", detached_only=True)
+    primary_hyp = sa["hypotheses"][0] if sa["hypotheses"] else {}
+    summary_lines = [
+        f"# Investigative Narrative Summary: {investigation.title} ({investigation.id})",
+        "",
+        primary_hyp.get("explanation", "Structured-log analysis completed."),
+        "",
+        "## Recommended Verification Actions",
+    ]
+    for act in primary_hyp.get("recommended_actions", []):
+        summary_lines.append(f"- {act}")
+    generated_prose = "\n".join(summary_lines)
+
+    existing_nar = db.query(InvestigationNarrative).filter(InvestigationNarrative.investigation_id == investigation.id).first()
+    now = datetime.now(timezone.utc)
+    sections_payload = {
+        "structured_analysis": sa,
+        "entities": [],
+        "communications": [],
+        "transactions": [],
+        "system_activities": [],
+        "chronological_relationships": [],
+        "inconsistencies": [c.title for c in consistency_findings],
+        "missing_information": [g.title for g in evidence_gaps],
+        "unresolved_questions": [],
+    }
+    facts_payload = {
+        "observed_facts": [{"id": f["id"], "title": f["title"], "label": f["label"]} for f in sa["findings"][:20]],
+        "algorithmic_correlations": [{"id": c["id"], "title": c["title"], "score": c["score"]} for c in sa["correlations"]],
+        "investigative_hypotheses": [{"id": h["id"], "title": h["title"]} for h in sa["hypotheses"]],
+        "unresolved_gaps": [{"title": g["title"], "severity": g["severity"]} for g in sa["gaps"]],
+    }
+    if existing_nar:
+        existing_nar.sections_json = sections_payload
+        existing_nar.facts_vs_correlations_json = facts_payload
+        if not (existing_nar.edited_summary or "").strip():
+            existing_nar.edited_summary = generated_prose
+        existing_nar.generated_at = now
+        existing_nar.updated_at = now
+    else:
+        db.add(
+            InvestigationNarrative(
+                id=det_id("NAR", investigation.id),
+                investigation_id=investigation.id,
+                sections_json=sections_payload,
+                facts_vs_correlations_json=facts_payload,
+                edited_summary=generated_prose,
+                reviewer_notes="",
+                generated_at=now,
+                updated_at=now,
+            )
+        )
+
+    readiness = compute_readiness_assessment(
+        db,
+        investigation.id,
+        evidence_files=evidence_files,
+        timeline_events=timeline_events,
+        consistency_findings=consistency_findings,
+        ecve_findings=ecve_findings,
+        entity_candidates=entity_candidates,
+        evidence_gaps=evidence_gaps,
+        structured_inputs=sa["readiness_inputs"],
+    )
+
+    log_provenance_event(
+        db,
+        investigation_id=investigation.id,
+        owner_uid=investigation.owner_uid,
+        action_type="ANALYSIS_COMPLETED",
+        title=(
+            f"Completed structured-log pipeline: {sa['distinct_event_count']} distinct events, "
+            f"{len(ecve_findings)} ECVE findings, {len(evidence_gaps)} gaps"
+        ),
+        integrity_status="N/A",
+        actor="TraceMind Structured Pipeline",
+        details={
+            "structured_log": True,
+            "ecve_findings": len(ecve_findings),
+            "entity_candidates": len(entity_candidates),
+            "evidence_gaps": len(evidence_gaps),
+            "readiness": readiness.readiness_label,
+            "readiness_score": readiness.readiness_score,
+            "normalization_decisions": sa["audit_decisions"],
+            "archive_containers": population["archive_container_count"],
+            "documentation_files": population["documentation_count"],
+            "incident_evidence_files": population["incident_evidence_count"],
+        },
+    )
+    investigation.last_analyzed_at = now
+    emit_stage("PERSISTING_RESULTS", detached_only=True)
+    if auto_commit:
+        with stage("commit"):
+            db.commit()
+
+    return {
+        "investigation_id": investigation.id,
+        "evidence_files_processed": len(evidence_files),
+        "records_analyzed": sa["distinct_event_count"],
+        "entities_extracted": len(extracted_entity_rows),
+        "timeline_events_created": len(timeline_events),
+        "consistency_findings_created": len(consistency_findings),
+        "ecve_findings_created": len(ecve_findings),
+        "entity_candidates_created": len(entity_candidates),
+        "finding_groups_created": 0,
+        "evidence_gaps_detected": len(evidence_gaps),
+        "readiness_label": readiness.readiness_label,
+        "embedding_backend": "structured-key-joins (no-embeddings)",
+        "nlp_backend": "structured_log_schema",
         "weights_used": {
             "semantic_E": eff_we,
             "entity_M": eff_wm,

@@ -488,9 +488,10 @@ def build_advanced_timeline_insights(
         )
 
     # 1b. Semantic event clustering via embeddings + AgglomerativeClustering
+    # Skip O(N^2) embedding clustering on large templated logs (>250 events).
     semantic_clusters: List[Dict] = []
     clustering_backend = "none"
-    if include_semantic and len(events) >= 2:
+    if include_semantic and 2 <= len(events) <= 250:
         sem_groups, clustering_backend = cluster_texts_semantically(
             [e.description for e in events],
             similarity_threshold=0.68,
