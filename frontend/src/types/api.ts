@@ -405,6 +405,10 @@ export interface AnalysisRunSummary {
   timeline_events_created: number;
   consistency_findings_created: number;
   ecve_findings_created: number;
+  entity_candidates_created?: number;
+  finding_groups_created?: number;
+  evidence_gaps_detected?: number;
+  readiness_label?: string;
   embedding_backend: string;
   nlp_backend: string;
   weights_used: Record<string, number>;

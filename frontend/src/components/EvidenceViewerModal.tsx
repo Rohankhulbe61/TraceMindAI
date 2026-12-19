@@ -11,6 +11,7 @@ import {
   triggerBlobDownload,
 } from '../services/sessionEvidenceCache';
 import type { EvidencePreview, IntegrityCheck } from '../types/api';
+import { PaginationBar } from './PaginationBar';
 import { StatusBadge } from './StatusBadge';
 
 export const EvidenceViewerModal: React.FC = () => {
@@ -20,6 +21,8 @@ export const EvidenceViewerModal: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [tab, setTab] = useState<'records' | 'fulltext' | 'metadata'>('records');
+  const [recordsPage, setRecordsPage] = useState(1);
+  const recordsPageSize = 25;
 
   useEffect(() => {
     if (!evidencePreviewTarget) {
@@ -54,6 +57,13 @@ export const EvidenceViewerModal: React.FC = () => {
         }
 
         setPreview(resolvedPreview);
+        const matchIdx = resolvedPreview.records.findIndex(
+          (rec) =>
+            rec.id === evidencePreviewTarget.highlightRecordId ||
+            (evidencePreviewTarget.highlightLocation &&
+              rec.page_or_row.toLowerCase() === evidencePreviewTarget.highlightLocation.toLowerCase())
+        );
+        setRecordsPage(matchIdx >= 0 ? Math.floor(matchIdx / recordsPageSize) + 1 : 1);
         if (intRes.status === 'fulfilled') {
           cacheIntegrity(intRes.value);
           setIntegrity(intRes.value);
@@ -251,7 +261,9 @@ export const EvidenceViewerModal: React.FC = () => {
           {loading && <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>Loading original evidence working copy...</p>}
           {!loading && preview && tab === 'records' && (
             <div className="space-y-3">
-              {preview.records.map((rec) => {
+              {preview.records
+                .slice((recordsPage - 1) * recordsPageSize, recordsPage * recordsPageSize)
+                .map((rec) => {
                 const isHighlighted =
                   rec.id === evidencePreviewTarget.highlightRecordId ||
                   (evidencePreviewTarget.highlightLocation &&
@@ -304,6 +316,12 @@ export const EvidenceViewerModal: React.FC = () => {
               {preview.records.length === 0 && (
                 <p className="text-sm" style={{ color: 'var(--text-muted)' }}>No structured records extracted from this file.</p>
               )}
+              <PaginationBar
+                page={recordsPage}
+                pageSize={recordsPageSize}
+                totalItems={preview.records.length}
+                onPageChange={setRecordsPage}
+              />
             </div>
           )}
 

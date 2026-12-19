@@ -25,7 +25,16 @@ import {
   getCachedIntegrity,
   triggerBlobDownload,
 } from '../services/sessionEvidenceCache';
-import type { ArchiveImportResponse, ArchivePreviewResponse, EvidenceFile } from '../types/api';
+import type { AnalysisRunSummary, ArchiveImportResponse, ArchivePreviewResponse, EvidenceFile } from '../types/api';
+
+function AnalysisElapsed({ started }: { started: number }) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => setSeconds(Math.floor((performance.now() - started) / 1000)), 1000);
+    return () => window.clearInterval(timer);
+  }, [started]);
+  return <>Analyzing... {seconds}s</>;
+}
 
 export const EvidenceRepositoryPage: React.FC = () => {
   const {
@@ -38,7 +47,11 @@ export const EvidenceRepositoryPage: React.FC = () => {
   const [items, setItems] = useState<EvidenceFile[]>([]);
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [analyzing, setAnalyzing] = useState(false);
+  const [analysisStart, setAnalysisStart] = useState<number | null>(null);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [lastSummary, setLastSummary] = useState<{ summary: AnalysisRunSummary; elapsedSeconds: number } | null>(null);
+  const running = React.useRef(false);
+  const analyzing = analysisStart !== null;
   const [formatFilter, setFormatFilter] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [page, setPage] = useState(1);
@@ -225,19 +238,27 @@ export const EvidenceRepositoryPage: React.FC = () => {
   };
 
   const handleRunPipeline = async () => {
-    if (!activeInvestigationId) return;
-    setAnalyzing(true);
+    if (!activeInvestigationId || running.current) return;
+    running.current = true;
+    const startedAt = performance.now();
+    setAnalysisError(null);
+    setAnalysisStart(startedAt);
     try {
       const res = await api.runAnalysis(activeInvestigationId);
+      const elapsedSeconds = Number(((performance.now() - startedAt) / 1000).toFixed(1));
+      setLastSummary({ summary: res, elapsedSeconds });
       await refreshInvestigations();
       notify(
         'success',
-        `AI analysis complete: ${res.entities_extracted} entities, ${res.timeline_events_created} events, ${res.consistency_findings_created} flags.`
+        `AI analysis complete in ${elapsedSeconds}s: ${res.entities_extracted} entities, ${res.timeline_events_created} events, ${res.consistency_findings_created} flags.`
       );
     } catch (err) {
-      notify('error', `Analysis failed: ${err instanceof Error ? err.message : 'Error'}`);
+      const msg = err instanceof Error ? err.message : 'Error';
+      setAnalysisError(msg);
+      notify('error', `Analysis failed: ${msg}`);
     } finally {
-      setAnalyzing(false);
+      running.current = false;
+      setAnalysisStart(null);
     }
   };
 
@@ -331,10 +352,60 @@ export const EvidenceRepositoryPage: React.FC = () => {
             style={{ borderColor: 'var(--accent-primary-border)', color: 'var(--accent-primary)' }}
           >
             <Play className="w-3.5 h-3.5" />
-            {analyzing ? 'Analyzing...' : 'Run AI Pipeline'}
+            {analysisStart !== null ? <AnalysisElapsed started={analysisStart} /> : 'Run AI Pipeline'}
           </button>
         </div>
       </div>
+
+      {/* Live Analysis Status / Error / Completion Summary */}
+      {analysisStart !== null && (
+        <div className="rounded-lg p-3.5 tm-surface flex flex-wrap items-center justify-between gap-2 text-xs" style={{ borderColor: 'var(--accent-primary-border)' }}>
+          <div className="flex items-center gap-2 font-medium" style={{ color: 'var(--accent-primary)' }}>
+            <span className="w-2 h-2 rounded-full animate-pulse" style={{ backgroundColor: 'var(--accent-primary)' }} />
+            <span>Running NLP entity extraction, semantic embeddings, ChronoTrace, EvidenceX &amp; gap detection...</span>
+          </div>
+          <span className="font-mono tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+            <AnalysisElapsed started={analysisStart} />
+          </span>
+        </div>
+      )}
+
+      {analysisError && analysisStart === null && (
+        <div
+          className="rounded-lg p-3.5 text-xs flex flex-wrap items-center justify-between gap-2"
+          style={{
+            backgroundColor: 'var(--status-critical-bg)',
+            border: '1px solid var(--status-critical-border)',
+            color: 'var(--status-critical)',
+          }}
+        >
+          <span><strong>Analysis failed:</strong> {analysisError}</span>
+          <button type="button" onClick={() => setAnalysisError(null)} className="underline cursor-pointer">
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {lastSummary && lastSummary.summary.investigation_id === activeInvestigationId && analysisStart === null && (
+        <div className="rounded-lg p-3.5 tm-surface space-y-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold" style={{ color: 'var(--status-verified)' }}>
+              Analysis Complete ({lastSummary.elapsedSeconds}s) — {lastSummary.summary.readiness_label}
+            </span>
+            <span className="font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              {lastSummary.summary.embedding_backend} • {lastSummary.summary.nlp_backend}
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <span className="px-2 py-0.5 rounded tm-elevated tabular-nums">{lastSummary.summary.records_analyzed} records</span>
+            <span className="px-2 py-0.5 rounded tm-elevated tabular-nums">{lastSummary.summary.entities_extracted} entities</span>
+            <span className="px-2 py-0.5 rounded tm-elevated tabular-nums">{lastSummary.summary.timeline_events_created} events</span>
+            <span className="px-2 py-0.5 rounded tm-elevated tabular-nums">{lastSummary.summary.consistency_findings_created} flags</span>
+            <span className="px-2 py-0.5 rounded tm-elevated tabular-nums">{lastSummary.summary.ecve_findings_created} ECVE</span>
+            <span className="px-2 py-0.5 rounded tm-elevated tabular-nums">{lastSummary.summary.evidence_gaps_detected} gaps</span>
+          </div>
+        </div>
+      )}
 
       {/* Storage Mode & Privacy Control Panel */}
       <div className="rounded-lg p-4 tm-surface space-y-2.5">

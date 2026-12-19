@@ -291,15 +291,32 @@ export const ChronoTracePage: React.FC = () => {
         </div>
       )}
 
-      {/* Horizontally Navigable Chronological Sequence Strip */}
-      {filteredEvents.length > 0 && (
+      {/* Horizontally Navigable Chronological Sequence Strip (capped for smooth large-case rendering) */}
+      {filteredEvents.length > 0 && (() => {
+        const STRIP_LIMIT = 50;
+        const flagged = filteredEvents.filter((e) => e.timestamp_status === 'DISCREPANCY_FLAGGED');
+        const stripEvents =
+          filteredEvents.length <= STRIP_LIMIT
+            ? filteredEvents
+            : [
+                ...flagged.slice(0, 20),
+                ...filteredEvents.filter((e) => e.timestamp_status !== 'DISCREPANCY_FLAGGED').slice(0, STRIP_LIMIT - Math.min(20, flagged.length)),
+              ];
+        return (
         <div className="rounded-lg p-4 tm-surface space-y-2.5">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold">Horizontal Event Sequence Strip</span>
+            <span className="font-semibold">
+              Horizontal Event Sequence Strip
+              {filteredEvents.length > STRIP_LIMIT && (
+                <span className="ml-2 font-normal" style={{ color: 'var(--text-muted)' }}>
+                  (showing {stripEvents.length} of {filteredEvents.length} events; full list paginated below)
+                </span>
+              )}
+            </span>
             <span style={{ color: 'var(--text-muted)' }}>Swipe / scroll horizontally →</span>
           </div>
           <div className="flex items-stretch gap-3 overflow-x-auto pb-2 snap-x">
-            {filteredEvents.map((evt, idx) => (
+            {stripEvents.map((evt, idx) => (
               <button
                 key={`strip-${evt.id}`}
                 type="button"
@@ -329,7 +346,8 @@ export const ChronoTracePage: React.FC = () => {
             ))}
           </div>
         </div>
-      )}
+        );
+      })()}
 
       <div className="space-y-3">
         {loading && <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>Reconstructing timeline...</p>}
