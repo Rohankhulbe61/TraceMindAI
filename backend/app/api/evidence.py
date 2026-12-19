@@ -54,8 +54,9 @@ from app.services.provenance_service import log_provenance_event
 router = APIRouter(prefix="/api/evidence", tags=["Evidence"])
 
 
-def _enrich_evidence(db: Session, ev: EvidenceFile) -> EvidenceFileResponse:
-    rec_count = db.query(func.count(EvidenceRecord.id)).filter(EvidenceRecord.evidence_id == ev.id).scalar() or 0
+def _enrich_evidence(db: Session, ev: EvidenceFile, rec_count: Optional[int] = None) -> EvidenceFileResponse:
+    if rec_count is None:
+        rec_count = db.query(func.count(EvidenceRecord.id)).filter(EvidenceRecord.evidence_id == ev.id).scalar() or 0
     return EvidenceFileResponse(
         id=ev.id,
         owner_uid=ev.owner_uid,
@@ -81,6 +82,19 @@ def _enrich_evidence(db: Session, ev: EvidenceFile) -> EvidenceFileResponse:
     )
 
 
+def _enrich_evidence_list(db: Session, items: List[EvidenceFile]) -> List[EvidenceFileResponse]:
+    if not items:
+        return []
+    ev_ids = [ev.id for ev in items]
+    counts = dict(
+        db.query(EvidenceRecord.evidence_id, func.count(EvidenceRecord.id))
+        .filter(EvidenceRecord.evidence_id.in_(ev_ids))
+        .group_by(EvidenceRecord.evidence_id)
+        .all()
+    )
+    return [_enrich_evidence(db, ev, rec_count=int(counts.get(ev.id, 0))) for ev in items]
+
+
 @router.post("/upload", response_model=List[EvidenceFileResponse], status_code=status.HTTP_201_CREATED)
 async def upload_evidence(
     investigation_id: str = Form(...),
@@ -104,7 +118,7 @@ async def upload_evidence(
         except Exception:
             cloud_paths_map = {}
 
-    uploaded_items: List[EvidenceFileResponse] = []
+    ingested: List[EvidenceFile] = []
     for up_file in files:
         raw_bytes = await up_file.read()
         fname = up_file.filename or "evidence.txt"
@@ -117,21 +131,22 @@ async def upload_evidence(
             owner_uid=current_user.uid,
             storage_mode=storage_mode.upper(),
             cloud_storage_path=cloud_paths_map.get(fname),
+            auto_commit=False,
         )
-        uploaded_items.append(_enrich_evidence(db, ev))
+        ingested.append(ev)
 
     record_activity(
         db,
         owner_uid=current_user.uid,
         event_type="EVIDENCE_UPLOADED",
-        title=f"Ingested {len(uploaded_items)} evidence file(s) into {inv.id}",
+        title=f"Ingested {len(ingested)} evidence file(s) into {inv.id}",
         actor_email=current_user.email,
         investigation_id=inv.id,
-        target_id=uploaded_items[0].id if uploaded_items else None,
+        target_id=ingested[0].id if ingested else None,
         notify_level="success",
-        notify_message=f"Evidence processing completed for {len(uploaded_items)} file(s) ({storage_mode.upper()} mode).",
+        notify_message=f"Evidence processing completed for {len(ingested)} file(s) ({storage_mode.upper()} mode).",
     )
-    return uploaded_items
+    return _enrich_evidence_list(db, ingested)
 
 
 @router.post("/archive/upload-session", response_model=ArchiveUploadSessionResponse)
@@ -266,7 +281,7 @@ def list_evidence(
             | EvidenceFile.sha256_hash.ilike(like_term)
         )
     items = query.order_by(EvidenceFile.uploaded_at.desc()).all()
-    return [_enrich_evidence(db, ev) for ev in items]
+    return _enrich_evidence_list(db, items)
 
 
 @router.get("/{evidence_id}", response_model=EvidenceFileResponse)

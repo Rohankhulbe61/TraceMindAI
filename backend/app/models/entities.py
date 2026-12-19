@@ -7,6 +7,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     JSON,
     String,
@@ -139,6 +140,9 @@ class EvidenceFile(Base):
 
 class EvidenceRecord(Base):
     __tablename__ = "evidence_records"
+    __table_args__ = (
+        Index("ix_evidence_records_inv_ev_idx", "investigation_id", "evidence_id", "record_index"),
+    )
 
     id = Column(String(64), primary_key=True, index=True)
     investigation_id = Column(
@@ -188,6 +192,9 @@ class ExtractedEntity(Base):
 
 class TimelineEvent(Base):
     __tablename__ = "timeline_events"
+    __table_args__ = (
+        Index("ix_timeline_events_inv_status", "investigation_id", "timestamp_status"),
+    )
 
     id = Column(String(64), primary_key=True, index=True)
     investigation_id = Column(
@@ -247,6 +254,9 @@ class ConsistencyFinding(Base):
 
 class ECVEFinding(Base):
     __tablename__ = "ecve_findings"
+    __table_args__ = (
+        Index("ix_ecve_findings_inv_level_status", "investigation_id", "ecve_level", "review_status"),
+    )
 
     id = Column(String(64), primary_key=True, index=True)
     investigation_id = Column(
@@ -333,6 +343,9 @@ class EntityResolutionCandidate(Base):
     """Proposed cross-source entity link requiring human verification before any merge."""
 
     __tablename__ = "entity_resolution_candidates"
+    __table_args__ = (
+        Index("ix_entity_candidates_inv_status", "investigation_id", "verification_status"),
+    )
 
     id = Column(String(64), primary_key=True, index=True)
     investigation_id = Column(
@@ -411,6 +424,9 @@ class EvidenceGap(Base):
     """Detected missing evidence, incomplete sequence, or uncorroborated investigative reference."""
 
     __tablename__ = "evidence_gaps"
+    __table_args__ = (
+        Index("ix_evidence_gaps_inv_cat_status", "investigation_id", "gap_category", "resolution_status"),
+    )
 
     id = Column(String(64), primary_key=True, index=True)
     investigation_id = Column(

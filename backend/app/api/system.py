@@ -5,8 +5,8 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.evidence import _enrich_evidence
-from app.api.investigations import _enrich_investigation
+from app.api.evidence import _enrich_evidence_list
+from app.api.investigations import _investigation_counts, _response as _inv_response
 from app.auth.local_workspace import WorkspaceUser, get_current_user
 from app.auth.ownership import ensure_vercel_demo_if_empty
 from app.database import get_db
@@ -126,15 +126,6 @@ def get_dashboard_metrics(
         .scalar()
         or 0
     )
-    corr_count = (
-        db.query(func.count(ECVEFinding.id))
-        .filter(
-            ECVEFinding.investigation_id.in_(inv_ids_subq),
-            ECVEFinding.ecve_level == "CORRELATED_FINDING",
-        )
-        .scalar()
-        or 0
-    )
     tl_count = (
         db.query(func.count(TimelineEvent.id))
         .filter(TimelineEvent.investigation_id.in_(inv_ids_subq))
@@ -147,32 +138,30 @@ def get_dashboard_metrics(
         .scalar()
         or 0
     )
-    verified_count = (
-        db.query(func.count(ECVEFinding.id))
-        .filter(
-            ECVEFinding.investigation_id.in_(inv_ids_subq),
-            ECVEFinding.review_status == "ACCEPTED",
-        )
-        .scalar()
-        or 0
-    )
-    pending_count = (
-        db.query(func.count(ECVEFinding.id))
-        .filter(
-            ECVEFinding.investigation_id.in_(inv_ids_subq),
-            ECVEFinding.review_status == "PENDING",
-        )
-        .scalar()
-        or 0
-    )
 
-    recent_inv = (
-        db.query(Investigation)
+    # Single grouped query for all ECVE level & review status counts
+    ecve_rows = (
+        db.query(ECVEFinding.ecve_level, ECVEFinding.review_status, func.count(ECVEFinding.id))
+        .filter(ECVEFinding.investigation_id.in_(inv_ids_subq))
+        .group_by(ECVEFinding.ecve_level, ECVEFinding.review_status)
+        .all()
+    )
+    corr_count = sum(cnt for lvl, _, cnt in ecve_rows if lvl == "CORRELATED_FINDING")
+    obs_c = sum(cnt for lvl, _, cnt in ecve_rows if lvl == "OBSERVED_FACT")
+    hyp_c = sum(cnt for lvl, _, cnt in ecve_rows if lvl == "INVESTIGATIVE_HYPOTHESIS")
+    verified_count = sum(cnt for _, st, cnt in ecve_rows if st == "ACCEPTED")
+    pending_count = sum(cnt for _, st, cnt in ecve_rows if st == "PENDING")
+    rej_c = sum(cnt for _, st, cnt in ecve_rows if st == "REJECTED")
+    inc_rev_c = sum(cnt for _, st, cnt in ecve_rows if st == "INCONCLUSIVE")
+
+    recent_inv_rows = (
+        _investigation_counts(db)
         .filter(Investigation.owner_uid == uid)
         .order_by(Investigation.updated_at.desc())
         .limit(5)
         .all()
     )
+    recent_inv_ids = [row[0].id for row in recent_inv_rows]
     recent_ev = (
         db.query(EvidenceFile)
         .filter(EvidenceFile.owner_uid == uid)
@@ -192,34 +181,37 @@ def get_dashboard_metrics(
         .all()
     )
 
-    activity = []
-    for inv in recent_inv:
-        ev_c = db.query(func.count(EvidenceFile.id)).filter(EvidenceFile.investigation_id == inv.id).scalar() or 0
-        tl_c = db.query(func.count(TimelineEvent.id)).filter(TimelineEvent.investigation_id == inv.id).scalar() or 0
-        cf_c = db.query(func.count(ConsistencyFinding.id)).filter(ConsistencyFinding.investigation_id == inv.id).scalar() or 0
-        activity.append(
-            {
-                "name": inv.id,
-                "title": inv.title[:28],
-                "evidence_files": ev_c,
-                "timeline_events": tl_c,
-                "inconsistencies": cf_c,
-            }
+    tl_by_inv = (
+        dict(
+            db.query(TimelineEvent.investigation_id, func.count(TimelineEvent.id))
+            .filter(TimelineEvent.investigation_id.in_(recent_inv_ids))
+            .group_by(TimelineEvent.investigation_id)
+            .all()
         )
+        if recent_inv_ids
+        else {}
+    )
+    cf_by_inv = (
+        dict(
+            db.query(ConsistencyFinding.investigation_id, func.count(ConsistencyFinding.id))
+            .filter(ConsistencyFinding.investigation_id.in_(recent_inv_ids))
+            .group_by(ConsistencyFinding.investigation_id)
+            .all()
+        )
+        if recent_inv_ids
+        else {}
+    )
+    activity = [
+        {
+            "name": inv.id,
+            "title": inv.title[:28],
+            "evidence_files": int(ev_c or 0),
+            "timeline_events": int(tl_by_inv.get(inv.id, 0)),
+            "inconsistencies": int(cf_by_inv.get(inv.id, 0)),
+        }
+        for inv, ev_c, _, _, _ in recent_inv_rows
+    ]
 
-    # Finding distribution by ECVE level
-    obs_c = (
-        db.query(func.count(ECVEFinding.id))
-        .filter(ECVEFinding.investigation_id.in_(inv_ids_subq), ECVEFinding.ecve_level == "OBSERVED_FACT")
-        .scalar()
-        or 0
-    )
-    hyp_c = (
-        db.query(func.count(ECVEFinding.id))
-        .filter(ECVEFinding.investigation_id.in_(inv_ids_subq), ECVEFinding.ecve_level == "INVESTIGATIVE_HYPOTHESIS")
-        .scalar()
-        or 0
-    )
     finding_distribution = [
         {"name": "Observed Facts", "value": obs_c},
         {"name": "Correlated", "value": corr_count},
@@ -227,19 +219,6 @@ def get_dashboard_metrics(
         {"name": "Inconsistencies", "value": inc_count},
     ]
 
-    # Review status breakdown
-    rej_c = (
-        db.query(func.count(ECVEFinding.id))
-        .filter(ECVEFinding.investigation_id.in_(inv_ids_subq), ECVEFinding.review_status == "REJECTED")
-        .scalar()
-        or 0
-    )
-    inc_rev_c = (
-        db.query(func.count(ECVEFinding.id))
-        .filter(ECVEFinding.investigation_id.in_(inv_ids_subq), ECVEFinding.review_status == "INCONCLUSIVE")
-        .scalar()
-        or 0
-    )
     review_status_breakdown = [
         {"name": "Pending", "value": pending_count},
         {"name": "Accepted", "value": verified_count},
@@ -264,8 +243,8 @@ def get_dashboard_metrics(
         inconsistencies_requiring_review=inc_count,
         verified_findings=verified_count,
         pending_reviews=pending_count,
-        recent_investigations=[_enrich_investigation(db, i) for i in recent_inv],
-        recent_evidence=[_enrich_evidence(db, e) for e in recent_ev],
+        recent_investigations=[_inv_response(*row) for row in recent_inv_rows],
+        recent_evidence=_enrich_evidence_list(db, recent_ev),
         findings_requiring_attention=[ECVEFindingResponse.model_validate(f) for f in attention_findings],
         activity_timeline=activity,
         finding_distribution=finding_distribution,

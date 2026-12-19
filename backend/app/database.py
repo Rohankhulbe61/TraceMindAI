@@ -109,6 +109,11 @@ def get_postgres_migration_statements() -> list[str]:
         "ALTER TABLE evidence_files ADD COLUMN IF NOT EXISTS parent_archive_sha256 VARCHAR(64)",
         "ALTER TABLE evidence_files ADD COLUMN IF NOT EXISTS archive_relative_path VARCHAR(512)",
         "ALTER TABLE evidence_files ADD COLUMN IF NOT EXISTS extracted_at TIMESTAMPTZ",
+        "CREATE INDEX IF NOT EXISTS ix_evidence_records_inv_ev_idx ON evidence_records (investigation_id, evidence_id, record_index)",
+        "CREATE INDEX IF NOT EXISTS ix_timeline_events_inv_status ON timeline_events (investigation_id, timestamp_status)",
+        "CREATE INDEX IF NOT EXISTS ix_ecve_findings_inv_level_status ON ecve_findings (investigation_id, ecve_level, review_status)",
+        "CREATE INDEX IF NOT EXISTS ix_entity_candidates_inv_status ON entity_resolution_candidates (investigation_id, verification_status)",
+        "CREATE INDEX IF NOT EXISTS ix_evidence_gaps_inv_cat_status ON evidence_gaps (investigation_id, gap_category, resolution_status)",
     ]
 
 
@@ -147,8 +152,11 @@ def ensure_schema_migrations(target_engine=engine) -> None:
         if ev_cols and "extracted_at" not in ev_cols:
             conn.execute(text("ALTER TABLE evidence_files ADD COLUMN extracted_at DATETIME"))
 
-        # Ensure any newly added ORM tables are also created when migrations run directly
+        # Ensure any newly added ORM tables and indexes are also created when migrations run directly
         Base.metadata.create_all(bind=target_engine)
+        for stmt in get_postgres_migration_statements():
+            if stmt.startswith("CREATE INDEX IF NOT EXISTS"):
+                conn.execute(text(stmt))
 
 
 def get_db():
