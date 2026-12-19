@@ -2,8 +2,9 @@
 
 import os
 from pathlib import Path
-from typing import List
+from typing import List, Set
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -48,13 +49,14 @@ class Settings(BaseSettings):
         env_file=str(BASE_DIR / ".env"),
         env_file_encoding="utf-8",
         extra="ignore",
+        populate_by_name=True,
     )
 
     app_name: str = "TraceMind AI"
     env: str = "production" if IS_VERCEL else "development"
     db_url: str = _resolve_default_db_url()
     upload_dir: str = str(RUNTIME_WRITABLE_DIR / "uploads")
-    max_file_size_mb: int = 25
+    max_file_size_mb: int = 50
     max_archive_compressed_mb: int = 50
     max_archive_uncompressed_mb: int = 100
     max_archive_file_count: int = 100
@@ -62,15 +64,228 @@ class Settings(BaseSettings):
     max_archive_compression_ratio: float = 50.0
     archive_staged_ttl_seconds: int = 900
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174"
+    frontend_url: str = Field(
+        default="",
+        validation_alias=AliasChoices("TRACEMIND_FRONTEND_URL", "FRONTEND_URL"),
+    )
 
     # Optional durable object storage (server-only env vars; never exposed to frontend)
-    object_storage_provider: str = os.environ.get("TRACEMIND_OBJECT_STORAGE_PROVIDER", "auto")
-    supabase_url: str = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
-    supabase_service_role_key: str = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
-    supabase_storage_bucket: str = os.environ.get("SUPABASE_STORAGE_BUCKET", "tracemind-evidence").strip() or "tracemind-evidence"
-    blob_read_write_token: str = os.environ.get("BLOB_READ_WRITE_TOKEN", "").strip()
+    object_storage_provider: str = Field(
+        default="auto",
+        validation_alias=AliasChoices("TRACEMIND_OBJECT_STORAGE_PROVIDER", "OBJECT_STORAGE_PROVIDER"),
+    )
+    supabase_url: str = Field(
+        default="",
+        validation_alias=AliasChoices("SUPABASE_URL", "TRACEMIND_SUPABASE_URL"),
+    )
+    supabase_publishable_key: str = Field(
+        default="",
+        validation_alias=AliasChoices(
+            "SUPABASE_PUBLISHABLE_KEY",
+            "SUPABASE_ANON_KEY",
+            "TRACEMIND_SUPABASE_PUBLISHABLE_KEY",
+        ),
+    )
+    supabase_service_role_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("SUPABASE_SERVICE_ROLE_KEY", "TRACEMIND_SUPABASE_SERVICE_ROLE_KEY"),
+    )
+    supabase_jwt_secret: str = Field(
+        default="",
+        validation_alias=AliasChoices("SUPABASE_JWT_SECRET", "TRACEMIND_SUPABASE_JWT_SECRET"),
+    )
+    supabase_jwks_url: str = Field(
+        default="",
+        validation_alias=AliasChoices("SUPABASE_JWKS_URL", "TRACEMIND_SUPABASE_JWKS_URL"),
+    )
+    supabase_storage_bucket: str = Field(
+        default="tracemind-evidence",
+        validation_alias=AliasChoices("SUPABASE_STORAGE_BUCKET", "TRACEMIND_SUPABASE_STORAGE_BUCKET"),
+    )
+    blob_read_write_token: str = Field(
+        default="",
+        validation_alias=AliasChoices("BLOB_READ_WRITE_TOKEN", "TRACEMIND_BLOB_READ_WRITE_TOKEN"),
+    )
+
+    # Authentication & Authorization
+    allowed_user_ids: str = Field(
+        default="",
+        validation_alias=AliasChoices("TRACEMIND_ALLOWED_USER_IDS", "ALLOWED_USER_IDS"),
+    )
+    admin_cleanup_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("TRACEMIND_ADMIN_CLEANUP_KEY", "ADMIN_CLEANUP_KEY"),
+    )
+    trust_proxy_headers: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("TRACEMIND_TRUST_PROXY_HEADERS", "TRUST_PROXY_HEADERS"),
+    )
+
+    # Guest Mode Emergency Controls (server-side)
+    guest_mode_enabled: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("GUEST_MODE_ENABLED", "TRACEMIND_GUEST_MODE_ENABLED"),
+    )
+    guest_ml_enabled: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("GUEST_ML_ENABLED", "TRACEMIND_GUEST_ML_ENABLED"),
+    )
+    guest_uploads_enabled: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("GUEST_UPLOADS_ENABLED", "TRACEMIND_GUEST_UPLOADS_ENABLED"),
+    )
+    guest_reports_enabled: bool = Field(
+        default=True,
+        validation_alias=AliasChoices("GUEST_REPORTS_ENABLED", "TRACEMIND_GUEST_REPORTS_ENABLED"),
+    )
+
+    # Guest Resource Limits
+    guest_max_investigations: int = Field(
+        default=5,
+        ge=1,
+        validation_alias=AliasChoices("GUEST_MAX_INVESTIGATIONS", "TRACEMIND_GUEST_MAX_INVESTIGATIONS"),
+    )
+    guest_max_files_per_investigation: int = Field(
+        default=20,
+        ge=1,
+        validation_alias=AliasChoices("GUEST_MAX_FILES_PER_INVESTIGATION", "TRACEMIND_GUEST_MAX_FILES_PER_INVESTIGATION"),
+    )
+    guest_max_file_size_mb: int = Field(
+        default=10,
+        ge=1,
+        validation_alias=AliasChoices("GUEST_MAX_FILE_SIZE_MB", "TRACEMIND_GUEST_MAX_FILE_SIZE_MB"),
+    )
+    guest_max_total_storage_mb: int = Field(
+        default=100,
+        ge=1,
+        validation_alias=AliasChoices("GUEST_MAX_TOTAL_STORAGE_MB", "TRACEMIND_GUEST_MAX_TOTAL_STORAGE_MB"),
+    )
+    guest_max_analyses_per_hour: int = Field(
+        default=10,
+        ge=1,
+        validation_alias=AliasChoices("GUEST_MAX_ANALYSES_PER_HOUR", "TRACEMIND_GUEST_MAX_ANALYSES_PER_HOUR"),
+    )
+    guest_max_analyses_per_day: int = Field(
+        default=25,
+        ge=1,
+        validation_alias=AliasChoices("GUEST_MAX_ANALYSES_PER_DAY", "TRACEMIND_GUEST_MAX_ANALYSES_PER_DAY"),
+    )
+    guest_max_concurrent_analyses: int = Field(
+        default=1,
+        ge=1,
+        validation_alias=AliasChoices("GUEST_MAX_CONCURRENT_ANALYSES", "TRACEMIND_GUEST_MAX_CONCURRENT_ANALYSES"),
+    )
+    guest_max_reports_per_hour: int = Field(
+        default=10,
+        ge=1,
+        validation_alias=AliasChoices("GUEST_MAX_REPORTS_PER_HOUR", "TRACEMIND_GUEST_MAX_REPORTS_PER_HOUR"),
+    )
+    guest_max_api_requests_per_minute: int = Field(
+        default=120,
+        ge=10,
+        validation_alias=AliasChoices("GUEST_MAX_API_REQUESTS_PER_MINUTE", "TRACEMIND_GUEST_MAX_API_REQUESTS_PER_MINUTE"),
+    )
+    guest_max_records_per_analysis: int = Field(
+        default=5000,
+        ge=100,
+        validation_alias=AliasChoices("GUEST_MAX_RECORDS_PER_ANALYSIS", "TRACEMIND_GUEST_MAX_RECORDS_PER_ANALYSIS"),
+    )
+    guest_max_archive_extracted_size_mb: int = Field(
+        default=50,
+        ge=1,
+        validation_alias=AliasChoices("GUEST_MAX_ARCHIVE_EXTRACTED_SIZE_MB", "TRACEMIND_GUEST_MAX_ARCHIVE_EXTRACTED_SIZE_MB"),
+    )
+    guest_max_archive_files: int = Field(
+        default=20,
+        ge=1,
+        validation_alias=AliasChoices("GUEST_MAX_ARCHIVE_FILES", "TRACEMIND_GUEST_MAX_ARCHIVE_FILES"),
+    )
+    guest_workspace_expiry_hours: int = Field(
+        default=24,
+        ge=1,
+        validation_alias=AliasChoices("GUEST_WORKSPACE_EXPIRY_HOURS", "TRACEMIND_GUEST_WORKSPACE_EXPIRY_HOURS"),
+    )
+
+    # Authenticated Investigator Resource Limits
+    investigator_max_files_per_investigation: int = Field(
+        default=100,
+        ge=1,
+        validation_alias=AliasChoices(
+            "INVESTIGATOR_MAX_FILES_PER_INVESTIGATION",
+            "TRACEMIND_INVESTIGATOR_MAX_FILES_PER_INVESTIGATION",
+        ),
+    )
+    investigator_max_file_size_mb: int = Field(
+        default=50,
+        ge=1,
+        validation_alias=AliasChoices("INVESTIGATOR_MAX_FILE_SIZE_MB", "TRACEMIND_INVESTIGATOR_MAX_FILE_SIZE_MB"),
+    )
+    investigator_max_analyses_per_hour: int = Field(
+        default=30,
+        ge=1,
+        validation_alias=AliasChoices("INVESTIGATOR_MAX_ANALYSES_PER_HOUR", "TRACEMIND_INVESTIGATOR_MAX_ANALYSES_PER_HOUR"),
+    )
+    investigator_max_analyses_per_day: int = Field(
+        default=100,
+        ge=1,
+        validation_alias=AliasChoices("INVESTIGATOR_MAX_ANALYSES_PER_DAY", "TRACEMIND_INVESTIGATOR_MAX_ANALYSES_PER_DAY"),
+    )
+    investigator_max_concurrent_analyses: int = Field(
+        default=1,
+        ge=1,
+        validation_alias=AliasChoices(
+            "INVESTIGATOR_MAX_CONCURRENT_ANALYSES",
+            "TRACEMIND_INVESTIGATOR_MAX_CONCURRENT_ANALYSES",
+        ),
+    )
+    investigator_max_reports_per_hour: int = Field(
+        default=30,
+        ge=1,
+        validation_alias=AliasChoices("INVESTIGATOR_MAX_REPORTS_PER_HOUR", "TRACEMIND_INVESTIGATOR_MAX_REPORTS_PER_HOUR"),
+    )
+    investigator_max_api_requests_per_minute: int = Field(
+        default=300,
+        ge=10,
+        validation_alias=AliasChoices(
+            "INVESTIGATOR_MAX_API_REQUESTS_PER_MINUTE",
+            "TRACEMIND_INVESTIGATOR_MAX_API_REQUESTS_PER_MINUTE",
+        ),
+    )
+
+    # Global Azure Resource Protection
+    global_max_concurrent_analyses: int = Field(
+        default=1,
+        ge=1,
+        validation_alias=AliasChoices("GLOBAL_MAX_CONCURRENT_ANALYSES", "TRACEMIND_GLOBAL_MAX_CONCURRENT_ANALYSES"),
+    )
+    global_max_queued_analyses: int = Field(
+        default=5,
+        ge=1,
+        validation_alias=AliasChoices("GLOBAL_MAX_QUEUED_ANALYSES", "TRACEMIND_GLOBAL_MAX_QUEUED_ANALYSES"),
+    )
+    global_guest_analyses_per_hour: int = Field(
+        default=40,
+        ge=1,
+        validation_alias=AliasChoices("GLOBAL_GUEST_ANALYSES_PER_HOUR", "TRACEMIND_GLOBAL_GUEST_ANALYSES_PER_HOUR"),
+    )
+    global_guest_analyses_per_day: int = Field(
+        default=150,
+        ge=1,
+        validation_alias=AliasChoices("GLOBAL_GUEST_ANALYSES_PER_DAY", "TRACEMIND_GLOBAL_GUEST_ANALYSES_PER_DAY"),
+    )
+    ip_rate_limit_per_minute: int = Field(
+        default=600,
+        ge=30,
+        validation_alias=AliasChoices("IP_RATE_LIMIT_PER_MINUTE", "TRACEMIND_IP_RATE_LIMIT_PER_MINUTE"),
+    )
+    analysis_job_stale_seconds: int = Field(
+        default=600,
+        ge=60,
+        validation_alias=AliasChoices("ANALYSIS_JOB_STALE_SECONDS", "TRACEMIND_ANALYSIS_JOB_STALE_SECONDS"),
+    )
 
     # AI & Correlation defaults
+    performance_metrics: bool = False
     embedding_model: str = "all-MiniLM-L6-v2"
     spacy_model: str = "en_core_web_sm"
     weight_semantic: float = 0.45
@@ -83,11 +298,33 @@ class Settings(BaseSettings):
         return normalize_database_url(self.db_url).startswith("postgresql")
 
     @property
+    def normalized_supabase_url(self) -> str:
+        return (self.supabase_url or "").strip().rstrip("/")
+
+    @property
+    def effective_jwks_url(self) -> str:
+        if (self.supabase_jwks_url or "").strip():
+            return self.supabase_jwks_url.strip()
+        base = self.normalized_supabase_url
+        return f"{base}/auth/v1/.well-known/jwks.json" if base else ""
+
+    @property
+    def allowed_user_id_set(self) -> Set[str]:
+        return {item.strip() for item in (self.allowed_user_ids or "").split(",") if item.strip()}
+
+    @property
+    def is_auth_configured(self) -> bool:
+        return bool(self.normalized_supabase_url or (self.supabase_jwks_url or "").strip() or (self.supabase_jwt_secret or "").strip())
+
+    @property
     def active_object_storage_backend(self) -> str:
         pref = (self.object_storage_provider or "auto").strip().lower()
-        if pref == "supabase" or (pref == "auto" and self.supabase_url and self.supabase_service_role_key):
+        supa_url = self.normalized_supabase_url
+        supa_key = (self.supabase_service_role_key or "").strip()
+        blob_tok = (self.blob_read_write_token or "").strip()
+        if pref == "supabase" or (pref == "auto" and supa_url and supa_key):
             return "supabase"
-        if pref == "vercel_blob" or (pref == "auto" and self.blob_read_write_token):
+        if pref == "vercel_blob" or (pref == "auto" and blob_tok):
             return "vercel_blob"
         return "local"
 
@@ -98,6 +335,10 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> List[str]:
         origins = [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+        if (self.frontend_url or "").strip():
+            f_origin = self.frontend_url.strip().rstrip("/")
+            if f_origin not in origins:
+                origins.append(f_origin)
         for env_key in ("VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL"):
             host = os.environ.get(env_key, "").strip()
             if host:

@@ -194,4 +194,4 @@ npx.cmd vitest run
 ## 12. Contributors & Maintainer
 
 - **Lead Developer & System Architect:** [@Rohankhulbe61](https://github.com/Rohankhulbe61)
-- Developed for **Surakshit Bharat Innovation Challenge 2026** (BPR&D – CDTI Ghaziabad & Amity University Uttar Pradesh).
+- Developed for **Surakshit Bharat Innovation Challenge 2026** (BPR&D – CDTI Ghaziabad & Amity University Uttar Pradesh)

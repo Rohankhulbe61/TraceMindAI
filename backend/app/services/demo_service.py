@@ -154,10 +154,12 @@ def generate_synthetic_demo_files() -> List[Tuple[str, str, bytes]]:
 
 
 def write_sample_files_to_disk(target_dir: Path) -> None:
-    """Persist the 8 synthetic sample files on disk under backend/sample_data/ for inspection."""
+    """Persist the 8 synthetic sample files on disk under backend/sample_data/ if missing."""
     target_dir.mkdir(parents=True, exist_ok=True)
     for fname, _, payload in generate_synthetic_demo_files():
-        (target_dir / fname).write_bytes(payload)
+        out_path = target_dir / fname
+        if not out_path.exists():
+            out_path.write_bytes(payload)
 
 
 def load_demo_investigation(
@@ -167,22 +169,14 @@ def load_demo_investigation(
     fixed_id: Optional[str] = None,
 ) -> Dict:
     """Create a synthetic demo investigation scoped to owner_uid, ingest all 8 files, and run pipeline."""
-    target_id = fixed_id or (DEFAULT_VERCEL_DEMO_ID if IS_VERCEL else generate_id("DEMO"))
+    target_id = fixed_id or generate_id("DEMO")
 
-    # If deterministic demo already exists in this DB, return it idempotently
+    # If explicit deterministic demo already exists for THIS owner, return it idempotently
     existing = (
         db.query(Investigation)
         .filter(Investigation.id == target_id, Investigation.owner_uid == owner_uid)
         .first()
     )
-    if existing and IS_VERCEL and fixed_id is None and target_id == DEFAULT_VERCEL_DEMO_ID:
-        return {
-            "investigation_id": existing.id,
-            "title": existing.title,
-            "is_demo": True,
-            "ingested_evidence_ids": [e.id for e in existing.evidence_files],
-            "analysis": None,
-        }
     if existing and fixed_id:
         return {
             "investigation_id": existing.id,
@@ -192,7 +186,7 @@ def load_demo_investigation(
             "analysis": None,
         }
 
-    with deterministic_id_scope(target_id):
+    with deterministic_id_scope(f"{owner_uid}:{target_id}"):
         inv = Investigation(
             id=target_id,
             owner_uid=owner_uid,
@@ -211,7 +205,11 @@ def load_demo_investigation(
             db.commit()
         except IntegrityError:
             db.rollback()
-            existing = db.query(Investigation).filter(Investigation.id == target_id).first()
+            existing = (
+                db.query(Investigation)
+                .filter(Investigation.id == target_id, Investigation.owner_uid == owner_uid)
+                .first()
+            )
             if existing:
                 return {
                     "investigation_id": existing.id,

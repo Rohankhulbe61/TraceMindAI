@@ -22,6 +22,7 @@ import networkx as nx
 from app.services.embedding_service import (
     compute_cross_cosine_matrix,
     encode_texts_batch,
+    get_domain_prediction_cache,
     get_embedding_model,
     pairwise_cosine_matrix,
 )
@@ -257,6 +258,17 @@ def classify_domain_texts(
     if not texts:
         return []
 
+    _, emb_status = get_embedding_model()
+    pred_cache = get_domain_prediction_cache()
+    domain_sig = (domain, tuple(exemplars.keys()), emb_status)
+    if pred_cache is not None:
+        unique_missing = list(dict.fromkeys(t for t in texts if (domain_sig, t) not in pred_cache))
+        if not unique_missing:
+            return [pred_cache[(domain_sig, t)] for t in texts]
+        batch_inputs = unique_missing
+    else:
+        batch_inputs = texts
+
     bundle = _get_domain_classifier(domain, exemplars)
     labels: List[str] = bundle["labels"]
     centroids = bundle["centroids"]
@@ -269,7 +281,7 @@ def classify_domain_texts(
         try:
             import numpy as np
 
-            text_vecs, _ = encode_texts_batch(texts)
+            text_vecs, _ = encode_texts_batch(batch_inputs)
             centroid_mat = np.stack([centroids[lbl] for lbl in labels], axis=0)
             sims_mat = text_vecs @ centroid_mat.T
             neural_probs_list = [_softmax([float(v) for v in row], temperature=0.09) for row in sims_mat]
@@ -280,7 +292,7 @@ def classify_domain_texts(
     sk_probs_list: Optional[List[List[float]]] = None
     if sk_vec is not None and sk_clf is not None:
         try:
-            X_q = sk_vec.transform(texts)
+            X_q = sk_vec.transform(batch_inputs)
             raw_probs = sk_clf.predict_proba(X_q)
             class_to_idx = {c: idx for idx, c in enumerate(sk_clf.classes_)}
             sk_probs_list = []
@@ -293,7 +305,7 @@ def classify_domain_texts(
     fallback_probs_list: Optional[List[List[float]]] = None
     if neural_probs_list is None and sk_probs_list is None:
         label_texts = [" ".join(exemplars[lbl]) for lbl in labels]
-        cross_sims, _ = compute_cross_cosine_matrix(texts, label_texts)
+        cross_sims, _ = compute_cross_cosine_matrix(batch_inputs, label_texts)
         fallback_probs_list = [_softmax(row, temperature=0.12) for row in cross_sims]
 
     if neural_probs_list is not None and sk_probs_list is not None:
@@ -305,8 +317,8 @@ def classify_domain_texts(
     else:
         backend_label = "pure-python-tfidf-prototype"
 
-    results: List[Tuple[str, float, Dict[str, float], str]] = []
-    for idx in range(len(texts)):
+    computed: List[Tuple[str, float, Dict[str, float], str]] = []
+    for idx in range(len(batch_inputs)):
         if neural_probs_list is not None and sk_probs_list is not None:
             blended = [
                 0.68 * neural_probs_list[idx][k] + 0.32 * sk_probs_list[idx][k]
@@ -321,8 +333,13 @@ def classify_domain_texts(
 
         prob_map = {lbl: round(float(p), 4) for lbl, p in zip(labels, blended)}
         best_idx = max(range(len(labels)), key=lambda k: blended[k])
-        results.append((labels[best_idx], round(float(blended[best_idx]), 4), prob_map, backend_label))
-    return results
+        computed.append((labels[best_idx], round(float(blended[best_idx]), 4), prob_map, backend_label))
+
+    if pred_cache is not None:
+        for t, res in zip(batch_inputs, computed, strict=True):
+            pred_cache[(domain_sig, t)] = res
+        return [pred_cache[(domain_sig, t)] for t in texts]
+    return computed
 
 
 def classify_domain_text(
@@ -412,7 +429,7 @@ def _parse_spoken_or_scaled_amount(raw: str) -> Optional[float]:
     return val if matched_word and val > 0 else None
 
 
-def extract_nlp_signals(text: str) -> Dict[str, Any]:
+def extract_nlp_signals(text: str, *, doc=None) -> Dict[str, Any]:
     """Run spaCy dependency/POS/NER analysis with graceful regex fallback."""
     snippet = (text or "")[:3000]
     low = snippet.lower()
@@ -427,7 +444,8 @@ def extract_nlp_signals(text: str) -> Dict[str, Any]:
     referenced_artifacts: List[str] = []
 
     if nlp is not None and (nlp.has_pipe("parser") or nlp.has_pipe("ner")):
-        doc = nlp(snippet)
+        if doc is None:
+            doc = nlp(snippet)
         for tok in doc:
             lemma = tok.lemma_.lower()
             if tok.pos_ == "VERB" and lemma not in {"be", "have", "do"}:
@@ -528,8 +546,11 @@ def extract_nlp_signals(text: str) -> Dict[str, Any]:
 # 4. Trained Pairwise Entity Resolution ML Classifier
 # ---------------------------------------------------------------------------
 
+_ER_WEIGHTS_CACHE: Optional[Tuple[Tuple[float, ...], float, str]] = None
+
+
 def _get_er_classifier() -> Tuple[Any, str]:
-    global _ER_CLASSIFIER_CACHE
+    global _ER_CLASSIFIER_CACHE, _ER_WEIGHTS_CACHE
     if _ER_CLASSIFIER_CACHE is not None:
         return _ER_CLASSIFIER_CACHE
 
@@ -553,8 +574,14 @@ def _get_er_classifier() -> Tuple[Any, str]:
     try:
         clf = _make_logreg(c_val=3.0, max_iter=500)
         clf.fit(X_train, y_train)
+        # Ensure class 1 is index 1 so sigmoid(w . x + b) yields P(y=1)
+        sign = 1.0 if int(clf.classes_[1]) == 1 else -1.0
+        weights = tuple(float(w) * sign for w in clf.coef_[0])
+        bias = float(clf.intercept_[0]) * sign
+        _ER_WEIGHTS_CACHE = (weights, bias, "sklearn-logreg+char-ngram+context-emb")
         _ER_CLASSIFIER_CACHE = (clf, "sklearn-logreg+char-ngram+context-emb")
     except Exception:
+        _ER_WEIGHTS_CACHE = None
         _ER_CLASSIFIER_CACHE = (None, "logistic-heuristic+context-emb")
     return _ER_CLASSIFIER_CACHE
 
@@ -589,12 +616,22 @@ def score_entity_pair_ml(
     """Score candidate entity resolution link using trained LogisticRegression or logistic fallback."""
     shared_norm = min(1.0, shared_records_count / 2.0)
     cross_f = 1.0 if cross_source else 0.0
-    features = [char_ngram_sim, token_jaccard, initial_match, context_sem_sim, shared_norm, cross_f]
 
-    clf, method_label = _get_er_classifier()
-    if clf is not None:
-        prob = float(clf.predict_proba([features])[0][1])
+    _get_er_classifier()
+    if _ER_WEIGHTS_CACHE is not None:
+        weights, bias, method_label = _ER_WEIGHTS_CACHE
+        z = (
+            bias
+            + weights[0] * char_ngram_sim
+            + weights[1] * token_jaccard
+            + weights[2] * initial_match
+            + weights[3] * context_sem_sim
+            + weights[4] * shared_norm
+            + weights[5] * cross_f
+        )
+        prob = 1.0 / (1.0 + math.exp(-max(-60.0, min(60.0, z))))
     else:
+        method_label = "logistic-heuristic+context-emb"
         z = -2.4 + 2.2 * char_ngram_sim + 1.4 * token_jaccard + 1.5 * initial_match + 1.6 * context_sem_sim + 1.1 * shared_norm + 0.5 * cross_f
         prob = 1.0 / (1.0 + math.exp(-z))
     return round(max(0.0, min(0.99, prob)), 4), method_label
@@ -631,14 +668,24 @@ def detect_temporal_outliers(deltas_minutes: List[float]) -> Tuple[List[bool], s
     return mad_flags, "robust-MAD-zscore"
 
 
-def cluster_texts_semantically(texts: List[str], similarity_threshold: float = 0.76) -> Tuple[List[List[int]], str]:
+def cluster_texts_semantically(
+    texts: List[str],
+    similarity_threshold: float = 0.76,
+    *,
+    precomputed_vecs=None,
+    precomputed_backend: Optional[str] = None,
+) -> Tuple[List[List[int]], str]:
     """Group semantically equivalent/duplicate texts using AgglomerativeClustering over embeddings."""
     if not texts:
         return [], "none"
     if len(texts) == 1:
         return [[0]], "single"
 
-    vecs, backend = encode_texts_batch(texts)
+    if precomputed_vecs is not None:
+        vecs = precomputed_vecs
+        backend = precomputed_backend or "cached"
+    else:
+        vecs, backend = encode_texts_batch(texts)
     n = len(texts)
 
     try:

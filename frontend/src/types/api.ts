@@ -5,6 +5,7 @@ export interface UserProfile {
   photo_url: string;
   workspace_name: string;
   role: string;
+  account_type?: 'guest' | 'investigator';
   storage_mode: 'LOCAL' | 'CLOUD';
   theme_preference: 'dark' | 'light' | 'system';
   onboarding_completed: boolean;
@@ -405,6 +406,10 @@ export interface AnalysisRunSummary {
   timeline_events_created: number;
   consistency_findings_created: number;
   ecve_findings_created: number;
+  entity_candidates_created?: number;
+  finding_groups_created?: number;
+  evidence_gaps_detected?: number;
+  readiness_label?: string;
   embedding_backend: string;
   nlp_backend: string;
   weights_used: Record<string, number>;
@@ -623,4 +628,68 @@ export interface ReadinessAssessment {
   factors_json: Record<string, number>;
   explanation: string;
   computed_at: string;
+}
+
+export interface GuestControlsStatus {
+  guest_mode_enabled: boolean;
+  guest_ml_enabled: boolean;
+  guest_uploads_enabled: boolean;
+  guest_reports_enabled: boolean;
+}
+
+export interface UsageSummary {
+  uid: string;
+  account_type: 'guest' | 'investigator' | string;
+  is_anonymous: boolean;
+  investigations_used: number;
+  investigations_limit: number | null;
+  files_per_investigation_limit: number;
+  max_file_size_mb: number;
+  storage_used_bytes: number;
+  storage_limit_bytes: number | null;
+  storage_limit_mb: number | null;
+  analyses_hour_used: number;
+  analyses_hour_limit: number;
+  analyses_day_used: number;
+  analyses_day_limit: number;
+  reports_hour_used: number;
+  reports_hour_limit: number;
+  max_records_per_analysis: number | null;
+  max_archive_extracted_size_mb: number;
+  max_archive_files: number;
+  workspace_expires_at: string | null;
+  remaining_seconds: number | null;
+  next_analysis_reset_at: string | null;
+  next_report_reset_at: string | null;
+  privacy_acknowledged: boolean;
+  guest_controls: GuestControlsStatus;
+}
+
+export interface AuthSession {
+  uid: string;
+  email: string;
+  name: string;
+  account_type: 'guest' | 'investigator';
+  is_anonymous: boolean;
+  workspace_expires_at: string | null;
+  privacy_acknowledged: boolean;
+  profile: UserProfile;
+  usage: UsageSummary;
+}
+
+export interface AnalysisJob {
+  job_id: string;
+  investigation_id: string;
+  owner_uid: string;
+  account_type: string;
+  status: 'QUEUED' | 'RUNNING' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
+  stage: string;
+  queue_position: number | null;
+  elapsed_seconds: number;
+  queue_wait_seconds: number;
+  result: AnalysisRunSummary | null;
+  error_message: string | null;
+  created_at: string;
+  started_at: string | null;
+  completed_at: string | null;
 }

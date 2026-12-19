@@ -1,12 +1,15 @@
 """FastAPI entrypoint for TraceMind AI."""
 
 from contextlib import asynccontextmanager
+import os
+import threading
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import (
     analysis,
+    auth,
     consistency,
     evidence,
     intelligence,
@@ -21,6 +24,17 @@ from app.database import engine, ensure_runtime_initialized
 from app.services.demo_service import write_sample_files_to_disk
 
 
+def _preload_ml_models() -> None:
+    try:
+        from app.services.embedding_service import get_embedding_model
+        from app.services.entity_service import get_spacy_nlp
+
+        get_spacy_nlp()
+        get_embedding_model()
+    except Exception:
+        pass
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     ensure_runtime_initialized(engine)
@@ -30,6 +44,11 @@ async def lifespan(app: FastAPI):
             write_sample_files_to_disk(BASE_DIR / "sample_data")
         except OSError:
             pass
+        if (
+            "PYTEST_CURRENT_TEST" not in os.environ
+            and os.environ.get("TRACEMIND_PRELOAD_MODELS", "true").lower() == "true"
+        ):
+            threading.Thread(target=_preload_ml_models, name="ml-preload", daemon=True).start()
     yield
 
 
@@ -51,6 +70,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth.router)
 app.include_router(system.router)
 app.include_router(investigations.router)
 app.include_router(evidence.router)

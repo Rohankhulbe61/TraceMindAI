@@ -7,6 +7,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     JSON,
     String,
@@ -29,6 +30,7 @@ class UserProfile(Base):
     photo_url = Column(String(1024), default="", nullable=False)
     workspace_name = Column(String(255), default="Digital Forensics Workspace", nullable=False)
     role = Column(String(64), default="Cybercrime Investigator", nullable=False)
+    account_type = Column(String(32), default="investigator", nullable=False)
     storage_mode = Column(String(16), default="LOCAL", nullable=False)
     theme_preference = Column(String(16), default="dark", nullable=False)
     onboarding_completed = Column(Boolean, default=False, nullable=False)
@@ -139,6 +141,9 @@ class EvidenceFile(Base):
 
 class EvidenceRecord(Base):
     __tablename__ = "evidence_records"
+    __table_args__ = (
+        Index("ix_evidence_records_inv_ev_idx", "investigation_id", "evidence_id", "record_index"),
+    )
 
     id = Column(String(64), primary_key=True, index=True)
     investigation_id = Column(
@@ -188,6 +193,9 @@ class ExtractedEntity(Base):
 
 class TimelineEvent(Base):
     __tablename__ = "timeline_events"
+    __table_args__ = (
+        Index("ix_timeline_events_inv_status", "investigation_id", "timestamp_status"),
+    )
 
     id = Column(String(64), primary_key=True, index=True)
     investigation_id = Column(
@@ -247,6 +255,9 @@ class ConsistencyFinding(Base):
 
 class ECVEFinding(Base):
     __tablename__ = "ecve_findings"
+    __table_args__ = (
+        Index("ix_ecve_findings_inv_level_status", "investigation_id", "ecve_level", "review_status"),
+    )
 
     id = Column(String(64), primary_key=True, index=True)
     investigation_id = Column(
@@ -333,6 +344,9 @@ class EntityResolutionCandidate(Base):
     """Proposed cross-source entity link requiring human verification before any merge."""
 
     __tablename__ = "entity_resolution_candidates"
+    __table_args__ = (
+        Index("ix_entity_candidates_inv_status", "investigation_id", "verification_status"),
+    )
 
     id = Column(String(64), primary_key=True, index=True)
     investigation_id = Column(
@@ -411,6 +425,9 @@ class EvidenceGap(Base):
     """Detected missing evidence, incomplete sequence, or uncorroborated investigative reference."""
 
     __tablename__ = "evidence_gaps"
+    __table_args__ = (
+        Index("ix_evidence_gaps_inv_cat_status", "investigation_id", "gap_category", "resolution_status"),
+    )
 
     id = Column(String(64), primary_key=True, index=True)
     investigation_id = Column(
@@ -516,3 +533,96 @@ class ArchiveStagingSession(Base):
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
     cleaned_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class WorkspaceMember(Base):
+    """Approved permanent investigator allowlist entries."""
+
+    __tablename__ = "workspace_members"
+
+    uid = Column(String(128), primary_key=True, index=True)
+    email = Column(String(255), default="", nullable=False)
+    display_name = Column(String(255), default="", nullable=False)
+    member_role = Column(String(32), default="INVESTIGATOR", nullable=False)
+    is_active = Column(Boolean, default=True, nullable=False, index=True)
+    approved_by = Column(String(128), default="system", nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class GuestWorkspace(Base):
+    """Tracks temporary guest workspace lifetimes, privacy acknowledgement, and expiration."""
+
+    __tablename__ = "guest_workspaces"
+
+    uid = Column(String(128), primary_key=True, index=True)
+    status = Column(String(32), default="ACTIVE", nullable=False, index=True)
+    privacy_acknowledged = Column(Boolean, default=False, nullable=False)
+    privacy_acknowledged_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+    expires_at = Column(DateTime(timezone=True), nullable=False, index=True)
+    last_activity_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+    deleted_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class QuotaReservation(Base):
+    """Atomic usage tracking and reservation ledger for ML analyses and PDF report exports."""
+
+    __tablename__ = "quota_reservations"
+    __table_args__ = (
+        Index("ix_quota_res_owner_res_created", "owner_uid", "resource_type", "created_at"),
+        Index("ix_quota_res_type_res_created", "account_type", "resource_type", "created_at"),
+    )
+
+    id = Column(String(64), primary_key=True, index=True)
+    owner_uid = Column(String(128), nullable=False, index=True)
+    account_type = Column(String(32), nullable=False, default="guest", index=True)
+    resource_type = Column(String(32), nullable=False, index=True)
+    status = Column(String(32), nullable=False, default="RESERVED", index=True)
+    investigation_id = Column(String(64), nullable=True, index=True)
+    job_id = Column(String(64), nullable=True, index=True)
+    units = Column(Integer, nullable=False, default=1)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False, index=True)
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
+
+
+class AnalysisJob(Base):
+    """Persistent analysis queue and execution lifecycle state across workers and page refreshes."""
+
+    __tablename__ = "analysis_jobs"
+    __table_args__ = (
+        Index("ix_analysis_jobs_inv_status", "investigation_id", "status"),
+        Index("ix_analysis_jobs_owner_status", "owner_uid", "status"),
+    )
+
+    id = Column(String(64), primary_key=True, index=True)
+    investigation_id = Column(
+        String(64), ForeignKey("investigations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    owner_uid = Column(String(128), nullable=False, index=True)
+    account_type = Column(String(32), nullable=False, default="guest")
+    status = Column(String(32), nullable=False, default="QUEUED", index=True)
+    stage = Column(String(64), nullable=False, default="QUEUED")
+    idempotency_key = Column(String(128), nullable=True, index=True)
+    params_json = Column(JSON, default=dict, nullable=False)
+    result_json = Column(JSON, nullable=True)
+    error_message = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False, index=True)
+    started_at = Column(DateTime(timezone=True), nullable=True)
+    completed_at = Column(DateTime(timezone=True), nullable=True)
+    heartbeat_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class CleanupAuditLog(Base):
+    """Audit trail of expired or user-deleted guest workspace cleanup runs."""
+
+    __tablename__ = "cleanup_audit_logs"
+
+    id = Column(String(64), primary_key=True, index=True)
+    target_uid = Column(String(128), nullable=False, index=True)
+    action = Column(String(64), nullable=False)
+    dry_run = Column(Boolean, default=False, nullable=False)
+    status = Column(String(32), nullable=False)
+    items_removed_json = Column(JSON, default=dict, nullable=False)
+    error_message = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)

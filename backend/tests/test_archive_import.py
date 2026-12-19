@@ -330,6 +330,8 @@ def test_duplicate_sha256_detection_inside_zip_and_against_existing(test_ctx):
 
 
 def test_partial_storage_failure_db_rollback_and_supabase_roundtrip(tmp_path, monkeypatch):
+    from tests.conftest import TEST_INVESTIGATOR_UID, TEST_JWT_SECRET, make_supabase_token
+
     buckets, objects, _ = _install_mock_cloud_storage(monkeypatch, expected_supabase_key="sb_secret_live_style_key")
     db_file = tmp_path / "zip_cloud.db"
     upload_dir = tmp_path / "zip_uploads"
@@ -340,11 +342,16 @@ def test_partial_storage_failure_db_rollback_and_supabase_roundtrip(tmp_path, mo
     monkeypatch.setattr(settings, "supabase_url", "https://mock-proj.supabase.co")
     monkeypatch.setattr(settings, "supabase_service_role_key", "sb_secret_live_style_key")
     monkeypatch.setattr(settings, "supabase_storage_bucket", "tracemind-evidence")
+    monkeypatch.setattr(settings, "supabase_jwt_secret", TEST_JWT_SECRET)
+    monkeypatch.setattr(settings, "allowed_user_ids", TEST_INVESTIGATOR_UID)
+    auth_hdrs = {
+        "Authorization": f"Bearer {make_supabase_token(sub=TEST_INVESTIGATOR_UID, issuer='https://mock-proj.supabase.co/auth/v1')}"
+    }
 
     # 1. Partial storage failure: 2nd extracted file upload fails, 1st succeeds cleanly without orphan objects
     eng1, app1 = _make_isolated_client(db_file)
     try:
-        with TestClient(app1) as client:
+        with TestClient(app1, headers=auth_hdrs) as client:
             inv_id = _create_case(client, "TM-ZIP-CLOUD1")
             f1 = b"2026-12-10T09:00:00Z First valid evidence file.\n"
             f2 = b"2026-12-10T09:01:00Z Second file fails during upload.\n"
@@ -399,7 +406,7 @@ def test_partial_storage_failure_db_rollback_and_supabase_roundtrip(tmp_path, mo
     objects_before_fail = dict(objects)
     eng2, app2 = _make_isolated_client(db_file)
     try:
-        with TestClient(app2) as client:
+        with TestClient(app2, headers=auth_hdrs) as client:
             inv_id2 = _create_case(client, "TM-ZIP-DBFAIL")
             zb2 = _make_zip_bytes([("doc.txt", b"2026-12-10T09:10:00Z DB failure test.\n")])
             p2 = client.post(
@@ -439,7 +446,7 @@ def test_partial_storage_failure_db_rollback_and_supabase_roundtrip(tmp_path, mo
                 json={"investigation_id": inv_id2, "preview_token": p2["preview_token"], "storage_mode": "CLOUD"},
             )
             assert retry_res.status_code == 201, retry_res.text
-            assert not any(f"staging_archives/{inv_id2}/" in k for k in objects.keys())
+            assert not any("staging_archives/" in k and f"/{inv_id2}/" in k for k in objects.keys())
             assert len(client.get("/api/evidence", params={"investigation_id": inv_id2}).json()) == 2
             _ = orig_import
     finally:
@@ -460,6 +467,8 @@ def _make_incompressible_log_bytes(prefix: str, total_bytes: int) -> bytes:
 
 def test_direct_supabase_upload_large_zip_over_vercel_limit_security_and_cleanup(tmp_path, monkeypatch):
     """End-to-end test of direct-to-Supabase signed upload (>4.5 MB ZIP), capability security, and TTL cleanup."""
+    from tests.conftest import TEST_INVESTIGATOR_UID, TEST_JWT_SECRET, make_supabase_token
+
     buckets, objects, _ = _install_mock_cloud_storage(monkeypatch, expected_supabase_key="sb_secret_live_style_key")
     db_file = tmp_path / "direct_zip.db"
     upload_dir = tmp_path / "direct_uploads"
@@ -470,6 +479,11 @@ def test_direct_supabase_upload_large_zip_over_vercel_limit_security_and_cleanup
     monkeypatch.setattr(settings, "supabase_url", "https://mock-proj.supabase.co")
     monkeypatch.setattr(settings, "supabase_service_role_key", "sb_secret_live_style_key")
     monkeypatch.setattr(settings, "supabase_storage_bucket", "tracemind-evidence")
+    monkeypatch.setattr(settings, "supabase_jwt_secret", TEST_JWT_SECRET)
+    monkeypatch.setattr(settings, "allowed_user_ids", TEST_INVESTIGATOR_UID)
+    auth_hdrs = {
+        "Authorization": f"Bearer {make_supabase_token(sub=TEST_INVESTIGATOR_UID, issuer='https://mock-proj.supabase.co/auth/v1')}"
+    }
 
     # Build a genuine > 5.0 MB compressed ZIP archive (> 4.5 MB Vercel Serverless body limit!)
     log_a = _make_incompressible_log_bytes("PART_A", 2_800_000)
@@ -481,7 +495,7 @@ def test_direct_supabase_upload_large_zip_over_vercel_limit_security_and_cleanup
 
     eng, app = _make_isolated_client(db_file)
     try:
-        with TestClient(app) as client:
+        with TestClient(app, headers=auth_hdrs) as client:
             inv_a = _create_case(client, "TM-DIRECT-A")
             inv_b = _create_case(client, "TM-DIRECT-B")
 

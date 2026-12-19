@@ -1,6 +1,8 @@
 """Engine 3: EvidenceX - Explainable cross-source consistency and discrepancy analysis."""
 
+from app.services.performance import timed
 from datetime import datetime, timezone
+import ipaddress
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -109,11 +111,13 @@ def _determine_auth_polarity(
     return "NEUTRAL", max(stance_probs.get("NEUTRAL", 0.5), 0.5), "neutral"
 
 
+@timed("analyze_consistency")
 def analyze_consistency(
     investigation_id: str,
     evidence_files: List[EvidenceFile],
     records: List[EvidenceRecord],
     timeline_events: List[TimelineEvent],
+    *, nlp_by_rec=None,
 ) -> List[ConsistencyFinding]:
     """Compare records across sources using ML stance/NER/outlier checks and generate explainable findings."""
     findings: List[ConsistencyFinding] = []
@@ -158,7 +162,8 @@ def analyze_consistency(
         )
 
     # Precompute NLP signals + ML stance predictions once per record
-    nlp_by_rec: Dict[str, Dict[str, Any]] = {r.id: extract_nlp_signals(r.content or "") for r in records}
+    if nlp_by_rec is None:
+        nlp_by_rec = {r.id: extract_nlp_signals(r.content or "") for r in records}
     stance_preds = classify_domain_texts(
         "authorization_stance",
         AUTHORIZATION_STANCE_EXEMPLARS,
@@ -172,7 +177,7 @@ def analyze_consistency(
     # Precompute cross-record semantic similarity matrix for semantic pairing beyond exact IDs
     sem_matrix = None
     emb_backend = "none"
-    if len(records) >= 2:
+    if len({rec.evidence_id for rec in records}) >= 2:
         emb_vecs, emb_backend = ensure_record_embeddings(records)
         sem_matrix = pairwise_cosine_matrix(emb_vecs)
 
@@ -277,17 +282,23 @@ def analyze_consistency(
 
     # 1b. Cross-source semantic conflict detection (even when explicit TXN ID is omitted in one source)
     if sem_matrix is not None and len(records) >= 2:
-        for i in range(len(records)):
-            ra = records[i]
-            pol_a, score_a, reason_a, st_backend = polarity_by_rec[ra.id]
-            if pol_a == "NEUTRAL":
-                continue
-            ents_a = {
+        ents_by_rec = {
+            r.id: {
                 (e.get("entity_type"), e.get("normalized_value"))
-                for e in (ra.entities_json or [])
+                for e in (r.entities_json or [])
                 if e.get("entity_type") in {"ACCOUNT_ID", "PERSON", "EMAIL", "TRANSACTION_ID"}
             }
-            for j in range(i + 1, len(records)):
+            for r in records
+        }
+        non_neutral_indices = [
+            idx for idx, r in enumerate(records)
+            if polarity_by_rec[r.id][0] != "NEUTRAL"
+        ]
+        for pos_a, i in enumerate(non_neutral_indices):
+            ra = records[i]
+            pol_a, score_a, reason_a, st_backend = polarity_by_rec[ra.id]
+            ents_a = ents_by_rec[ra.id]
+            for j in non_neutral_indices[pos_a + 1:]:
                 rb = records[j]
                 if ra.evidence_id == rb.evidence_id:
                     continue
@@ -298,12 +309,7 @@ def analyze_consistency(
                 if {pol_a, pol_b} != {"AFFIRMATIVE", "DENIAL"}:
                     continue
                 sem_sim = float(sem_matrix[i][j])
-                ents_b = {
-                    (e.get("entity_type"), e.get("normalized_value"))
-                    for e in (rb.entities_json or [])
-                    if e.get("entity_type") in {"ACCOUNT_ID", "PERSON", "EMAIL", "TRANSACTION_ID"}
-                }
-                shared_ents = ents_a & ents_b
+                shared_ents = ents_a & ents_by_rec[rb.id]
                 if sem_sim >= 0.52 or (shared_ents and sem_sim >= 0.30):
                     flagged_conflict_pairs.add(pair)
                     contrast_conf = round((score_a + score_b) / 2.0, 2)
@@ -405,12 +411,20 @@ def analyze_consistency(
                             )
 
     # 3b. Cross-source user IP / location shift & log corroboration checks
+    def _is_private_ip(ip_str: str) -> bool:
+        try:
+            return ipaddress.ip_address(ip_str).is_private
+        except ValueError:
+            return False
+
     recs_by_user_ip: Dict[str, List[EvidenceRecord]] = {}
     for rec in records:
+        struct = rec.structured_json or {}
+        if struct.get("is_metadata_header"):
+            continue
         ips = _get_entity_values(rec, "IP_ADDRESS")
         if not ips:
             continue
-        struct = rec.structured_json or {}
         user_val = str(struct.get("user") or "").strip().lower()
         if not user_val:
             persons = _get_entity_values(rec, "PERSON")
@@ -420,12 +434,20 @@ def analyze_consistency(
 
     for user_key, u_recs in recs_by_user_ip.items():
         by_ip: Dict[str, List[EvidenceRecord]] = {}
+        assigned_only_ips: set[str] = set()
+        src_or_dst_ips: set[str] = set()
         for r in u_recs:
+            content_str = r.content or ""
+            assigned_matches = set(re.findall(r"\bassigned_ip=(\d{1,3}(?:\.\d{1,3}){3})\b", content_str))
             for ip in _get_entity_values(r, "IP_ADDRESS"):
                 by_ip.setdefault(ip, []).append(r)
-        ip_keys = sorted(by_ip.keys())
+                if ip in assigned_matches and f"src_ip={ip}" not in content_str and f"dst_ip={ip}" not in content_str:
+                    assigned_only_ips.add(ip)
+                else:
+                    src_or_dst_ips.add(ip)
+        ip_keys = sorted(ip for ip in by_ip if ip in src_or_dst_ips or ip not in assigned_only_ips)
         if len(ip_keys) >= 2:
-            # Compare primary/earliest internal vs anomalous external IP transitions
+            # Prioritize anomalous external/public IP transitions and explicit location mismatches
             ordered_pairs = []
             for idx_a in range(len(ip_keys)):
                 for idx_b in range(idx_a + 1, len(ip_keys)):
@@ -438,10 +460,20 @@ def analyze_consistency(
                         by_ip[ip_b],
                         key=lambda r: (0 if "success" in (r.content or "").lower() else 1, _as_utc(r.timestamp_normalized).timestamp() if r.timestamp_normalized else 0.0),
                     )[0]
-                    ordered_pairs.append((ip_a, ip_b, ra, rb))
-            for ip_a, ip_b, ra, rb in ordered_pairs[:2]:
-                loc_a = (ra.structured_json or {}).get("location") or "unspecified location"
-                loc_b = (rb.structured_json or {}).get("location") or "unspecified location"
+                    loc_a = (ra.structured_json or {}).get("location") or "unspecified location"
+                    loc_b = (rb.structured_json or {}).get("location") or "unspecified location"
+                    distinct_real_locs = (
+                        loc_a != loc_b
+                        and loc_a != "unspecified location"
+                        and loc_b != "unspecified location"
+                    )
+                    has_public_ip = (not _is_private_ip(ip_a)) or (not _is_private_ip(ip_b))
+                    if not distinct_real_locs and not has_public_ip:
+                        continue
+                    priority = (0 if distinct_real_locs else 1, 0 if has_public_ip else 1)
+                    ordered_pairs.append((priority, ip_a, ip_b, ra, rb, loc_a, loc_b))
+            ordered_pairs.sort(key=lambda item: item[0])
+            for _, ip_a, ip_b, ra, rb, loc_a, loc_b in ordered_pairs[:2]:
                 delta_note = ""
                 ta_utc = _as_utc(ra.timestamp_normalized)
                 tb_utc = _as_utc(rb.timestamp_normalized)

@@ -19,6 +19,40 @@ import { EvidenceRepositoryPage } from '../pages/EvidenceRepositoryPage';
 import { api } from '../api/client';
 import { cacheUploadedFile } from '../services/sessionEvidenceCache';
 
+vi.mock('../context/AuthContext', () => ({
+  AuthProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  useAuth: () => ({
+    status: 'authenticated',
+    isConfigured: true,
+    session: { access_token: 'mock-token' },
+    authSession: {
+      uid: 'test-investigator-uid',
+      email: 'investigator@tracemind.test',
+      name: 'Test Investigator',
+      account_type: 'investigator',
+      is_anonymous: false,
+      workspace_expires_at: null,
+      privacy_acknowledged: true,
+    },
+    usage: null,
+    authError: null,
+    quotaErrorModal: null,
+    clearQuotaErrorModal: vi.fn(),
+    setQuotaErrorModal: vi.fn(),
+    signInWithPassword: vi.fn(),
+    continueAsGuest: vi.fn(),
+    sendPasswordReset: vi.fn(),
+    updatePassword: vi.fn(),
+    refreshSessionAndUsage: vi.fn(),
+    refreshUsage: vi.fn(),
+    acknowledgeGuestPrivacy: vi.fn(),
+    deleteGuestWorkspace: vi.fn(),
+    signOut: vi.fn(),
+    clearAuthError: vi.fn(),
+  }),
+  useOptionalAuth: () => null,
+}));
+
 const mockProfile = {
   uid: 'local-default',
   email: 'investigator@local.tracemind',
@@ -93,7 +127,7 @@ describe('TraceMind AI Direct Local Workspace Tests', () => {
     vi.restoreAllMocks();
   });
 
-  it('opens directly to the Dashboard without a login gate and displays onboarding guidance', async () => {
+  it('renders authenticated Dashboard onboarding guidance when workspace is empty', async () => {
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes('/api/profile')) return new Response(JSON.stringify(mockProfile), { status: 200 });
@@ -629,7 +663,8 @@ describe('TraceMind AI Direct Local Workspace Tests', () => {
       if (url.includes('/api/notifications')) return new Response(JSON.stringify([]), { status: 200 });
       if (url.includes('/api/dashboard')) return new Response(JSON.stringify(mockDashboardEmpty), { status: 200 });
       if (url.includes('/graph')) return new Response(JSON.stringify({ nodes: [], edges: [] }), { status: 200 });
-      if (url.includes('/api/analysis/DEMO-TEST01/run')) {
+      if (url.includes('/api/analysis/DEMO-TEST01/jobs/active')) return new Response(JSON.stringify(null), { status: 200 });
+      if (url.includes('/api/analysis/DEMO-TEST01/jobs')) {
         runCallCount += 1;
         return new Promise<Response>((resolve) => {
           resolveAnalysis = resolve;
@@ -661,15 +696,34 @@ describe('TraceMind AI Direct Local Workspace Tests', () => {
     resolveAnalysis(
       new Response(
         JSON.stringify({
+          job_id: 'JOB-1',
           investigation_id: 'DEMO-TEST01',
-          evidence_files_processed: 8,
-          records_analyzed: 14,
-          entities_extracted: 10,
-          timeline_events_created: 8,
-          consistency_findings_created: 2,
-          ecve_findings_created: 12,
+          owner_uid: 'test-investigator-uid',
+          account_type: 'investigator',
+          status: 'COMPLETED',
+          stage: 'COMPLETED',
+          queue_position: null,
+          elapsed_seconds: 1.2,
+          queue_wait_seconds: 0,
+          result: {
+            investigation_id: 'DEMO-TEST01',
+            evidence_files_processed: 8,
+            records_analyzed: 14,
+            entities_extracted: 10,
+            timeline_events_created: 8,
+            consistency_findings_created: 2,
+            ecve_findings_created: 12,
+            embedding_backend: 'all-MiniLM-L6-v2',
+            nlp_backend: 'en_core_web_sm',
+            weights_used: {},
+            ran_at: '2026-03-14T11:30:00Z',
+          },
+          error_message: null,
+          created_at: '2026-03-14T11:30:00Z',
+          started_at: '2026-03-14T11:30:00Z',
+          completed_at: '2026-03-14T11:30:01Z',
         }),
-        { status: 200 }
+        { status: 202 }
       )
     );
 

@@ -1,5 +1,6 @@
 """ECVE (Evidence Confidence & Verification Engine) & Investigator Review Workflow."""
 
+from app.services.performance import timed
 from datetime import datetime, timezone
 import math
 from typing import Any, Dict, List
@@ -21,6 +22,7 @@ from app.services.provenance_service import log_provenance_event
 from app.utils.security import generate_id
 
 
+@timed("build_ecve_findings")
 def build_ecve_findings(
     investigation_id: str,
     records: List[EvidenceRecord],

@@ -13,6 +13,7 @@ import {
 import { api } from '../api/client';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { EvidenceGraphCanvas } from '../components/EvidenceGraphCanvas';
+import { PaginationBar } from '../components/PaginationBar';
 import { StatusBadge } from '../components/StatusBadge';
 import type {
   ECVEFinding,
@@ -45,6 +46,9 @@ export const EvidenceIntelligencePage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'graph' | 'entity-resolution' | 'nl-search'>('graph');
   const [erFilter, setErFilter] = useState('');
   const [erNotes, setErNotes] = useState<Record<string, string>>({});
+  const [erPage, setErPage] = useState(1);
+  const [corrPage, setCorrPage] = useState(1);
+  const pageSize = 10;
 
   const [query, setQuery] = useState('');
   const [searchMode, setSearchMode] = useState<'nl' | 'hybrid' | 'semantic' | 'entity' | 'transaction' | 'email' | 'keyword'>('nl');
@@ -357,7 +361,10 @@ export const EvidenceIntelligencePage: React.FC = () => {
             </div>
             <select
               value={erFilter}
-              onChange={(e) => setErFilter(e.target.value)}
+              onChange={(e) => {
+                setErFilter(e.target.value);
+                setErPage(1);
+              }}
               className="px-2.5 py-1.5 text-xs rounded tm-input"
               aria-label="Filter entity candidates"
             >
@@ -374,7 +381,7 @@ export const EvidenceIntelligencePage: React.FC = () => {
             </p>
           ) : (
             <div className="space-y-3">
-              {filteredCandidates.map((c) => (
+              {filteredCandidates.slice((erPage - 1) * pageSize, erPage * pageSize).map((c) => (
                 <div key={c.id} className="p-4 rounded-lg tm-elevated space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2 text-sm font-semibold">
@@ -456,6 +463,12 @@ export const EvidenceIntelligencePage: React.FC = () => {
                   </div>
                 </div>
               ))}
+              <PaginationBar
+                page={erPage}
+                pageSize={pageSize}
+                totalItems={filteredCandidates.length}
+                onPageChange={setErPage}
+              />
             </div>
           )}
         </div>
@@ -525,7 +538,7 @@ export const EvidenceIntelligencePage: React.FC = () => {
           Cross-Source Related Record Discovery ({correlatedFindings.length})
         </h2>
         <div className="space-y-2.5">
-          {correlatedFindings.map((f) => (
+          {correlatedFindings.slice((corrPage - 1) * pageSize, corrPage * pageSize).map((f) => (
             <div key={f.id} className="p-3.5 rounded-lg tm-elevated space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
@@ -571,6 +584,12 @@ export const EvidenceIntelligencePage: React.FC = () => {
               No cross-source correlations discovered yet. Run AI analysis on uploaded evidence.
             </p>
           )}
+          <PaginationBar
+            page={corrPage}
+            pageSize={pageSize}
+            totalItems={correlatedFindings.length}
+            onPageChange={setCorrPage}
+          />
         </div>
       </div>
     </div>

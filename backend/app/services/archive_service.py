@@ -28,6 +28,7 @@ from app.services.storage_service import (
     delete_object_pair,
     delete_staging_object,
     fetch_object_bytes,
+    sanitize_owner_segment,
     store_object_bytes,
 )
 from app.utils.security import generate_id, resolve_safe_path, sanitize_filename
@@ -160,7 +161,13 @@ def _is_valid_docx_package(raw_bytes: bytes) -> Tuple[bool, Optional[str]]:
     return True, None
 
 
-def _validate_extracted_content_strict(filename: str, ext: str, raw_bytes: bytes) -> Tuple[Optional[str], Optional[str]]:
+def _validate_extracted_content_strict(
+    filename: str,
+    ext: str,
+    raw_bytes: bytes,
+    *,
+    max_single_file_bytes: Optional[int] = None,
+) -> Tuple[Optional[str], Optional[str]]:
     """Strictly validate file content/magic bytes against declared extension without trusting name alone."""
     fmt, _ = ALLOWED_EXTENSIONS[ext]
     mime = FORMAT_DEFAULT_MIME.get(fmt, "application/octet-stream")
@@ -182,7 +189,7 @@ def _validate_extracted_content_strict(filename: str, ext: str, raw_bytes: bytes
             return None, err_docx
 
     try:
-        validate_upload_payload(filename, mime, raw_bytes)
+        validate_upload_payload(filename, mime, raw_bytes, max_file_size_bytes=max_single_file_bytes)
     except HTTPException as exc:
         return None, str(exc.detail)
 
@@ -230,14 +237,24 @@ def _inspect_zip_entries(
     investigation_id: str,
     zip_bytes: bytes,
     temp_dir: Path,
+    *,
+    max_compressed_bytes: Optional[int] = None,
+    max_uncompressed_bytes: Optional[int] = None,
+    max_file_count: Optional[int] = None,
+    max_single_file_bytes: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Inspect and validate all entries inside a ZIP archive using isolated temporary storage."""
+    eff_max_compressed = max_compressed_bytes or settings.max_archive_compressed_bytes
+    eff_max_uncompressed = max_uncompressed_bytes or settings.max_archive_uncompressed_bytes
+    eff_max_file_count = max_file_count or settings.max_archive_file_count
+    eff_max_single = max_single_file_bytes or settings.max_archive_single_file_bytes
+
     if len(zip_bytes) == 0:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded archive is empty (0 bytes).")
-    if len(zip_bytes) > settings.max_archive_compressed_bytes:
+    if len(zip_bytes) > eff_max_compressed:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail=f"ZIP archive exceeds maximum compressed size of {settings.max_archive_compressed_mb} MB.",
+            detail=f"ZIP archive exceeds maximum compressed size of {round(eff_max_compressed / (1024 * 1024), 1):g} MB.",
         )
     if not zip_bytes[:4] in ZIP_LOCAL_MAGIC:
         raise HTTPException(
@@ -286,12 +303,12 @@ def _inspect_zip_entries(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Archive is empty and contains no evidence files.",
             )
-        if len(file_infos) > settings.max_archive_file_count:
+        if len(file_infos) > eff_max_file_count:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=(
                     f"Archive contains {len(file_infos)} files, exceeding the security limit of "
-                    f"{settings.max_archive_file_count} files per import."
+                    f"{eff_max_file_count} files per import."
                 ),
             )
 
@@ -393,7 +410,7 @@ def _inspect_zip_entries(
                 )
                 continue
 
-            if int(info.file_size or 0) > settings.max_archive_single_file_bytes:
+            if int(info.file_size or 0) > eff_max_single:
                 entries.append(
                     {
                         "archive_path": safe_rel_path,
@@ -403,19 +420,19 @@ def _inspect_zip_entries(
                         "file_size": int(info.file_size or 0),
                         "sha256_hash": None,
                         "validation_status": "REJECTED",
-                        "reason": f"Declared file size exceeds {settings.max_archive_single_file_mb} MB per-file limit.",
+                        "reason": f"Declared file size exceeds {round(eff_max_single / (1024 * 1024), 1):g} MB per-file limit.",
                     }
                 )
                 continue
 
-            remaining_budget = settings.max_archive_uncompressed_bytes - cumulative_uncompressed
+            remaining_budget = eff_max_uncompressed - cumulative_uncompressed
             dest_path = resolve_safe_path(temp_dir, *safe_rel_path.split("/"))
             try:
                 raw_entry, actual_len = _stream_extract_entry(
                     zf,
                     info,
                     dest_path,
-                    max_single_bytes=settings.max_archive_single_file_bytes,
+                    max_single_bytes=eff_max_single,
                     remaining_total_budget=remaining_budget,
                 )
             except OverflowError as ov_err:
@@ -425,7 +442,7 @@ def _inspect_zip_entries(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         detail=(
                             f"ZIP bomb protection triggered: total uncompressed size exceeds "
-                            f"{settings.max_archive_uncompressed_mb} MB."
+                            f"{round(eff_max_uncompressed / (1024 * 1024), 1):g} MB."
                         ),
                     )
                 entries.append(
@@ -434,10 +451,10 @@ def _inspect_zip_entries(
                         "filename": base_name,
                         "detected_format": ALLOWED_EXTENSIONS[ext][0],
                         "compressed_size": int(info.compress_size or 0),
-                        "file_size": settings.max_archive_single_file_bytes,
+                        "file_size": eff_max_single,
                         "sha256_hash": None,
                         "validation_status": "REJECTED",
-                        "reason": f"Streamed file exceeded {settings.max_archive_single_file_mb} MB per-file limit.",
+                        "reason": f"Streamed file exceeded {round(eff_max_single / (1024 * 1024), 1):g} MB per-file limit.",
                     }
                 )
                 continue
@@ -483,7 +500,9 @@ def _inspect_zip_entries(
                     ),
                 )
 
-            fmt, content_err = _validate_extracted_content_strict(base_name, ext, raw_entry)
+            fmt, content_err = _validate_extracted_content_strict(
+                base_name, ext, raw_entry, max_single_file_bytes=eff_max_single
+            )
             if content_err or not fmt:
                 entries.append(
                     {
@@ -586,13 +605,17 @@ def _stage_archive_local_and_optional_blob(
     staging_id: str,
     zip_bytes: bytes,
     archive_name: str,
+    owner_uid: Optional[str] = None,
 ) -> Tuple[str, Optional[str]]:
-    stage_dir = resolve_safe_path(settings.archive_staging_dir, f"{investigation_id}_{staging_id}")
+    owner_seg = sanitize_owner_segment(owner_uid) if owner_uid else "shared"
+    stage_dir = resolve_safe_path(settings.archive_staging_dir, owner_seg, f"{investigation_id}_{staging_id}")
     stage_dir.mkdir(parents=True, exist_ok=True)
     (stage_dir / "archive.zip").write_bytes(zip_bytes)
     remote_ref: Optional[str] = None
     if settings.is_durable_object_storage:
-        stage_key = build_object_key("staging_archives", investigation_id, f"{staging_id}_{archive_name}")
+        stage_key = build_object_key(
+            "staging_archives", investigation_id, f"{staging_id}_{archive_name}", owner_uid=owner_uid
+        )
         _, remote_ref = store_object_bytes(stage_key, zip_bytes, "application/zip")
     (stage_dir / "meta.json").write_text(
         json.dumps({"archive_filename": archive_name, "remote_ref": remote_ref}),
@@ -601,7 +624,13 @@ def _stage_archive_local_and_optional_blob(
     return str(stage_dir), remote_ref
 
 
-def _validate_zip_upload_request(filename: str, content_type: str, file_size: int) -> Tuple[str, str]:
+def _validate_zip_upload_request(
+    filename: str,
+    content_type: str,
+    file_size: int,
+    *,
+    max_compressed_bytes: Optional[int] = None,
+) -> Tuple[str, str]:
     safe_zip_name = sanitize_filename(filename or "evidence_archive.zip")
     if Path(safe_zip_name).suffix.lower() != ".zip":
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Only .zip archive files are supported.")
@@ -610,10 +639,11 @@ def _validate_zip_upload_request(filename: str, content_type: str, file_size: in
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid MIME type '{mime}' for ZIP archive.")
     if file_size <= 0:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Uploaded archive is empty (0 bytes).")
-    if file_size > settings.max_archive_compressed_bytes:
+    eff_max_compressed = max_compressed_bytes or settings.max_archive_compressed_bytes
+    if file_size > eff_max_compressed:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail=f"ZIP archive exceeds maximum compressed size of {settings.max_archive_compressed_mb} MB.",
+            detail=f"ZIP archive exceeds maximum compressed size of {round(eff_max_compressed / (1024 * 1024), 1):g} MB.",
         )
     return safe_zip_name, mime
 
@@ -626,6 +656,7 @@ def create_archive_upload_session(
     file_size: int,
     content_type: str,
     owner_uid: str,
+    max_compressed_bytes: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Issue a short-lived server-authorized staging session (and signed Supabase upload URL when enabled)."""
     try:
@@ -633,13 +664,18 @@ def create_archive_upload_session(
     except Exception:
         db.rollback()
 
-    safe_zip_name, _ = _validate_zip_upload_request(filename, content_type, file_size)
+    eff_max_compressed = max_compressed_bytes or settings.max_archive_compressed_bytes
+    safe_zip_name, _ = _validate_zip_upload_request(
+        filename, content_type, file_size, max_compressed_bytes=eff_max_compressed
+    )
     staging_id = generate_id("STG")
     now_utc = datetime.now(timezone.utc)
     expires_at = now_utc + timedelta(seconds=settings.archive_staged_ttl_seconds)
 
     if settings.active_object_storage_backend == "supabase":
-        key = build_object_key("staging_archives", investigation.id, f"{staging_id}/{safe_zip_name}")
+        key = build_object_key(
+            "staging_archives", investigation.id, f"{staging_id}/{safe_zip_name}", owner_uid=owner_uid
+        )
         signed = create_supabase_signed_upload_url(key)
         sess = ArchiveStagingSession(
             id=staging_id,
@@ -661,7 +697,7 @@ def create_archive_upload_session(
             "upload_url": signed["upload_url"],
             "archive_filename": safe_zip_name,
             "expires_at": expires_at,
-            "max_archive_compressed_bytes": settings.max_archive_compressed_bytes,
+            "max_archive_compressed_bytes": eff_max_compressed,
         }
 
     sess = ArchiveStagingSession(
@@ -683,7 +719,7 @@ def create_archive_upload_session(
         "upload_url": None,
         "archive_filename": safe_zip_name,
         "expires_at": expires_at,
-        "max_archive_compressed_bytes": settings.max_archive_compressed_bytes,
+        "max_archive_compressed_bytes": eff_max_compressed,
     }
 
 
@@ -746,6 +782,10 @@ def preview_staged_zip_archive(
     *,
     staging_id: str,
     owner_uid: str,
+    max_compressed_bytes: Optional[int] = None,
+    max_uncompressed_bytes: Optional[int] = None,
+    max_file_count: Optional[int] = None,
+    max_single_file_bytes: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Validate and preview an archive uploaded directly to private Supabase Storage via staging_id."""
     try:
@@ -760,7 +800,10 @@ def preview_staged_zip_archive(
         owner_uid=owner_uid,
         allowed_statuses=("AUTHORIZED", "PREVIEWED"),
     )
-    expected_prefix = f"supabase://{settings.supabase_storage_bucket}/staging_archives/{investigation.id}/{sess.id}/"
+    expected_key_prefix = build_object_key(
+        "staging_archives", investigation.id, f"{sess.id}/", owner_uid=owner_uid
+    )
+    expected_prefix = f"supabase://{settings.supabase_storage_bucket}/{expected_key_prefix}"
     if not sess.storage_ref or not sess.storage_ref.startswith(expected_prefix):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid staging object association.")
 
@@ -773,7 +816,16 @@ def preview_staged_zip_archive(
 
     try:
         with tempfile.TemporaryDirectory(prefix="tm_zip_preview_") as tmp_dir_str:
-            inspection = _inspect_zip_entries(db, investigation.id, raw_bytes, Path(tmp_dir_str))
+            inspection = _inspect_zip_entries(
+                db,
+                investigation.id,
+                raw_bytes,
+                Path(tmp_dir_str),
+                max_compressed_bytes=max_compressed_bytes,
+                max_uncompressed_bytes=max_uncompressed_bytes,
+                max_file_count=max_file_count,
+                max_single_file_bytes=max_single_file_bytes,
+            )
     except HTTPException:
         _cleanup_staging_artifacts(sess)
         sess.status = "REJECTED"
@@ -847,6 +899,11 @@ def preview_zip_archive(
     content_type: str,
     raw_bytes: bytes,
     owner_uid: str = "local-default",
+    *,
+    max_compressed_bytes: Optional[int] = None,
+    max_uncompressed_bytes: Optional[int] = None,
+    max_file_count: Optional[int] = None,
+    max_single_file_bytes: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Validate and inspect a multipart ZIP archive in isolated temporary storage without registering DB evidence."""
     try:
@@ -854,10 +911,21 @@ def preview_zip_archive(
     except Exception:
         db.rollback()
 
-    safe_zip_name, _ = _validate_zip_upload_request(filename, content_type, len(raw_bytes))
+    safe_zip_name, _ = _validate_zip_upload_request(
+        filename, content_type, len(raw_bytes), max_compressed_bytes=max_compressed_bytes
+    )
 
     with tempfile.TemporaryDirectory(prefix="tm_zip_preview_") as tmp_dir_str:
-        inspection = _inspect_zip_entries(db, investigation.id, raw_bytes, Path(tmp_dir_str))
+        inspection = _inspect_zip_entries(
+            db,
+            investigation.id,
+            raw_bytes,
+            Path(tmp_dir_str),
+            max_compressed_bytes=max_compressed_bytes,
+            max_uncompressed_bytes=max_uncompressed_bytes,
+            max_file_count=max_file_count,
+            max_single_file_bytes=max_single_file_bytes,
+        )
 
     staging_id = generate_id("STG")
     now_utc = datetime.now(timezone.utc)
@@ -865,7 +933,7 @@ def preview_zip_archive(
 
     if inspection["can_import"]:
         local_dir, remote_ref = _stage_archive_local_and_optional_blob(
-            investigation.id, staging_id, raw_bytes, safe_zip_name
+            investigation.id, staging_id, raw_bytes, safe_zip_name, owner_uid=owner_uid
         )
         sess = ArchiveStagingSession(
             id=staging_id,
@@ -926,6 +994,11 @@ def import_zip_archive(
     owner_uid: str,
     storage_mode: str,
     enrich_fn: Callable[[Session, EvidenceFile], Any],
+    max_compressed_bytes: Optional[int] = None,
+    max_uncompressed_bytes: Optional[int] = None,
+    max_file_count: Optional[int] = None,
+    max_single_file_bytes: Optional[int] = None,
+    before_register_fn: Optional[Callable[[int, int], None]] = None,
 ) -> Dict[str, Any]:
     """Confirm and register validated archive entries + preserve parent ZIP container atomically."""
     zip_bytes, archive_name, sess = _load_staged_archive(db, investigation.id, preview_token, owner_uid)
@@ -936,7 +1009,16 @@ def import_zip_archive(
 
     try:
         with tempfile.TemporaryDirectory(prefix="tm_zip_import_") as tmp_dir_str:
-            inspection = _inspect_zip_entries(db, investigation.id, zip_bytes, Path(tmp_dir_str))
+            inspection = _inspect_zip_entries(
+                db,
+                investigation.id,
+                zip_bytes,
+                Path(tmp_dir_str),
+                max_compressed_bytes=max_compressed_bytes,
+                max_uncompressed_bytes=max_uncompressed_bytes,
+                max_file_count=max_file_count,
+                max_single_file_bytes=max_single_file_bytes,
+            )
             if not inspection["can_import"]:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
@@ -956,11 +1038,16 @@ def import_zip_archive(
                     detail="No valid archive entries selected for import.",
                 )
 
+            if before_register_fn is not None:
+                total_selected_bytes = len(zip_bytes) + sum(int(e.get("file_size") or 0) for e in selected_entries)
+                before_register_fn(len(selected_entries), total_selected_bytes)
+
             # 1. Preserve original ZIP container cleanly as an EvidenceFile container (never extracted as text)
             archive_id = generate_id("EVD")
             archive_sha = inspection["archive_sha256"]
-            orig_dir = resolve_safe_path(settings.originals_dir, investigation.id)
-            work_dir = resolve_safe_path(settings.working_dir, investigation.id)
+            owner_seg = sanitize_owner_segment(owner_uid)
+            orig_dir = resolve_safe_path(settings.originals_dir, owner_seg, investigation.id)
+            work_dir = resolve_safe_path(settings.working_dir, owner_seg, investigation.id)
             orig_dir.mkdir(parents=True, exist_ok=True)
             work_dir.mkdir(parents=True, exist_ok=True)
 
@@ -975,8 +1062,8 @@ def import_zip_archive(
             eff_storage_mode = storage_mode if storage_mode in {"LOCAL", "CLOUD"} else "LOCAL"
             archive_cloud_ref: Optional[str] = None
             if settings.is_durable_object_storage:
-                orig_key = build_object_key("originals", investigation.id, stored_zip_name)
-                work_key = build_object_key("working", investigation.id, stored_zip_name)
+                orig_key = build_object_key("originals", investigation.id, stored_zip_name, owner_uid=owner_uid)
+                work_key = build_object_key("working", investigation.id, stored_zip_name, owner_uid=owner_uid)
                 _, archive_cloud_ref = store_object_bytes(orig_key, zip_bytes, "application/zip")
                 if archive_cloud_ref:
                     all_created_cloud_refs.append(archive_cloud_ref)
@@ -1070,6 +1157,7 @@ def import_zip_archive(
                             auto_commit=False,
                             created_cloud_refs=child_cloud_refs,
                             created_disk_paths=child_disk_paths,
+                            max_file_size_bytes=max_single_file_bytes,
                         )
                     all_created_cloud_refs.extend(child_cloud_refs)
                     all_created_disk_paths.extend(child_disk_paths)

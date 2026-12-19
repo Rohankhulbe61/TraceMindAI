@@ -1,10 +1,12 @@
 import type {
   ActivityEvent,
   AnalysisConfig,
+  AnalysisJob,
   AnalysisRunSummary,
   ArchiveImportResponse,
   ArchivePreviewResponse,
   ArchiveUploadSessionResponse,
+  AuthSession,
   ConsistencyResponse,
   DashboardMetrics,
   ECVEFinding,
@@ -25,19 +27,94 @@ import type {
   ReadinessAssessment,
   SearchResultItem,
   TimelineResponse,
+  UsageSummary,
   UserProfile,
   VerificationOverview,
 } from '../types/api';
 
-const API_BASE = import.meta.env.VITE_API_BASE || '';
+const RAW_API_BASE = (import.meta.env.VITE_API_BASE || '').trim();
+export const API_BASE = RAW_API_BASE.replace(/\/+$/, '');
 
-function extractErrorDetail(errBody: unknown, fallback: string): string {
+export function buildApiUrl(path: string): string {
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  return `${API_BASE}${normalizedPath}`;
+}
+
+export interface ApiErrorInfo {
+  status: number;
+  code?: string;
+  message: string;
+  quotaType?: string;
+  limit?: number;
+  used?: number;
+  retryAfterSeconds?: number;
+  resetAt?: string | null;
+}
+
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+  quotaType?: string;
+  limit?: number;
+  used?: number;
+  retryAfterSeconds?: number;
+  resetAt?: string | null;
+
+  constructor(info: ApiErrorInfo) {
+    super(info.message);
+    this.name = 'ApiError';
+    this.status = info.status;
+    this.code = info.code;
+    this.quotaType = info.quotaType;
+    this.limit = info.limit;
+    this.used = info.used;
+    this.retryAfterSeconds = info.retryAfterSeconds;
+    this.resetAt = info.resetAt;
+  }
+}
+
+interface AuthHandlers {
+  getAccessToken: () => Promise<string | null>;
+  refreshAccessToken: () => Promise<string | null>;
+  onUnauthorized?: (err: ApiError) => void;
+  onAccessDenied?: (err: ApiError) => void;
+  onQuotaExceeded?: (err: ApiError) => void;
+}
+
+let authHandlers: AuthHandlers | null = null;
+let inflightRefresh: Promise<string | null> | null = null;
+
+export function registerApiAuthHandlers(handlers: AuthHandlers | null): void {
+  authHandlers = handlers;
+}
+
+async function getDeduplicatedFreshToken(): Promise<string | null> {
+  if (!authHandlers) return null;
+  if (!inflightRefresh) {
+    inflightRefresh = authHandlers.refreshAccessToken().finally(() => {
+      inflightRefresh = null;
+    });
+  }
+  return inflightRefresh;
+}
+
+function parseApiError(status: number, errBody: unknown, fallback: string, retryAfterHeader?: string | null): ApiError {
+  const headerRetry = retryAfterHeader ? Number.parseInt(retryAfterHeader, 10) : undefined;
   if (!errBody || typeof errBody !== 'object') {
-    return typeof errBody === 'string' && errBody.trim() ? errBody : fallback;
+    const msg = typeof errBody === 'string' && errBody.trim() ? errBody : fallback;
+    return new ApiError({
+      status,
+      message: msg,
+      retryAfterSeconds: Number.isFinite(headerRetry) ? headerRetry : undefined,
+    });
   }
   const detail = (errBody as { detail?: unknown }).detail;
   if (typeof detail === 'string' && detail.trim()) {
-    return detail;
+    return new ApiError({
+      status,
+      message: detail,
+      retryAfterSeconds: Number.isFinite(headerRetry) ? headerRetry : undefined,
+    });
   }
   if (Array.isArray(detail)) {
     const messages = detail
@@ -55,39 +132,125 @@ function extractErrorDetail(errBody: unknown, fallback: string): string {
         return JSON.stringify(item);
       })
       .filter(Boolean);
-    if (messages.length > 0) return messages.join('; ');
+    return new ApiError({
+      status,
+      message: messages.length > 0 ? messages.join('; ') : fallback,
+    });
   }
   if (detail && typeof detail === 'object') {
-    const msg = (detail as { message?: unknown; msg?: unknown }).message ?? (detail as { msg?: unknown }).msg;
-    if (typeof msg === 'string' && msg.trim()) return msg;
-    return JSON.stringify(detail);
+    const d = detail as Record<string, unknown>;
+    const msg =
+      (typeof d.message === 'string' && d.message.trim() ? d.message : null) ||
+      (typeof d.msg === 'string' && d.msg.trim() ? d.msg : null) ||
+      JSON.stringify(d);
+    return new ApiError({
+      status,
+      code: typeof d.code === 'string' ? d.code : undefined,
+      message: msg,
+      quotaType: typeof d.quota_type === 'string' ? d.quota_type : undefined,
+      limit: typeof d.limit === 'number' ? d.limit : undefined,
+      used: typeof d.used === 'number' ? d.used : undefined,
+      retryAfterSeconds:
+        typeof d.retry_after_seconds === 'number'
+          ? d.retry_after_seconds
+          : Number.isFinite(headerRetry)
+            ? headerRetry
+            : undefined,
+      resetAt: typeof d.reset_at === 'string' ? d.reset_at : null,
+    });
   }
-  return JSON.stringify(errBody) || fallback;
+  return new ApiError({
+    status,
+    message: JSON.stringify(errBody) || fallback,
+  });
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const headers = new Headers(init?.headers);
-
-  if (!(init?.body instanceof FormData) && !headers.has('Content-Type') && init?.method && init.method !== 'GET') {
-    headers.set('Content-Type', 'application/json');
-  }
-
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    headers,
-  });
-
-  if (!res.ok) {
-    let detail = `HTTP ${res.status}`;
-    try {
-      const errBody = await res.json();
-      detail = extractErrorDetail(errBody, detail);
-    } catch {
-      detail = await res.text().catch(() => detail);
+async function buildErrorFromResponse(res: Response): Promise<ApiError> {
+  const fallback = `HTTP ${res.status}`;
+  const retryAfterHeader = res.headers.get('Retry-After');
+  try {
+    const text = await res.text();
+    if (!text) {
+      return new ApiError({ status: res.status, message: fallback });
     }
-    throw new Error(detail);
+    try {
+      const parsed = JSON.parse(text);
+      return parseApiError(res.status, parsed, fallback, retryAfterHeader);
+    } catch {
+      return new ApiError({ status: res.status, message: text });
+    }
+  } catch {
+    return new ApiError({ status: res.status, message: fallback });
   }
+}
 
+function handleGlobalApiErrorSideEffects(err: ApiError, skipGlobalCallbacks?: boolean): void {
+  if (skipGlobalCallbacks || !authHandlers) return;
+  if (err.status === 401) {
+    authHandlers.onUnauthorized?.(err);
+  } else if (
+    err.status === 403 &&
+    (err.code === 'INVESTIGATOR_NOT_APPROVED' ||
+      err.code === 'GUEST_WORKSPACE_EXPIRED' ||
+      err.code === 'GUEST_WORKSPACE_DELETED' ||
+      err.code === 'GUEST_MODE_DISABLED')
+  ) {
+    authHandlers.onAccessDenied?.(err);
+  } else if (
+    (err.status === 429 || err.status === 413 || err.status === 503) &&
+    (err.code === 'QUOTA_EXCEEDED' ||
+      err.code === 'GUEST_ML_DISABLED' ||
+      err.code === 'GUEST_UPLOADS_DISABLED' ||
+      err.code === 'GUEST_REPORTS_DISABLED' ||
+      err.code === 'ANALYSIS_QUEUE_FULL' ||
+      err.code === 'CONCURRENT_ANALYSIS_LIMIT')
+  ) {
+    authHandlers.onQuotaExceeded?.(err);
+  }
+}
+
+interface RequestOptions extends RequestInit {
+  skipAuth?: boolean;
+  skipGlobalErrorHandling?: boolean;
+}
+
+async function executeAuthorizedFetch(path: string, opts?: RequestOptions): Promise<Response> {
+  const url = buildApiUrl(path);
+
+  const attempt = async (tokenOverride?: string | null): Promise<Response> => {
+    const headers = new Headers(opts?.headers);
+    if (!(opts?.body instanceof FormData) && !headers.has('Content-Type') && opts?.method && opts.method !== 'GET') {
+      headers.set('Content-Type', 'application/json');
+    }
+    if (!opts?.skipAuth && authHandlers) {
+      const token = tokenOverride !== undefined ? tokenOverride : await authHandlers.getAccessToken();
+      if (token && !headers.has('Authorization')) {
+        headers.set('Authorization', `Bearer ${token}`);
+      }
+    }
+    return fetch(url, {
+      ...opts,
+      headers,
+    });
+  };
+
+  let res = await attempt();
+  if (res.status === 401 && !opts?.skipAuth && authHandlers) {
+    const freshToken = await getDeduplicatedFreshToken();
+    if (freshToken) {
+      res = await attempt(freshToken);
+    }
+  }
+  return res;
+}
+
+async function request<T>(path: string, opts?: RequestOptions): Promise<T> {
+  const res = await executeAuthorizedFetch(path, opts);
+  if (!res.ok) {
+    const err = await buildErrorFromResponse(res);
+    handleGlobalApiErrorSideEffects(err, opts?.skipGlobalErrorHandling);
+    throw err;
+  }
   if (res.status === 204) {
     return undefined as T;
   }
@@ -95,16 +258,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 async function fetchBlob(path: string, method = 'GET'): Promise<Blob> {
-  const res = await fetch(`${API_BASE}${path}`, { method });
+  const res = await executeAuthorizedFetch(path, { method });
   if (!res.ok) {
-    let detail = `HTTP ${res.status}`;
-    try {
-      const errBody = await res.json();
-      detail = extractErrorDetail(errBody, detail);
-    } catch {
-      // ignore
-    }
-    throw new Error(detail);
+    const err = await buildErrorFromResponse(res);
+    handleGlobalApiErrorSideEffects(err);
+    throw err;
   }
   return res.blob();
 }
@@ -115,14 +273,28 @@ export const api = {
       status: string;
       service: string;
       workspace_mode?: string;
+      auth_configured?: boolean;
+      guest_mode_enabled?: boolean;
       database_backend?: string;
       object_storage_backend?: string;
       durable_persistence?: boolean;
       ephemeral_fallback_active?: boolean;
       disclaimer: string;
-    }>('/api/health'),
+    }>('/api/health', { skipAuth: true, skipGlobalErrorHandling: true }),
 
-  // Local Workspace Profile
+  // Authentication & Usage
+  getAuthSession: () =>
+    request<AuthSession>('/api/auth/session', { skipGlobalErrorHandling: true }),
+  acknowledgeGuestPrivacy: () =>
+    request<{ privacy_acknowledged: boolean; privacy_acknowledged_at?: string; account_type: string }>(
+      '/api/auth/guest/acknowledge',
+      { method: 'POST' }
+    ),
+  deleteGuestWorkspace: () =>
+    request<{ uid: string; status: string }>('/api/auth/guest/workspace', { method: 'DELETE' }),
+  getUsage: () => request<UsageSummary>('/api/usage'),
+
+  // Workspace Profile
   getProfile: () => request<UserProfile>('/api/profile'),
   updateProfile: (payload: Partial<UserProfile>) =>
     request<UserProfile>('/api/profile', {
@@ -199,6 +371,7 @@ export const api = {
         content_type: file.type || 'application/zip',
       }),
     }),
+  // Direct signed storage upload: intentionally NEVER attaches Supabase user JWT
   uploadArchiveToSignedUrl: async (uploadUrl: string, file: File) => {
     const res = await fetch(uploadUrl, {
       method: 'PUT',
@@ -274,12 +447,27 @@ export const api = {
     URL.revokeObjectURL(url);
   },
 
-  // Analysis & TraceMind Core
+  // Analysis & TraceMind Core (Sync + Queued Jobs)
   runAnalysis: (investigationId: string, weights?: Partial<AnalysisConfig>) =>
     request<AnalysisRunSummary>(`/api/analysis/${encodeURIComponent(investigationId)}/run`, {
       method: 'POST',
       body: JSON.stringify(weights || {}),
     }),
+  submitAnalysisJob: (
+    investigationId: string,
+    payload?: Partial<AnalysisConfig> & { idempotency_key?: string }
+  ) =>
+    request<AnalysisJob>(`/api/analysis/${encodeURIComponent(investigationId)}/jobs`, {
+      method: 'POST',
+      body: JSON.stringify(payload || {}),
+    }),
+  getActiveAnalysisJob: (investigationId: string) =>
+    request<AnalysisJob | null>(`/api/analysis/${encodeURIComponent(investigationId)}/jobs/active`),
+  getAnalysisJob: (jobId: string) =>
+    request<AnalysisJob>(`/api/analysis/jobs/${encodeURIComponent(jobId)}`),
+  cancelAnalysisJob: (jobId: string) =>
+    request<AnalysisJob>(`/api/analysis/jobs/${encodeURIComponent(jobId)}/cancel`, { method: 'POST' }),
+
   getAnalysisResults: (investigationId: string) =>
     request<{
       investigation_id: string;

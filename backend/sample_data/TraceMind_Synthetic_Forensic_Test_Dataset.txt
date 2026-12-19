@@ -1,0 +1,2724 @@
+TRACEMIND AI — SYNTHETIC FORENSIC TEST DATASET Dataset ID:
+TM-SYNTH-2026-014 Classification: FICTIONAL / TRAINING ONLY Purpose:
+Test evidence ingestion, parsing, entity extraction, timeline
+reconstruction, correlation, anomaly detection, and reporting. All
+people, domains, IP activity, hosts, and events below are synthetic. Do
+not treat this as real incident evidence.
+
+INVESTIGATION SCENARIO A fictional finance employee account may have
+been accessed from an unusual external address. The dataset
+intentionally contains normal background activity, repeated
+authentication failures, a successful login, mailbox rule changes, file
+access, and outbound transfer indicators. Some events are benign and
+should not automatically be treated as malicious.
+
+ENTITY REFERENCE User of interest: finance.user Primary workstation:
+WS-FIN-014 File server: SRV-FILE-01 VPN gateway: VPN-GW-01 Suspicious
+external IP: 185.199.110.42 Benign internal subnet: 10.20.0.0/16
+Synthetic domain: northstar-example.test
+
+EVENT RECORDS
+
+[2026-12-18T08:00:00+00:00] event_id=EVT-00001 source=EDR
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=admin.ops src_ip=10.20.1.14 assigned_ip=10.20.9.199
+[2026-12-18T08:00:40+00:00] event_id=EVT-00002 source=VPN
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=analyst01 src_ip=10.20.3.40 host=VPN-GW-01 method=Kerberos
+[2026-12-18T08:01:20+00:00] event_id=EVT-00003 source=Proxy
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=admin.ops src_ip=10.20.3.40 host=VPN-GW-01 reason=invalid_password
+[2026-12-18T08:02:00+00:00] event_id=EVT-00004 source=Windows-Security
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=j.smith src_ip=10.20.2.18 host=WS-HR-022 method=Kerberos
+[2026-12-18T08:02:40+00:00] event_id=EVT-00005 source=Windows-Security
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=admin.ops src_ip=10.20.4.11 host=SRV-APP-02 method=Kerberos
+[2026-12-18T08:03:20+00:00] event_id=EVT-00006 source=VPN
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=admin.ops src_ip=10.20.2.18 host=WS-HR-022 method=Kerberos
+[2026-12-18T08:04:00+00:00] event_id=EVT-00007 source=Mail-Audit
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=m.chen src_ip=10.20.1.22 assigned_ip=10.20.9.51
+[2026-12-18T08:04:40+00:00] event_id=EVT-00008 source=VPN
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=svc-backup src_ip=10.20.4.11 host=SRV-FILE-01
+reason=invalid_password [2026-12-18T08:05:20+00:00] event_id=EVT-00009
+source=EDR type=VPN_CONNECT severity=INFO message=“VPN connection
+established” user=finance.user src_ip=10.20.1.22 assigned_ip=10.20.9.200
+[2026-12-18T08:06:00+00:00] event_id=EVT-00010 source=Windows-Security
+type=PROCESS_START severity=INFO message=“Process started”
+user=finance.user host=SRV-FILE-01 process=chrome.exe pid=6930
+[2026-12-18T08:06:40+00:00] event_id=EVT-00011 source=Proxy
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=analyst01 src_ip=10.20.1.22 assigned_ip=10.20.9.145
+[2026-12-18T08:07:20+00:00] event_id=EVT-00012 source=Windows-Security
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=finance.user src_ip=10.20.1.14 assigned_ip=10.20.9.126
+[2026-12-18T08:08:00+00:00] event_id=EVT-00013 source=EDR
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=admin.ops src_ip=10.20.4.11 host=SRV-FILE-01
+reason=invalid_password [2026-12-18T08:08:40+00:00] event_id=EVT-00014
+source=EDR type=FILE_READ severity=INFO message=“File accessed”
+user=finance.user src_ip=10.20.4.11 host=WS-FIN-014
+path=\SRV-FILE-01-list.csv action=read [2026-12-18T08:09:20+00:00]
+event_id=EVT-00015 source=EDR type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=analyst01 src_ip=10.20.3.40
+host=WS-FIN-014 method=Kerberos [2026-12-18T08:10:00+00:00]
+event_id=EVT-00016 source=EDR type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=svc-backup src_ip=10.20.4.11
+assigned_ip=10.20.9.122 [2026-12-18T08:10:40+00:00] event_id=EVT-00017
+source=File-Audit type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=svc-backup src_ip=10.20.1.22
+host=WS-FIN-014 reason=invalid_password [2026-12-18T08:11:20+00:00]
+event_id=EVT-00018 source=EDR type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=admin.ops src_ip=10.20.1.22
+host=WS-FIN-014 method=Kerberos [2026-12-18T08:12:00+00:00]
+event_id=EVT-00019 source=Proxy type=PROCESS_START severity=INFO
+message=“Process started” user=j.smith host=VPN-GW-01 process=chrome.exe
+pid=7669 [2026-12-18T08:12:40+00:00] event_id=EVT-00020
+source=Windows-Security type=VPN_CONNECT severity=INFO message=“VPN
+connection established” user=svc-backup src_ip=10.20.3.40
+assigned_ip=10.20.9.214 [2026-12-18T08:13:20+00:00] event_id=EVT-00021
+source=Mail-Audit type=DNS_QUERY severity=INFO message=“DNS query
+observed” host=WS-HR-022 user=j.smith query=mail.northstar-example.test
+[2026-12-18T08:14:00+00:00] event_id=EVT-00022 source=VPN
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=finance.user src_ip=10.20.1.14 assigned_ip=10.20.9.133
+[2026-12-18T08:14:40+00:00] event_id=EVT-00023 source=EDR
+type=PROCESS_START severity=INFO message=“Process started”
+user=svc-backup host=WS-FIN-014 process=chrome.exe pid=5345
+[2026-12-18T08:15:20+00:00] event_id=EVT-00024 source=EDR
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=admin.ops src_ip=10.20.1.22 host=SRV-APP-02 reason=invalid_password
+[2026-12-18T08:16:00+00:00] event_id=EVT-00025 source=VPN
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=svc-backup src_ip=10.20.4.11 host=VPN-GW-01 reason=invalid_password
+[2026-12-18T08:16:40+00:00] event_id=EVT-00026 source=EDR
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=svc-backup src_ip=10.20.4.11 host=WS-FIN-014
+reason=invalid_password [2026-12-18T08:17:20+00:00] event_id=EVT-00027
+source=Mail-Audit type=VPN_CONNECT severity=INFO message=“VPN connection
+established” user=m.chen src_ip=10.20.1.22 assigned_ip=10.20.9.86
+[2026-12-18T08:18:00+00:00] event_id=EVT-00028 source=VPN
+type=PROCESS_START severity=INFO message=“Process started” user=m.chen
+host=WS-FIN-014 process=powershell.exe pid=2638
+[2026-12-18T08:18:40+00:00] event_id=EVT-00029 source=File-Audit
+type=FILE_READ severity=INFO message=“File accessed” user=m.chen
+src_ip=10.20.1.22 host=WS-FIN-014 path=\SRV-FILE-01-2027.xlsx
+action=read [2026-12-18T08:19:20+00:00] event_id=EVT-00030
+source=File-Audit type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=finance.user src_ip=10.20.1.14
+host=SRV-FILE-01 reason=invalid_password [2026-12-18T08:20:00+00:00]
+event_id=EVT-00031 source=Windows-Security type=DNS_QUERY severity=INFO
+message=“DNS query observed” host=WS-HR-022 user=m.chen
+query=intranet.northstar-example.test [2026-12-18T08:20:40+00:00]
+event_id=EVT-00032 source=File-Audit type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=analyst01 src_ip=10.20.1.22
+assigned_ip=10.20.9.29 [2026-12-18T08:21:20+00:00] event_id=EVT-00033
+source=Windows-Security type=FILE_READ severity=INFO message=“File
+accessed” user=j.smith src_ip=10.20.1.14 host=VPN-GW-01
+path=C:.user-review.docx action=read [2026-12-18T08:22:00+00:00]
+event_id=EVT-00034 source=VPN type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=m.chen src_ip=10.20.1.22
+assigned_ip=10.20.9.214 [2026-12-18T08:22:40+00:00] event_id=EVT-00035
+source=Windows-Security type=VPN_CONNECT severity=INFO message=“VPN
+connection established” user=svc-backup src_ip=10.20.1.22
+assigned_ip=10.20.9.107 [2026-12-18T08:23:20+00:00] event_id=EVT-00036
+source=Proxy type=PROCESS_START severity=INFO message=“Process started”
+user=svc-backup host=WS-HR-022 process=excel.exe pid=4728
+[2026-12-18T08:24:00+00:00] event_id=EVT-00037 source=Proxy
+type=FILE_READ severity=INFO message=“File accessed” user=m.chen
+src_ip=10.20.2.18 host=WS-FIN-014 path=C:.user-review.docx action=read
+[2026-12-18T08:24:40+00:00] event_id=EVT-00038 source=EDR
+type=PROCESS_START severity=INFO message=“Process started”
+user=analyst01 host=WS-FIN-014 process=7z.exe pid=6139
+[2026-12-18T08:25:20+00:00] event_id=EVT-00039 source=Proxy
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=j.smith src_ip=10.20.1.14 assigned_ip=10.20.9.180
+[2026-12-18T08:26:00+00:00] event_id=EVT-00040 source=EDR
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=finance.user src_ip=10.20.1.14 assigned_ip=10.20.9.85
+[2026-12-18T08:26:40+00:00] event_id=EVT-00041 source=Proxy
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=j.smith src_ip=10.20.3.40 assigned_ip=10.20.9.10
+[2026-12-18T08:27:20+00:00] event_id=EVT-00042 source=EDR type=DNS_QUERY
+severity=INFO message=“DNS query observed” host=WS-HR-022 user=m.chen
+query=updates.vendor-example.test [2026-12-18T08:28:00+00:00]
+event_id=EVT-00043 source=VPN type=FILE_READ severity=INFO message=“File
+accessed” user=svc-backup src_ip=10.20.1.14 host=WS-HR-022
+path=C:.user-review.docx action=read [2026-12-18T08:28:40+00:00]
+event_id=EVT-00044 source=File-Audit type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=j.smith src_ip=10.20.1.14
+host=WS-FIN-014 reason=invalid_password [2026-12-18T08:29:20+00:00]
+event_id=EVT-00045 source=File-Audit type=PROCESS_START severity=INFO
+message=“Process started” user=admin.ops host=SRV-APP-02
+process=explorer.exe pid=1090 [2026-12-18T08:30:00+00:00]
+event_id=EVT-00046 source=EDR type=DNS_QUERY severity=INFO message=“DNS
+query observed” host=SRV-APP-02 user=finance.user
+query=mail.northstar-example.test [2026-12-18T08:30:40+00:00]
+event_id=EVT-00047 source=VPN type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=m.chen src_ip=10.20.4.11
+assigned_ip=10.20.9.76 [2026-12-18T08:31:20+00:00] event_id=EVT-00048
+source=Proxy type=PROCESS_START severity=INFO message=“Process started”
+user=admin.ops host=SRV-FILE-01 process=excel.exe pid=8206
+[2026-12-18T08:32:00+00:00] event_id=EVT-00049 source=Mail-Audit
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=m.chen src_ip=10.20.1.14 host=VPN-GW-01 reason=invalid_password
+[2026-12-18T08:32:40+00:00] event_id=EVT-00050 source=EDR
+type=PROCESS_START severity=INFO message=“Process started” user=m.chen
+host=VPN-GW-01 process=explorer.exe pid=7883 [2026-12-18T08:33:20+00:00]
+event_id=EVT-00051 source=Mail-Audit type=FILE_READ severity=INFO
+message=“File accessed” user=svc-backup src_ip=10.20.1.14
+host=SRV-APP-02 path=\SRV-FILE-01-2027.xlsx action=read
+[2026-12-18T08:34:00+00:00] event_id=EVT-00052 source=Mail-Audit
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=analyst01 src_ip=10.20.2.18 assigned_ip=10.20.9.16
+[2026-12-18T08:34:40+00:00] event_id=EVT-00053 source=VPN
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=finance.user src_ip=10.20.1.14 host=VPN-GW-01 method=Kerberos
+[2026-12-18T08:35:20+00:00] event_id=EVT-00054 source=Windows-Security
+type=PROCESS_START severity=INFO message=“Process started”
+user=svc-backup host=SRV-FILE-01 process=chrome.exe pid=5133
+[2026-12-18T08:36:00+00:00] event_id=EVT-00055 source=VPN
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=m.chen src_ip=10.20.1.14 assigned_ip=10.20.9.71
+[2026-12-18T08:36:40+00:00] event_id=EVT-00056 source=File-Audit
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=svc-backup src_ip=10.20.4.11 host=WS-FIN-014
+reason=invalid_password [2026-12-18T08:37:20+00:00] event_id=EVT-00057
+source=EDR type=AUTH_SUCCESS severity=INFO message=“Authentication
+successful” user=analyst01 src_ip=10.20.2.18 host=WS-HR-022
+method=Kerberos [2026-12-18T08:38:00+00:00] event_id=EVT-00058
+source=Proxy type=VPN_CONNECT severity=INFO message=“VPN connection
+established” user=admin.ops src_ip=10.20.1.14 assigned_ip=10.20.9.179
+[2026-12-18T08:38:40+00:00] event_id=EVT-00059 source=File-Audit
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=analyst01 src_ip=10.20.2.18 host=VPN-GW-01 method=Kerberos
+[2026-12-18T08:39:20+00:00] event_id=EVT-00060 source=EDR
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=j.smith src_ip=10.20.1.22 assigned_ip=10.20.9.197
+[2026-12-18T08:40:00+00:00] event_id=EVT-00061 source=Proxy
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=m.chen src_ip=10.20.1.22 host=SRV-FILE-01 method=Kerberos
+[2026-12-18T08:40:40+00:00] event_id=EVT-00062 source=File-Audit
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=analyst01 src_ip=10.20.2.18 host=SRV-APP-02 reason=invalid_password
+[2026-12-18T08:41:20+00:00] event_id=EVT-00063 source=File-Audit
+type=DNS_QUERY severity=INFO message=“DNS query observed” host=VPN-GW-01
+user=m.chen query=updates.vendor-example.test
+[2026-12-18T08:42:00+00:00] event_id=EVT-00064 source=EDR
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=svc-backup src_ip=10.20.3.40 host=SRV-APP-02 method=Kerberos
+[2026-12-18T08:42:40+00:00] event_id=EVT-00065 source=Proxy
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=SRV-APP-02 user=m.chen query=files.northstar-example.test
+[2026-12-18T08:43:20+00:00] event_id=EVT-00066 source=File-Audit
+type=FILE_READ severity=INFO message=“File accessed” user=j.smith
+src_ip=10.20.1.22 host=WS-FIN-014 path=C:.xlsx action=read
+[2026-12-18T08:44:00+00:00] event_id=EVT-00067 source=File-Audit
+type=FILE_READ severity=INFO message=“File accessed” user=finance.user
+src_ip=10.20.4.11 host=VPN-GW-01 path=C:.xlsx action=read
+[2026-12-18T08:44:40+00:00] event_id=EVT-00068 source=EDR
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=finance.user src_ip=10.20.2.18 host=WS-HR-022 method=Kerberos
+[2026-12-18T08:45:20+00:00] event_id=EVT-00069 source=Mail-Audit
+type=PROCESS_START severity=INFO message=“Process started” user=m.chen
+host=SRV-APP-02 process=explorer.exe pid=1841
+[2026-12-18T08:46:00+00:00] event_id=EVT-00070 source=Mail-Audit
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=svc-backup src_ip=10.20.4.11 assigned_ip=10.20.9.152
+[2026-12-18T08:46:40+00:00] event_id=EVT-00071 source=EDR
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=finance.user src_ip=10.20.4.11 host=VPN-GW-01
+reason=invalid_password [2026-12-18T08:47:20+00:00] event_id=EVT-00072
+source=VPN type=VPN_CONNECT severity=INFO message=“VPN connection
+established” user=finance.user src_ip=10.20.4.11 assigned_ip=10.20.9.71
+[2026-12-18T08:48:00+00:00] event_id=EVT-00073 source=Proxy
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=finance.user src_ip=10.20.1.22 host=WS-FIN-014 method=Kerberos
+[2026-12-18T08:48:40+00:00] event_id=EVT-00074 source=VPN
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=admin.ops src_ip=10.20.1.14 assigned_ip=10.20.9.175
+[2026-12-18T08:49:20+00:00] event_id=EVT-00075 source=File-Audit
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=m.chen src_ip=10.20.1.14 host=WS-HR-022 method=Kerberos
+[2026-12-18T08:50:00+00:00] event_id=EVT-00076 source=Proxy
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=SRV-FILE-01 user=svc-backup query=intranet.northstar-example.test
+[2026-12-18T08:50:40+00:00] event_id=EVT-00077 source=VPN
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=analyst01 src_ip=10.20.1.22 assigned_ip=10.20.9.203
+[2026-12-18T08:51:20+00:00] event_id=EVT-00078 source=Proxy
+type=FILE_READ severity=INFO message=“File accessed” user=svc-backup
+src_ip=10.20.3.40 host=VPN-GW-01 path=C:-summary.csv action=read
+[2026-12-18T08:52:00+00:00] event_id=EVT-00079 source=EDR type=FILE_READ
+severity=INFO message=“File accessed” user=m.chen src_ip=10.20.1.22
+host=WS-FIN-014 path=\SRV-FILE-01-list.csv action=read
+[2026-12-18T08:52:40+00:00] event_id=EVT-00080 source=Mail-Audit
+type=FILE_READ severity=INFO message=“File accessed” user=analyst01
+src_ip=10.20.1.14 host=SRV-APP-02 path=\SRV-FILE-01-2027.xlsx
+action=read [2026-12-18T08:53:20+00:00] event_id=EVT-00081 source=VPN
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=WS-FIN-014 user=svc-backup query=updates.vendor-example.test
+[2026-12-18T08:54:00+00:00] event_id=EVT-00082 source=Mail-Audit
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=m.chen src_ip=10.20.3.40 host=SRV-APP-02 method=Kerberos
+[2026-12-18T08:54:40+00:00] event_id=EVT-00083 source=Proxy
+type=PROCESS_START severity=INFO message=“Process started”
+user=analyst01 host=WS-HR-022 process=7z.exe pid=3522
+[2026-12-18T08:55:20+00:00] event_id=EVT-00084 source=VPN
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=svc-backup src_ip=10.20.3.40 host=SRV-APP-02
+reason=invalid_password [2026-12-18T08:56:00+00:00] event_id=EVT-00085
+source=EDR type=FILE_READ severity=INFO message=“File accessed”
+user=analyst01 src_ip=10.20.3.40 host=SRV-FILE-01
+path=C:.user-review.docx action=read [2026-12-18T08:56:40+00:00]
+event_id=EVT-00086 source=Proxy type=PROCESS_START severity=INFO
+message=“Process started” user=admin.ops host=SRV-APP-02
+process=chrome.exe pid=6654 [2026-12-18T08:57:20+00:00]
+event_id=EVT-00087 source=Mail-Audit type=PROCESS_START severity=INFO
+message=“Process started” user=j.smith host=WS-HR-022 process=chrome.exe
+pid=1715 [2026-12-18T08:58:00+00:00] event_id=EVT-00088
+source=Windows-Security type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=svc-backup src_ip=10.20.3.40
+host=WS-HR-022 method=Kerberos [2026-12-18T08:58:40+00:00]
+event_id=EVT-00089 source=File-Audit type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=admin.ops src_ip=10.20.3.40
+assigned_ip=10.20.9.111 [2026-12-18T08:59:20+00:00] event_id=EVT-00090
+source=File-Audit type=PROCESS_START severity=INFO message=“Process
+started” user=analyst01 host=SRV-FILE-01 process=7z.exe pid=8994
+[2026-12-18T09:00:00+00:00] event_id=EVT-00091 source=Windows-Security
+type=PROCESS_START severity=INFO message=“Process started” user=m.chen
+host=WS-HR-022 process=7z.exe pid=2646 [2026-12-18T09:00:40+00:00]
+event_id=EVT-00092 source=VPN type=FILE_READ severity=INFO message=“File
+accessed” user=m.chen src_ip=10.20.2.18 host=WS-FIN-014
+path=\SRV-FILE-01-2027.xlsx action=read [2026-12-18T09:01:20+00:00]
+event_id=EVT-00093 source=File-Audit type=DNS_QUERY severity=INFO
+message=“DNS query observed” host=WS-HR-022 user=j.smith
+query=updates.vendor-example.test [2026-12-18T09:02:00+00:00]
+event_id=EVT-00094 source=EDR type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=m.chen src_ip=10.20.2.18
+assigned_ip=10.20.9.98 [2026-12-18T09:02:40+00:00] event_id=EVT-00095
+source=Proxy type=PROCESS_START severity=INFO message=“Process started”
+user=m.chen host=SRV-APP-02 process=explorer.exe pid=7302
+[2026-12-18T09:03:20+00:00] event_id=EVT-00096 source=VPN
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=finance.user src_ip=10.20.2.18 host=SRV-FILE-01 method=Kerberos
+[2026-12-18T09:04:00+00:00] event_id=EVT-00097 source=File-Audit
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=finance.user src_ip=10.20.1.22 assigned_ip=10.20.9.170
+[2026-12-18T09:04:40+00:00] event_id=EVT-00098 source=VPN
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=analyst01 src_ip=10.20.3.40 host=SRV-FILE-01 method=Kerberos
+[2026-12-18T09:05:20+00:00] event_id=EVT-00099 source=Proxy
+type=FILE_READ severity=INFO message=“File accessed” user=j.smith
+src_ip=10.20.4.11 host=WS-HR-022 path=C:.user-review.docx action=read
+[2026-12-18T09:06:00+00:00] event_id=EVT-00100 source=Mail-Audit
+type=PROCESS_START severity=INFO message=“Process started”
+user=admin.ops host=SRV-FILE-01 process=explorer.exe pid=4696
+[2026-12-18T09:06:40+00:00] event_id=EVT-00101 source=VPN
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=analyst01 src_ip=10.20.4.11 host=SRV-FILE-01 method=Kerberos
+[2026-12-18T09:07:20+00:00] event_id=EVT-00102 source=Proxy
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=WS-FIN-014 user=svc-backup query=intranet.northstar-example.test
+[2026-12-18T09:08:00+00:00] event_id=EVT-00103 source=VPN
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=admin.ops src_ip=10.20.1.14 host=SRV-APP-02 reason=invalid_password
+[2026-12-18T09:08:40+00:00] event_id=EVT-00104 source=EDR
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=svc-backup src_ip=10.20.2.18 assigned_ip=10.20.9.135
+[2026-12-18T09:09:20+00:00] event_id=EVT-00105 source=Proxy
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=svc-backup src_ip=10.20.1.14 assigned_ip=10.20.9.185
+[2026-12-18T09:10:00+00:00] event_id=EVT-00106 source=File-Audit
+type=PROCESS_START severity=INFO message=“Process started”
+user=finance.user host=SRV-FILE-01 process=explorer.exe pid=3001
+[2026-12-18T09:10:40+00:00] event_id=EVT-00107 source=VPN type=FILE_READ
+severity=INFO message=“File accessed” user=finance.user
+src_ip=10.20.1.14 host=WS-FIN-014 path=C:-summary.csv action=read
+[2026-12-18T09:11:20+00:00] event_id=EVT-00108 source=VPN
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=m.chen src_ip=10.20.4.11 host=WS-HR-022 method=Kerberos
+[2026-12-18T09:12:00+00:00] event_id=EVT-00109 source=EDR type=DNS_QUERY
+severity=INFO message=“DNS query observed” host=SRV-FILE-01
+user=analyst01 query=files.northstar-example.test
+[2026-12-18T09:12:40+00:00] event_id=EVT-00110 source=Windows-Security
+type=PROCESS_START severity=INFO message=“Process started”
+user=analyst01 host=WS-FIN-014 process=powershell.exe pid=2786
+[2026-12-18T09:13:20+00:00] event_id=EVT-00111 source=File-Audit
+type=PROCESS_START severity=INFO message=“Process started”
+user=admin.ops host=VPN-GW-01 process=outlook.exe pid=8847
+[2026-12-18T09:14:00+00:00] event_id=EVT-00112 source=EDR type=FILE_READ
+severity=INFO message=“File accessed” user=svc-backup src_ip=10.20.1.14
+host=WS-FIN-014 path=C:.user-review.docx action=read
+[2026-12-18T09:14:40+00:00] event_id=EVT-00113 source=File-Audit
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=SRV-FILE-01 user=admin.ops query=updates.vendor-example.test
+[2026-12-18T09:15:20+00:00] event_id=EVT-00114 source=Proxy
+type=PROCESS_START severity=INFO message=“Process started”
+user=finance.user host=WS-HR-022 process=chrome.exe pid=6553
+[2026-12-18T09:16:00+00:00] event_id=EVT-00115 source=Windows-Security
+type=FILE_READ severity=INFO message=“File accessed” user=svc-backup
+src_ip=10.20.2.18 host=SRV-FILE-01 path=C:-summary.csv action=read
+[2026-12-18T09:16:40+00:00] event_id=EVT-00116 source=Mail-Audit
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=SRV-FILE-01 user=admin.ops query=intranet.northstar-example.test
+[2026-12-18T09:17:20+00:00] event_id=EVT-00117 source=Windows-Security
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=WS-FIN-014 user=admin.ops query=mail.northstar-example.test
+[2026-12-18T09:18:00+00:00] event_id=EVT-00118 source=File-Audit
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=m.chen src_ip=10.20.2.18 host=VPN-GW-01 method=Kerberos
+[2026-12-18T09:18:40+00:00] event_id=EVT-00119 source=Proxy
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=finance.user src_ip=10.20.4.11 assigned_ip=10.20.9.96
+[2026-12-18T09:19:20+00:00] event_id=EVT-00120 source=Mail-Audit
+type=DNS_QUERY severity=INFO message=“DNS query observed” host=WS-HR-022
+user=analyst01 query=intranet.northstar-example.test
+[2026-12-18T09:20:00+00:00] event_id=EVT-00121 source=EDR
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=svc-backup src_ip=10.20.2.18 host=SRV-APP-02
+reason=invalid_password [2026-12-18T09:20:40+00:00] event_id=EVT-00122
+source=Windows-Security type=PROCESS_START severity=INFO
+message=“Process started” user=analyst01 host=WS-FIN-014
+process=chrome.exe pid=8242 [2026-12-18T09:21:20+00:00]
+event_id=EVT-00123 source=Windows-Security type=FILE_READ severity=INFO
+message=“File accessed” user=m.chen src_ip=10.20.1.14 host=SRV-APP-02
+path=C:.user-review.docx action=read [2026-12-18T09:22:00+00:00]
+event_id=EVT-00124 source=VPN type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=j.smith src_ip=10.20.1.22
+host=SRV-FILE-01 reason=invalid_password [2026-12-18T09:22:40+00:00]
+event_id=EVT-00125 source=Windows-Security type=VPN_CONNECT
+severity=INFO message=“VPN connection established” user=j.smith
+src_ip=10.20.4.11 assigned_ip=10.20.9.121 [2026-12-18T09:23:20+00:00]
+event_id=EVT-00126 source=Proxy type=DNS_QUERY severity=INFO
+message=“DNS query observed” host=WS-FIN-014 user=svc-backup
+query=updates.vendor-example.test [2026-12-18T09:24:00+00:00]
+event_id=EVT-00127 source=EDR type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=j.smith src_ip=10.20.3.40
+assigned_ip=10.20.9.112 [2026-12-18T09:24:40+00:00] event_id=EVT-00128
+source=EDR type=VPN_CONNECT severity=INFO message=“VPN connection
+established” user=analyst01 src_ip=10.20.2.18 assigned_ip=10.20.9.39
+[2026-12-18T09:25:20+00:00] event_id=EVT-00129 source=VPN type=FILE_READ
+severity=INFO message=“File accessed” user=finance.user
+src_ip=10.20.2.18 host=WS-HR-022 path=C:-summary.csv action=read
+[2026-12-18T09:26:00+00:00] event_id=EVT-00130 source=Windows-Security
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=admin.ops src_ip=10.20.1.22 assigned_ip=10.20.9.122
+[2026-12-18T09:26:40+00:00] event_id=EVT-00131 source=Windows-Security
+type=FILE_READ severity=INFO message=“File accessed” user=svc-backup
+src_ip=10.20.2.18 host=SRV-APP-02 path=C:.user-review.docx action=read
+[2026-12-18T09:27:20+00:00] event_id=EVT-00132 source=File-Audit
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=m.chen src_ip=10.20.1.14 assigned_ip=10.20.9.212
+[2026-12-18T09:28:00+00:00] event_id=EVT-00133 source=Proxy
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=analyst01 src_ip=10.20.4.11 assigned_ip=10.20.9.217
+[2026-12-18T09:28:40+00:00] event_id=EVT-00134 source=VPN
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=admin.ops src_ip=10.20.4.11 assigned_ip=10.20.9.166
+[2026-12-18T09:29:20+00:00] event_id=EVT-00135 source=File-Audit
+type=PROCESS_START severity=INFO message=“Process started” user=m.chen
+host=SRV-FILE-01 process=excel.exe pid=1857 [2026-12-18T09:30:00+00:00]
+event_id=EVT-00136 source=Proxy type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=svc-backup src_ip=10.20.2.18
+assigned_ip=10.20.9.99 [2026-12-18T09:30:40+00:00] event_id=EVT-00137
+source=File-Audit type=DNS_QUERY severity=INFO message=“DNS query
+observed” host=SRV-APP-02 user=admin.ops
+query=files.northstar-example.test [2026-12-18T09:31:20+00:00]
+event_id=EVT-00138 source=Mail-Audit type=DNS_QUERY severity=INFO
+message=“DNS query observed” host=WS-FIN-014 user=finance.user
+query=files.northstar-example.test [2026-12-18T09:32:00+00:00]
+event_id=EVT-00139 source=EDR type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=j.smith src_ip=10.20.1.22
+host=WS-HR-022 reason=invalid_password [2026-12-18T09:32:40+00:00]
+event_id=EVT-00140 source=File-Audit type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=j.smith src_ip=10.20.3.40
+host=VPN-GW-01 reason=invalid_password [2026-12-18T09:33:20+00:00]
+event_id=EVT-00141 source=EDR type=FILE_READ severity=INFO message=“File
+accessed” user=j.smith src_ip=10.20.4.11 host=SRV-APP-02
+path=\SRV-FILE-01-list.csv action=read [2026-12-18T09:34:00+00:00]
+event_id=EVT-00142 source=Windows-Security type=PROCESS_START
+severity=INFO message=“Process started” user=svc-backup host=SRV-APP-02
+process=powershell.exe pid=7859 [2026-12-18T09:34:40+00:00]
+event_id=EVT-00143 source=Proxy type=DNS_QUERY severity=INFO
+message=“DNS query observed” host=SRV-APP-02 user=admin.ops
+query=intranet.northstar-example.test [2026-12-18T09:35:20+00:00]
+event_id=EVT-00144 source=EDR type=PROCESS_START severity=INFO
+message=“Process started” user=svc-backup host=VPN-GW-01
+process=explorer.exe pid=8391 [2026-12-18T09:36:00+00:00]
+event_id=EVT-00145 source=VPN type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=m.chen src_ip=10.20.3.40
+host=WS-HR-022 method=Kerberos [2026-12-18T09:36:40+00:00]
+event_id=EVT-00146 source=Windows-Security type=PROCESS_START
+severity=INFO message=“Process started” user=j.smith host=WS-FIN-014
+process=7z.exe pid=8685 [2026-12-18T09:37:20+00:00] event_id=EVT-00147
+source=Windows-Security type=DNS_QUERY severity=INFO message=“DNS query
+observed” host=WS-HR-022 user=m.chen
+query=intranet.northstar-example.test [2026-12-18T09:38:00+00:00]
+event_id=EVT-00148 source=File-Audit type=PROCESS_START severity=INFO
+message=“Process started” user=j.smith host=SRV-APP-02
+process=outlook.exe pid=9189 [2026-12-18T09:38:40+00:00]
+event_id=EVT-00149 source=EDR type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=j.smith src_ip=10.20.3.40
+host=SRV-FILE-01 method=Kerberos [2026-12-18T09:39:20+00:00]
+event_id=EVT-00150 source=Proxy type=DNS_QUERY severity=INFO
+message=“DNS query observed” host=WS-FIN-014 user=m.chen
+query=updates.vendor-example.test [2026-12-18T09:40:00+00:00]
+event_id=EVT-00151 source=Proxy type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=m.chen src_ip=10.20.2.18
+host=WS-FIN-014 method=Kerberos [2026-12-18T09:40:40+00:00]
+event_id=EVT-00152 source=Windows-Security type=VPN_CONNECT
+severity=INFO message=“VPN connection established” user=admin.ops
+src_ip=10.20.3.40 assigned_ip=10.20.9.127 [2026-12-18T09:41:20+00:00]
+event_id=EVT-00153 source=File-Audit type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=m.chen src_ip=10.20.1.14
+host=WS-HR-022 reason=invalid_password [2026-12-18T09:42:00+00:00]
+event_id=EVT-00154 source=Mail-Audit type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=j.smith src_ip=10.20.2.18
+host=SRV-FILE-01 method=Kerberos [2026-12-18T09:42:40+00:00]
+event_id=EVT-00155 source=EDR type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=m.chen src_ip=10.20.3.40
+assigned_ip=10.20.9.120 [2026-12-18T09:43:20+00:00] event_id=EVT-00156
+source=Mail-Audit type=FILE_READ severity=INFO message=“File accessed”
+user=j.smith src_ip=10.20.2.18 host=VPN-GW-01 path=C:.xlsx action=read
+[2026-12-18T09:44:00+00:00] event_id=EVT-00157 source=Windows-Security
+type=PROCESS_START severity=INFO message=“Process started” user=j.smith
+host=SRV-APP-02 process=7z.exe pid=6776 [2026-12-18T09:44:40+00:00]
+event_id=EVT-00158 source=File-Audit type=DNS_QUERY severity=INFO
+message=“DNS query observed” host=SRV-APP-02 user=analyst01
+query=updates.vendor-example.test [2026-12-18T09:45:20+00:00]
+event_id=EVT-00159 source=Windows-Security type=DNS_QUERY severity=INFO
+message=“DNS query observed” host=SRV-FILE-01 user=m.chen
+query=updates.vendor-example.test [2026-12-18T09:46:00+00:00]
+event_id=EVT-00160 source=Mail-Audit type=FILE_READ severity=INFO
+message=“File accessed” user=finance.user src_ip=10.20.4.11
+host=WS-HR-022 path=\SRV-FILE-01-list.csv action=read
+[2026-12-18T09:46:40+00:00] event_id=EVT-00161 source=VPN
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=finance.user src_ip=10.20.4.11 host=SRV-APP-02 method=Kerberos
+[2026-12-18T09:47:20+00:00] event_id=EVT-00162 source=File-Audit
+type=PROCESS_START severity=INFO message=“Process started”
+user=analyst01 host=WS-HR-022 process=7z.exe pid=8292
+[2026-12-18T09:48:00+00:00] event_id=EVT-00163 source=VPN type=FILE_READ
+severity=INFO message=“File accessed” user=analyst01 src_ip=10.20.4.11
+host=VPN-GW-01 path=\SRV-FILE-01-2027.xlsx action=read
+[2026-12-18T09:48:40+00:00] event_id=EVT-00164 source=Windows-Security
+type=FILE_READ severity=INFO message=“File accessed” user=j.smith
+src_ip=10.20.1.14 host=SRV-APP-02 path=C:.user-review.docx action=read
+[2026-12-18T09:49:20+00:00] event_id=EVT-00165 source=Mail-Audit
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=SRV-APP-02 user=m.chen query=mail.northstar-example.test
+[2026-12-18T09:50:00+00:00] event_id=EVT-00166 source=Windows-Security
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=admin.ops src_ip=10.20.2.18 host=VPN-GW-01 reason=invalid_password
+[2026-12-18T09:50:40+00:00] event_id=EVT-00167 source=Proxy
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=finance.user src_ip=10.20.2.18 host=WS-HR-022
+reason=invalid_password [2026-12-18T09:51:20+00:00] event_id=EVT-00168
+source=File-Audit type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=j.smith src_ip=10.20.2.18
+host=VPN-GW-01 reason=invalid_password [2026-12-18T09:52:00+00:00]
+event_id=EVT-00169 source=VPN type=DNS_QUERY severity=INFO message=“DNS
+query observed” host=VPN-GW-01 user=finance.user
+query=intranet.northstar-example.test [2026-12-18T09:52:40+00:00]
+event_id=EVT-00170 source=File-Audit type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=finance.user src_ip=10.20.4.11
+assigned_ip=10.20.9.216 [2026-12-18T09:53:20+00:00] event_id=EVT-00171
+source=EDR type=AUTH_SUCCESS severity=INFO message=“Authentication
+successful” user=svc-backup src_ip=10.20.3.40 host=SRV-FILE-01
+method=Kerberos [2026-12-18T09:54:00+00:00] event_id=EVT-00172
+source=VPN type=VPN_CONNECT severity=INFO message=“VPN connection
+established” user=j.smith src_ip=10.20.2.18 assigned_ip=10.20.9.91
+[2026-12-18T09:54:40+00:00] event_id=EVT-00173 source=Mail-Audit
+type=PROCESS_START severity=INFO message=“Process started”
+user=svc-backup host=WS-FIN-014 process=explorer.exe pid=2586
+[2026-12-18T09:55:20+00:00] event_id=EVT-00174 source=Mail-Audit
+type=DNS_QUERY severity=INFO message=“DNS query observed” host=WS-HR-022
+user=j.smith query=updates.vendor-example.test
+[2026-12-18T09:56:00+00:00] event_id=EVT-00175 source=EDR type=DNS_QUERY
+severity=INFO message=“DNS query observed” host=WS-FIN-014
+user=analyst01 query=files.northstar-example.test
+[2026-12-18T09:56:40+00:00] event_id=EVT-00176 source=Mail-Audit
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=SRV-APP-02 user=admin.ops query=mail.northstar-example.test
+[2026-12-18T09:57:20+00:00] event_id=EVT-00177 source=EDR
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=m.chen src_ip=10.20.3.40 host=WS-FIN-014 method=Kerberos
+[2026-12-18T09:58:00+00:00] event_id=EVT-00178 source=EDR type=DNS_QUERY
+severity=INFO message=“DNS query observed” host=VPN-GW-01
+user=svc-backup query=intranet.northstar-example.test
+[2026-12-18T09:58:40+00:00] event_id=EVT-00179 source=Proxy
+type=DNS_QUERY severity=INFO message=“DNS query observed” host=WS-HR-022
+user=m.chen query=intranet.northstar-example.test
+[2026-12-18T09:59:20+00:00] event_id=EVT-00180 source=EDR
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=svc-backup src_ip=10.20.3.40 host=VPN-GW-01 reason=invalid_password
+[2026-12-18T10:00:00+00:00] event_id=EVT-00181 source=File-Audit
+type=FILE_READ severity=INFO message=“File accessed” user=admin.ops
+src_ip=10.20.4.11 host=SRV-FILE-01 path=C:.user-review.docx action=read
+[2026-12-18T10:00:40+00:00] event_id=EVT-00182 source=File-Audit
+type=FILE_READ severity=INFO message=“File accessed” user=analyst01
+src_ip=10.20.4.11 host=SRV-APP-02 path=C:.xlsx action=read
+[2026-12-18T10:01:20+00:00] event_id=EVT-00183 source=File-Audit
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=analyst01 src_ip=10.20.3.40 host=VPN-GW-01 reason=invalid_password
+[2026-12-18T10:02:00+00:00] event_id=EVT-00184 source=EDR
+type=PROCESS_START severity=INFO message=“Process started”
+user=analyst01 host=WS-HR-022 process=chrome.exe pid=3481
+[2026-12-18T10:02:40+00:00] event_id=EVT-00185 source=Mail-Audit
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=WS-FIN-014 user=svc-backup query=updates.vendor-example.test
+[2026-12-18T10:03:20+00:00] event_id=EVT-00186 source=VPN type=FILE_READ
+severity=INFO message=“File accessed” user=finance.user
+src_ip=10.20.4.11 host=SRV-FILE-01 path=\SRV-FILE-01-2027.xlsx
+action=read [2026-12-18T10:04:00+00:00] event_id=EVT-00187
+source=Windows-Security type=VPN_CONNECT severity=INFO message=“VPN
+connection established” user=m.chen src_ip=10.20.1.22
+assigned_ip=10.20.9.83 [2026-12-18T10:04:40+00:00] event_id=EVT-00188
+source=Mail-Audit type=PROCESS_START severity=INFO message=“Process
+started” user=finance.user host=VPN-GW-01 process=explorer.exe pid=5758
+[2026-12-18T10:05:20+00:00] event_id=EVT-00189 source=EDR
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=admin.ops src_ip=10.20.3.40 host=SRV-FILE-01
+reason=invalid_password [2026-12-18T10:06:00+00:00] event_id=EVT-00190
+source=Mail-Audit type=VPN_CONNECT severity=INFO message=“VPN connection
+established” user=j.smith src_ip=10.20.1.14 assigned_ip=10.20.9.193
+[2026-12-18T10:06:40+00:00] event_id=EVT-00191 source=Proxy
+type=DNS_QUERY severity=INFO message=“DNS query observed” host=WS-HR-022
+user=analyst01 query=updates.vendor-example.test
+[2026-12-18T10:07:20+00:00] event_id=EVT-00192 source=Mail-Audit
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=m.chen src_ip=10.20.1.14 assigned_ip=10.20.9.19
+[2026-12-18T10:08:00+00:00] event_id=EVT-00193 source=EDR
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=svc-backup src_ip=10.20.2.18 host=WS-HR-022 method=Kerberos
+[2026-12-18T10:08:40+00:00] event_id=EVT-00194 source=Proxy
+type=PROCESS_START severity=INFO message=“Process started”
+user=svc-backup host=WS-HR-022 process=explorer.exe pid=2845
+[2026-12-18T10:09:20+00:00] event_id=EVT-00195 source=Mail-Audit
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=admin.ops src_ip=10.20.1.14 assigned_ip=10.20.9.113
+[2026-12-18T10:10:00+00:00] event_id=EVT-00196 source=Mail-Audit
+type=PROCESS_START severity=INFO message=“Process started”
+user=finance.user host=SRV-FILE-01 process=explorer.exe pid=3303
+[2026-12-18T10:10:40+00:00] event_id=EVT-00197 source=Windows-Security
+type=FILE_READ severity=INFO message=“File accessed” user=j.smith
+src_ip=10.20.2.18 host=SRV-APP-02 path=\SRV-FILE-01-2027.xlsx
+action=read [2026-12-18T10:11:20+00:00] event_id=EVT-00198 source=Proxy
+type=FILE_READ severity=INFO message=“File accessed” user=admin.ops
+src_ip=10.20.3.40 host=WS-FIN-014 path=C:-summary.csv action=read
+[2026-12-18T10:12:00+00:00] event_id=EVT-00199 source=EDR
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=finance.user src_ip=10.20.1.22 host=WS-HR-022
+reason=invalid_password [2026-12-18T10:12:40+00:00] event_id=EVT-00200
+source=EDR type=VPN_CONNECT severity=INFO message=“VPN connection
+established” user=admin.ops src_ip=10.20.1.22 assigned_ip=10.20.9.25
+[2026-12-18T10:13:20+00:00] event_id=EVT-00201 source=EDR type=DNS_QUERY
+severity=INFO message=“DNS query observed” host=WS-HR-022
+user=finance.user query=updates.vendor-example.test
+[2026-12-18T10:14:00+00:00] event_id=EVT-00202 source=Mail-Audit
+type=PROCESS_START severity=INFO message=“Process started”
+user=svc-backup host=WS-FIN-014 process=chrome.exe pid=3161
+[2026-12-18T10:14:40+00:00] event_id=EVT-00203 source=Windows-Security
+type=PROCESS_START severity=INFO message=“Process started”
+user=admin.ops host=SRV-FILE-01 process=outlook.exe pid=4570
+[2026-12-18T10:15:20+00:00] event_id=EVT-00204 source=File-Audit
+type=PROCESS_START severity=INFO message=“Process started”
+user=finance.user host=WS-FIN-014 process=excel.exe pid=7698
+[2026-12-18T10:16:00+00:00] event_id=EVT-00205 source=EDR
+type=PROCESS_START severity=INFO message=“Process started”
+user=svc-backup host=SRV-FILE-01 process=chrome.exe pid=2314
+[2026-12-18T10:16:40+00:00] event_id=EVT-00206 source=Mail-Audit
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=svc-backup src_ip=10.20.1.22 assigned_ip=10.20.9.149
+[2026-12-18T10:17:20+00:00] event_id=EVT-00207 source=Windows-Security
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=finance.user src_ip=10.20.1.22 host=SRV-APP-02
+reason=invalid_password [2026-12-18T10:18:00+00:00] event_id=EVT-00208
+source=File-Audit type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=admin.ops src_ip=10.20.4.11
+host=SRV-APP-02 method=Kerberos [2026-12-18T10:18:40+00:00]
+event_id=EVT-00209 source=Windows-Security type=VPN_CONNECT
+severity=INFO message=“VPN connection established” user=admin.ops
+src_ip=10.20.1.22 assigned_ip=10.20.9.208 [2026-12-18T10:19:20+00:00]
+event_id=EVT-00210 source=VPN type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=j.smith src_ip=10.20.2.18
+host=VPN-GW-01 reason=invalid_password [2026-12-18T10:20:00+00:00]
+event_id=EVT-00211 source=File-Audit type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=svc-backup src_ip=10.20.2.18
+host=SRV-FILE-01 method=Kerberos [2026-12-18T10:20:40+00:00]
+event_id=EVT-00212 source=Mail-Audit type=FILE_READ severity=INFO
+message=“File accessed” user=admin.ops src_ip=10.20.4.11 host=SRV-APP-02
+path=\SRV-FILE-01-list.csv action=read [2026-12-18T10:21:20+00:00]
+event_id=EVT-00213 source=Mail-Audit type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=j.smith src_ip=10.20.2.18
+assigned_ip=10.20.9.44 [2026-12-18T10:22:00+00:00] event_id=EVT-00214
+source=Windows-Security type=FILE_READ severity=INFO message=“File
+accessed” user=j.smith src_ip=10.20.1.22 host=SRV-FILE-01 path=C:.xlsx
+action=read [2026-12-18T10:22:40+00:00] event_id=EVT-00215 source=Proxy
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=SRV-APP-02 user=m.chen query=mail.northstar-example.test
+[2026-12-18T10:23:20+00:00] event_id=EVT-00216 source=Mail-Audit
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=analyst01 src_ip=10.20.1.22 assigned_ip=10.20.9.62
+[2026-12-18T10:24:00+00:00] event_id=EVT-00217 source=Mail-Audit
+type=FILE_READ severity=INFO message=“File accessed” user=j.smith
+src_ip=10.20.2.18 host=VPN-GW-01 path=\SRV-FILE-01-list.csv action=read
+[2026-12-18T10:24:40+00:00] event_id=EVT-00218 source=Windows-Security
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=analyst01 src_ip=10.20.2.18 host=SRV-APP-02 reason=invalid_password
+[2026-12-18T10:25:20+00:00] event_id=EVT-00219 source=VPN type=DNS_QUERY
+severity=INFO message=“DNS query observed” host=VPN-GW-01 user=m.chen
+query=mail.northstar-example.test [2026-12-18T10:26:00+00:00]
+event_id=EVT-00220 source=VPN type=FILE_READ severity=INFO message=“File
+accessed” user=svc-backup src_ip=10.20.2.18 host=VPN-GW-01
+path=\SRV-FILE-01-list.csv action=read [2026-12-18T10:26:40+00:00]
+event_id=EVT-00221 source=Windows-Security type=AUTH_FAILURE
+severity=WARN message=“Authentication failed” user=j.smith
+src_ip=10.20.3.40 host=VPN-GW-01 reason=invalid_password
+[2026-12-18T10:27:20+00:00] event_id=EVT-00222 source=File-Audit
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=svc-backup src_ip=10.20.1.22 host=WS-HR-022 method=Kerberos
+[2026-12-18T10:28:00+00:00] event_id=EVT-00223 source=EDR
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=finance.user src_ip=10.20.3.40 host=SRV-APP-02 method=Kerberos
+[2026-12-18T10:28:40+00:00] event_id=EVT-00224 source=EDR
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=m.chen src_ip=10.20.4.11 assigned_ip=10.20.9.59
+[2026-12-18T10:29:20+00:00] event_id=EVT-00225 source=VPN type=FILE_READ
+severity=INFO message=“File accessed” user=finance.user
+src_ip=10.20.2.18 host=SRV-FILE-01 path=\SRV-FILE-01-list.csv
+action=read [2026-12-18T10:30:00+00:00] event_id=EVT-00226 source=VPN
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=m.chen src_ip=10.20.1.14 host=WS-FIN-014 method=Kerberos
+[2026-12-18T10:30:40+00:00] event_id=EVT-00227 source=EDR
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=analyst01 src_ip=10.20.3.40 assigned_ip=10.20.9.187
+[2026-12-18T10:31:20+00:00] event_id=EVT-00228 source=EDR
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=svc-backup src_ip=10.20.1.14 host=SRV-FILE-01 method=Kerberos
+[2026-12-18T10:32:00+00:00] event_id=EVT-00229 source=File-Audit
+type=FILE_READ severity=INFO message=“File accessed” user=j.smith
+src_ip=10.20.1.14 host=SRV-APP-02 path=C:-summary.csv action=read
+[2026-12-18T10:32:40+00:00] event_id=EVT-00230 source=EDR
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=j.smith src_ip=10.20.4.11 assigned_ip=10.20.9.164
+[2026-12-18T10:33:20+00:00] event_id=EVT-00231 source=Mail-Audit
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=finance.user src_ip=10.20.2.18 host=SRV-APP-02 method=Kerberos
+[2026-12-18T10:34:00+00:00] event_id=EVT-00232 source=File-Audit
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=j.smith src_ip=10.20.3.40 host=VPN-GW-01 method=Kerberos
+[2026-12-18T10:34:40+00:00] event_id=EVT-00233 source=Proxy
+type=FILE_READ severity=INFO message=“File accessed” user=admin.ops
+src_ip=10.20.3.40 host=WS-HR-022 path=\SRV-FILE-01-2027.xlsx action=read
+[2026-12-18T10:35:20+00:00] event_id=EVT-00234 source=EDR
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=analyst01 src_ip=10.20.1.14 host=WS-HR-022 reason=invalid_password
+[2026-12-18T10:36:00+00:00] event_id=EVT-00235 source=VPN type=FILE_READ
+severity=INFO message=“File accessed” user=analyst01 src_ip=10.20.4.11
+host=VPN-GW-01 path=\SRV-FILE-01-list.csv action=read
+[2026-12-18T10:36:40+00:00] event_id=EVT-00236 source=Windows-Security
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=finance.user src_ip=10.20.1.22 assigned_ip=10.20.9.47
+[2026-12-18T10:37:20+00:00] event_id=EVT-00237 source=Mail-Audit
+type=PROCESS_START severity=INFO message=“Process started” user=j.smith
+host=SRV-APP-02 process=chrome.exe pid=2260 [2026-12-18T10:38:00+00:00]
+event_id=EVT-00238 source=Mail-Audit type=PROCESS_START severity=INFO
+message=“Process started” user=finance.user host=VPN-GW-01
+process=explorer.exe pid=5991 [2026-12-18T10:38:40+00:00]
+event_id=EVT-00239 source=Proxy type=PROCESS_START severity=INFO
+message=“Process started” user=m.chen host=SRV-APP-02
+process=explorer.exe pid=5922 [2026-12-18T10:39:20+00:00]
+event_id=EVT-00240 source=Mail-Audit type=FILE_READ severity=INFO
+message=“File accessed” user=j.smith src_ip=10.20.2.18 host=SRV-APP-02
+path=\SRV-FILE-01-list.csv action=read [2026-12-18T10:40:00+00:00]
+event_id=EVT-00241 source=VPN type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=m.chen src_ip=10.20.4.11
+host=WS-FIN-014 reason=invalid_password [2026-12-18T10:40:40+00:00]
+event_id=EVT-00242 source=Mail-Audit type=PROCESS_START severity=INFO
+message=“Process started” user=svc-backup host=SRV-FILE-01
+process=explorer.exe pid=5961 [2026-12-18T10:41:20+00:00]
+event_id=EVT-00243 source=File-Audit type=DNS_QUERY severity=INFO
+message=“DNS query observed” host=WS-FIN-014 user=svc-backup
+query=updates.vendor-example.test [2026-12-18T10:42:00+00:00]
+event_id=EVT-00244 source=File-Audit type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=finance.user src_ip=10.20.1.14
+host=VPN-GW-01 method=Kerberos [2026-12-18T10:42:40+00:00]
+event_id=EVT-00245 source=EDR type=PROCESS_START severity=INFO
+message=“Process started” user=admin.ops host=SRV-APP-02
+process=outlook.exe pid=2615 [2026-12-18T10:43:20+00:00]
+event_id=EVT-00246 source=Proxy type=PROCESS_START severity=INFO
+message=“Process started” user=finance.user host=VPN-GW-01
+process=chrome.exe pid=8586 [2026-12-18T10:44:00+00:00]
+event_id=EVT-00247 source=Proxy type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=svc-backup src_ip=10.20.1.14
+assigned_ip=10.20.9.133 [2026-12-18T10:44:40+00:00] event_id=EVT-00248
+source=Proxy type=VPN_CONNECT severity=INFO message=“VPN connection
+established” user=svc-backup src_ip=10.20.3.40 assigned_ip=10.20.9.15
+[2026-12-18T10:45:20+00:00] event_id=EVT-00249 source=VPN
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=admin.ops src_ip=10.20.1.22 assigned_ip=10.20.9.128
+[2026-12-18T10:46:00+00:00] event_id=EVT-00250 source=Windows-Security
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=svc-backup src_ip=10.20.1.22 assigned_ip=10.20.9.109
+[2026-12-18T10:46:40+00:00] event_id=EVT-00251 source=Windows-Security
+type=FILE_READ severity=INFO message=“File accessed” user=admin.ops
+src_ip=10.20.1.22 host=WS-HR-022 path=C:.xlsx action=read
+[2026-12-18T10:47:20+00:00] event_id=EVT-00252 source=Mail-Audit
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=m.chen src_ip=10.20.4.11 assigned_ip=10.20.9.100
+[2026-12-18T10:48:00+00:00] event_id=EVT-00253 source=VPN type=DNS_QUERY
+severity=INFO message=“DNS query observed” host=WS-HR-022
+user=finance.user query=files.northstar-example.test
+[2026-12-18T10:48:40+00:00] event_id=EVT-00254 source=EDR
+type=PROCESS_START severity=INFO message=“Process started” user=m.chen
+host=WS-HR-022 process=powershell.exe pid=3258
+[2026-12-18T10:49:20+00:00] event_id=EVT-00255 source=Proxy
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=admin.ops src_ip=10.20.4.11 host=WS-HR-022 reason=invalid_password
+[2026-12-18T10:50:00+00:00] event_id=EVT-00256 source=File-Audit
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=analyst01 src_ip=10.20.1.22 host=SRV-APP-02 reason=invalid_password
+[2026-12-18T10:50:40+00:00] event_id=EVT-00257 source=Proxy
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=svc-backup src_ip=10.20.1.22 host=SRV-APP-02 method=Kerberos
+[2026-12-18T10:51:20+00:00] event_id=EVT-00258 source=EDR
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=j.smith src_ip=10.20.4.11 assigned_ip=10.20.9.208
+[2026-12-18T10:52:00+00:00] event_id=EVT-00259 source=VPN
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=m.chen src_ip=10.20.1.14 assigned_ip=10.20.9.177
+[2026-12-18T10:52:40+00:00] event_id=EVT-00260 source=EDR type=FILE_READ
+severity=INFO message=“File accessed” user=m.chen src_ip=10.20.3.40
+host=WS-FIN-014 path=\SRV-FILE-01-2027.xlsx action=read
+[2026-12-18T10:53:20+00:00] event_id=EVT-00261 source=EDR
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=admin.ops src_ip=10.20.4.11 assigned_ip=10.20.9.99
+[2026-12-18T10:54:00+00:00] event_id=EVT-00262 source=File-Audit
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=m.chen src_ip=10.20.4.11 host=VPN-GW-01 reason=invalid_password
+[2026-12-18T10:54:40+00:00] event_id=EVT-00263 source=VPN
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=analyst01 src_ip=10.20.3.40 host=WS-HR-022 method=Kerberos
+[2026-12-18T10:55:20+00:00] event_id=EVT-00264 source=Windows-Security
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=admin.ops src_ip=10.20.3.40 host=SRV-APP-02 reason=invalid_password
+[2026-12-18T10:56:00+00:00] event_id=EVT-00265 source=File-Audit
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=svc-backup src_ip=10.20.2.18 assigned_ip=10.20.9.208
+[2026-12-18T10:56:40+00:00] event_id=EVT-00266 source=Proxy
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=analyst01 src_ip=10.20.2.18 host=SRV-APP-02 method=Kerberos
+[2026-12-18T10:57:20+00:00] event_id=EVT-00267 source=Mail-Audit
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=m.chen src_ip=10.20.4.11 host=VPN-GW-01 reason=invalid_password
+[2026-12-18T10:58:00+00:00] event_id=EVT-00268 source=Proxy
+type=PROCESS_START severity=INFO message=“Process started”
+user=analyst01 host=WS-FIN-014 process=outlook.exe pid=8009
+[2026-12-18T10:58:40+00:00] event_id=EVT-00269 source=Mail-Audit
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=j.smith src_ip=10.20.1.14 assigned_ip=10.20.9.23
+[2026-12-18T10:59:20+00:00] event_id=EVT-00270 source=EDR
+type=PROCESS_START severity=INFO message=“Process started”
+user=admin.ops host=SRV-FILE-01 process=7z.exe pid=2559
+[2026-12-18T11:00:00+00:00] event_id=EVT-00271 source=Windows-Security
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=j.smith src_ip=10.20.3.40 host=VPN-GW-01 method=Kerberos
+[2026-12-18T11:00:40+00:00] event_id=EVT-00272 source=VPN
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=j.smith src_ip=10.20.1.14 assigned_ip=10.20.9.208
+[2026-12-18T11:01:20+00:00] event_id=EVT-00273 source=File-Audit
+type=DNS_QUERY severity=INFO message=“DNS query observed” host=WS-HR-022
+user=admin.ops query=updates.vendor-example.test
+[2026-12-18T11:02:00+00:00] event_id=EVT-00274 source=Mail-Audit
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=j.smith src_ip=10.20.4.11 assigned_ip=10.20.9.196
+[2026-12-18T11:02:40+00:00] event_id=EVT-00275 source=EDR
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=m.chen src_ip=10.20.2.18 host=SRV-APP-02 reason=invalid_password
+[2026-12-18T11:03:20+00:00] event_id=EVT-00276 source=Windows-Security
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=m.chen src_ip=10.20.2.18 host=WS-FIN-014 reason=invalid_password
+[2026-12-18T11:04:00+00:00] event_id=EVT-00277 source=EDR
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=j.smith src_ip=10.20.3.40 host=SRV-APP-02 method=Kerberos
+[2026-12-18T11:04:40+00:00] event_id=EVT-00278 source=VPN
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=svc-backup src_ip=10.20.4.11 assigned_ip=10.20.9.77
+[2026-12-18T11:05:20+00:00] event_id=EVT-00279 source=File-Audit
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=WS-FIN-014 user=analyst01 query=updates.vendor-example.test
+[2026-12-18T11:06:00+00:00] event_id=EVT-00280 source=VPN
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=finance.user src_ip=10.20.4.11 host=VPN-GW-01
+reason=invalid_password [2026-12-18T11:06:40+00:00] event_id=EVT-00281
+source=Windows-Security type=DNS_QUERY severity=INFO message=“DNS query
+observed” host=SRV-FILE-01 user=finance.user
+query=mail.northstar-example.test [2026-12-18T11:07:20+00:00]
+event_id=EVT-00282 source=Windows-Security type=AUTH_SUCCESS
+severity=INFO message=“Authentication successful” user=svc-backup
+src_ip=10.20.4.11 host=VPN-GW-01 method=Kerberos
+[2026-12-18T11:08:00+00:00] event_id=EVT-00283 source=Proxy
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=SRV-APP-02 user=j.smith query=mail.northstar-example.test
+[2026-12-18T11:08:40+00:00] event_id=EVT-00284 source=Mail-Audit
+type=FILE_READ severity=INFO message=“File accessed” user=admin.ops
+src_ip=10.20.1.14 host=WS-FIN-014 path=\SRV-FILE-01-list.csv action=read
+[2026-12-18T11:09:20+00:00] event_id=EVT-00285 source=EDR
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=svc-backup src_ip=10.20.2.18 host=VPN-GW-01 method=Kerberos
+[2026-12-18T11:10:00+00:00] event_id=EVT-00286 source=Mail-Audit
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=admin.ops src_ip=10.20.1.22 assigned_ip=10.20.9.103
+[2026-12-18T11:10:40+00:00] event_id=EVT-00287 source=Windows-Security
+type=DNS_QUERY severity=INFO message=“DNS query observed” host=WS-HR-022
+user=j.smith query=mail.northstar-example.test
+[2026-12-18T11:11:20+00:00] event_id=EVT-00288 source=Proxy
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=SRV-FILE-01 user=finance.user query=intranet.northstar-example.test
+[2026-12-18T11:12:00+00:00] event_id=EVT-00289 source=File-Audit
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=SRV-FILE-01 user=m.chen query=mail.northstar-example.test
+[2026-12-18T11:12:40+00:00] event_id=EVT-00290 source=Windows-Security
+type=FILE_READ severity=INFO message=“File accessed” user=finance.user
+src_ip=10.20.3.40 host=WS-HR-022 path=C:.user-review.docx action=read
+[2026-12-18T11:13:20+00:00] event_id=EVT-00291 source=VPN
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=j.smith src_ip=10.20.2.18 assigned_ip=10.20.9.36
+[2026-12-18T11:14:00+00:00] event_id=EVT-00292 source=Mail-Audit
+type=PROCESS_START severity=INFO message=“Process started”
+user=finance.user host=WS-HR-022 process=explorer.exe pid=5584
+[2026-12-18T11:14:40+00:00] event_id=EVT-00293 source=EDR
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=admin.ops src_ip=10.20.3.40 assigned_ip=10.20.9.161
+[2026-12-18T11:15:20+00:00] event_id=EVT-00294 source=Mail-Audit
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=analyst01 src_ip=10.20.1.22 host=SRV-APP-02 reason=invalid_password
+[2026-12-18T11:16:00+00:00] event_id=EVT-00295 source=Proxy
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=m.chen src_ip=10.20.1.14 host=WS-HR-022 reason=invalid_password
+[2026-12-18T11:16:40+00:00] event_id=EVT-00296 source=File-Audit
+type=FILE_READ severity=INFO message=“File accessed” user=svc-backup
+src_ip=10.20.4.11 host=WS-FIN-014 path=C:-summary.csv action=read
+[2026-12-18T11:17:20+00:00] event_id=EVT-00297 source=File-Audit
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=m.chen src_ip=10.20.1.14 host=VPN-GW-01 reason=invalid_password
+[2026-12-18T11:18:00+00:00] event_id=EVT-00298 source=VPN
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=m.chen src_ip=10.20.1.22 host=SRV-FILE-01 method=Kerberos
+[2026-12-18T11:18:40+00:00] event_id=EVT-00299 source=Windows-Security
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=analyst01 src_ip=10.20.1.14 host=WS-FIN-014 reason=invalid_password
+[2026-12-18T11:19:20+00:00] event_id=EVT-00300 source=Proxy
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=finance.user src_ip=10.20.2.18 host=VPN-GW-01 method=Kerberos
+[2026-12-18T11:20:00+00:00] event_id=EVT-00301 source=Mail-Audit
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=analyst01 src_ip=10.20.3.40 host=WS-FIN-014 method=Kerberos
+[2026-12-18T11:20:40+00:00] event_id=EVT-00302 source=VPN
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=j.smith src_ip=10.20.1.22 host=SRV-FILE-01 reason=invalid_password
+[2026-12-18T11:21:20+00:00] event_id=EVT-00303 source=VPN
+type=PROCESS_START severity=INFO message=“Process started”
+user=admin.ops host=SRV-FILE-01 process=chrome.exe pid=1999
+[2026-12-18T11:22:00+00:00] event_id=EVT-00304 source=Proxy
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=admin.ops src_ip=10.20.1.22 assigned_ip=10.20.9.134
+[2026-12-18T11:22:40+00:00] event_id=EVT-00305 source=Proxy
+type=PROCESS_START severity=INFO message=“Process started”
+user=finance.user host=VPN-GW-01 process=explorer.exe pid=1427
+[2026-12-18T11:23:20+00:00] event_id=EVT-00306 source=EDR type=FILE_READ
+severity=INFO message=“File accessed” user=analyst01 src_ip=10.20.4.11
+host=SRV-APP-02 path=C:.user-review.docx action=read
+[2026-12-18T11:24:00+00:00] event_id=EVT-00307 source=File-Audit
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=WS-FIN-014 user=admin.ops query=mail.northstar-example.test
+[2026-12-18T11:24:40+00:00] event_id=EVT-00308 source=Mail-Audit
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=admin.ops src_ip=10.20.4.11 host=SRV-FILE-01 method=Kerberos
+[2026-12-18T11:25:20+00:00] event_id=EVT-00309 source=VPN
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=analyst01 src_ip=10.20.1.14 host=WS-FIN-014 reason=invalid_password
+[2026-12-18T11:26:00+00:00] event_id=EVT-00310 source=Windows-Security
+type=FILE_READ severity=INFO message=“File accessed” user=j.smith
+src_ip=10.20.1.22 host=SRV-FILE-01 path=C:.xlsx action=read
+[2026-12-18T11:26:40+00:00] event_id=EVT-00311 source=File-Audit
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=m.chen src_ip=10.20.4.11 host=SRV-APP-02 method=Kerberos
+[2026-12-18T11:27:20+00:00] event_id=EVT-00312 source=Mail-Audit
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=svc-backup src_ip=10.20.1.22 assigned_ip=10.20.9.54
+[2026-12-18T11:28:00+00:00] event_id=EVT-00313 source=EDR
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=m.chen src_ip=10.20.1.22 host=SRV-FILE-01 reason=invalid_password
+[2026-12-18T11:28:40+00:00] event_id=EVT-00314 source=Windows-Security
+type=PROCESS_START severity=INFO message=“Process started” user=j.smith
+host=VPN-GW-01 process=excel.exe pid=2274 [2026-12-18T11:29:20+00:00]
+event_id=EVT-00315 source=File-Audit type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=admin.ops src_ip=10.20.3.40
+host=SRV-FILE-01 method=Kerberos [2026-12-18T11:30:00+00:00]
+event_id=EVT-00316 source=Windows-Security type=PROCESS_START
+severity=INFO message=“Process started” user=analyst01 host=WS-FIN-014
+process=explorer.exe pid=7783 [2026-12-18T11:30:40+00:00]
+event_id=EVT-00317 source=Windows-Security type=AUTH_FAILURE
+severity=WARN message=“Authentication failed” user=svc-backup
+src_ip=10.20.1.22 host=VPN-GW-01 reason=invalid_password
+[2026-12-18T11:31:20+00:00] event_id=EVT-00318 source=File-Audit
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=m.chen src_ip=10.20.3.40 host=WS-HR-022 reason=invalid_password
+[2026-12-18T11:32:00+00:00] event_id=EVT-00319 source=Mail-Audit
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=SRV-APP-02 user=analyst01 query=intranet.northstar-example.test
+[2026-12-18T11:32:40+00:00] event_id=EVT-00320 source=Mail-Audit
+type=FILE_READ severity=INFO message=“File accessed” user=admin.ops
+src_ip=10.20.4.11 host=VPN-GW-01 path=\SRV-FILE-01-2027.xlsx action=read
+[2026-12-18T11:33:20+00:00] event_id=EVT-00321 source=VPN
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=j.smith src_ip=10.20.2.18 host=WS-FIN-014 method=Kerberos
+[2026-12-18T11:34:00+00:00] event_id=EVT-00322 source=File-Audit
+type=PROCESS_START severity=INFO message=“Process started”
+user=admin.ops host=SRV-FILE-01 process=excel.exe pid=7512
+[2026-12-18T11:34:40+00:00] event_id=EVT-00323 source=Proxy
+type=FILE_READ severity=INFO message=“File accessed” user=finance.user
+src_ip=10.20.1.22 host=SRV-APP-02 path=\SRV-FILE-01-list.csv action=read
+[2026-12-18T11:35:20+00:00] event_id=EVT-00324 source=Mail-Audit
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=j.smith src_ip=10.20.4.11 host=SRV-FILE-01 method=Kerberos
+[2026-12-18T11:36:00+00:00] event_id=EVT-00325 source=Windows-Security
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=finance.user src_ip=10.20.4.11 host=WS-HR-022 method=Kerberos
+[2026-12-18T11:36:40+00:00] event_id=EVT-00326 source=VPN type=DNS_QUERY
+severity=INFO message=“DNS query observed” host=WS-FIN-014
+user=svc-backup query=intranet.northstar-example.test
+[2026-12-18T11:37:20+00:00] event_id=EVT-00327 source=Proxy
+type=PROCESS_START severity=INFO message=“Process started” user=j.smith
+host=WS-HR-022 process=7z.exe pid=8133 [2026-12-18T11:38:00+00:00]
+event_id=EVT-00328 source=File-Audit type=PROCESS_START severity=INFO
+message=“Process started” user=m.chen host=WS-FIN-014 process=chrome.exe
+pid=6343 [2026-12-18T11:38:40+00:00] event_id=EVT-00329
+source=Windows-Security type=PROCESS_START severity=INFO
+message=“Process started” user=finance.user host=VPN-GW-01
+process=chrome.exe pid=3451 [2026-12-18T11:39:20+00:00]
+event_id=EVT-00330 source=EDR type=FILE_READ severity=INFO message=“File
+accessed” user=analyst01 src_ip=10.20.1.14 host=VPN-GW-01
+path=C:.user-review.docx action=read [2026-12-18T11:40:00+00:00]
+event_id=EVT-00331 source=Windows-Security type=FILE_READ severity=INFO
+message=“File accessed” user=svc-backup src_ip=10.20.1.22
+host=WS-FIN-014 path=\SRV-FILE-01-list.csv action=read
+[2026-12-18T11:40:40+00:00] event_id=EVT-00332 source=File-Audit
+type=FILE_READ severity=INFO message=“File accessed” user=admin.ops
+src_ip=10.20.2.18 host=SRV-APP-02 path=C:.xlsx action=read
+[2026-12-18T11:41:20+00:00] event_id=EVT-00333 source=Mail-Audit
+type=FILE_READ severity=INFO message=“File accessed” user=analyst01
+src_ip=10.20.1.22 host=WS-HR-022 path=\SRV-FILE-01-list.csv action=read
+[2026-12-18T11:42:00+00:00] event_id=EVT-00334 source=Mail-Audit
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=SRV-APP-02 user=j.smith query=mail.northstar-example.test
+[2026-12-18T11:42:40+00:00] event_id=EVT-00335 source=Proxy
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=j.smith src_ip=10.20.4.11 host=VPN-GW-01 method=Kerberos
+[2026-12-18T11:43:20+00:00] event_id=EVT-00336 source=Mail-Audit
+type=FILE_READ severity=INFO message=“File accessed” user=admin.ops
+src_ip=10.20.2.18 host=WS-HR-022 path=\SRV-FILE-01-list.csv action=read
+[2026-12-18T11:44:00+00:00] event_id=EVT-00337 source=Windows-Security
+type=PROCESS_START severity=INFO message=“Process started”
+user=finance.user host=SRV-APP-02 process=powershell.exe pid=6730
+[2026-12-18T11:44:40+00:00] event_id=EVT-00338 source=Proxy
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=m.chen src_ip=10.20.3.40 host=WS-FIN-014 method=Kerberos
+[2026-12-18T11:45:20+00:00] event_id=EVT-00339 source=EDR
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=admin.ops src_ip=10.20.4.11 host=SRV-APP-02 method=Kerberos
+[2026-12-18T11:46:00+00:00] event_id=EVT-00340 source=EDR
+type=PROCESS_START severity=INFO message=“Process started” user=m.chen
+host=SRV-FILE-01 process=chrome.exe pid=5128 [2026-12-18T11:46:40+00:00]
+event_id=EVT-00341 source=Windows-Security type=AUTH_SUCCESS
+severity=INFO message=“Authentication successful” user=svc-backup
+src_ip=10.20.1.14 host=VPN-GW-01 method=Kerberos
+[2026-12-18T11:47:20+00:00] event_id=EVT-00342 source=Windows-Security
+type=FILE_READ severity=INFO message=“File accessed” user=m.chen
+src_ip=10.20.2.18 host=SRV-FILE-01 path=\SRV-FILE-01-2027.xlsx
+action=read [2026-12-18T11:48:00+00:00] event_id=EVT-00343
+source=Mail-Audit type=VPN_CONNECT severity=INFO message=“VPN connection
+established” user=finance.user src_ip=10.20.2.18 assigned_ip=10.20.9.117
+[2026-12-18T11:48:40+00:00] event_id=EVT-00344 source=Mail-Audit
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=svc-backup src_ip=10.20.4.11 assigned_ip=10.20.9.210
+[2026-12-18T11:49:20+00:00] event_id=EVT-00345 source=Proxy
+type=FILE_READ severity=INFO message=“File accessed” user=admin.ops
+src_ip=10.20.4.11 host=SRV-FILE-01 path=C:-summary.csv action=read
+[2026-12-18T11:50:00+00:00] event_id=EVT-00346 source=Mail-Audit
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=admin.ops src_ip=10.20.1.22 assigned_ip=10.20.9.88
+[2026-12-18T11:50:40+00:00] event_id=EVT-00347 source=EDR type=DNS_QUERY
+severity=INFO message=“DNS query observed” host=SRV-FILE-01 user=m.chen
+query=updates.vendor-example.test [2026-12-18T11:51:20+00:00]
+event_id=EVT-00348 source=VPN type=DNS_QUERY severity=INFO message=“DNS
+query observed” host=SRV-APP-02 user=analyst01
+query=files.northstar-example.test [2026-12-18T11:52:00+00:00]
+event_id=EVT-00349 source=VPN type=DNS_QUERY severity=INFO message=“DNS
+query observed” host=SRV-FILE-01 user=j.smith
+query=mail.northstar-example.test [2026-12-18T11:52:40+00:00]
+event_id=EVT-00350 source=Mail-Audit type=PROCESS_START severity=INFO
+message=“Process started” user=m.chen host=WS-FIN-014
+process=explorer.exe pid=3762 [2026-12-18T11:53:20+00:00]
+event_id=EVT-00351 source=Windows-Security type=PROCESS_START
+severity=INFO message=“Process started” user=admin.ops host=SRV-APP-02
+process=chrome.exe pid=1076 [2026-12-18T11:54:00+00:00]
+event_id=EVT-00352 source=Windows-Security type=AUTH_SUCCESS
+severity=INFO message=“Authentication successful” user=m.chen
+src_ip=10.20.1.22 host=VPN-GW-01 method=Kerberos
+[2026-12-18T11:54:40+00:00] event_id=EVT-00353 source=EDR type=FILE_READ
+severity=INFO message=“File accessed” user=svc-backup src_ip=10.20.4.11
+host=VPN-GW-01 path=C:-summary.csv action=read
+[2026-12-18T11:55:20+00:00] event_id=EVT-00354 source=Mail-Audit
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=finance.user src_ip=10.20.3.40 assigned_ip=10.20.9.217
+[2026-12-18T11:56:00+00:00] event_id=EVT-00355 source=Windows-Security
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=analyst01 src_ip=10.20.1.22 assigned_ip=10.20.9.176
+[2026-12-18T11:56:40+00:00] event_id=EVT-00356 source=Windows-Security
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=SRV-FILE-01 user=svc-backup query=intranet.northstar-example.test
+[2026-12-18T11:57:20+00:00] event_id=EVT-00357 source=Windows-Security
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=svc-backup src_ip=10.20.3.40 host=SRV-APP-02 method=Kerberos
+[2026-12-18T11:58:00+00:00] event_id=EVT-00358 source=Windows-Security
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=m.chen src_ip=10.20.1.14 assigned_ip=10.20.9.168
+[2026-12-18T11:58:40+00:00] event_id=EVT-00359 source=Mail-Audit
+type=PROCESS_START severity=INFO message=“Process started” user=m.chen
+host=WS-FIN-014 process=powershell.exe pid=4272
+[2026-12-18T11:59:20+00:00] event_id=EVT-00360 source=Windows-Security
+type=DNS_QUERY severity=INFO message=“DNS query observed” host=WS-HR-022
+user=m.chen query=files.northstar-example.test
+[2026-12-18T12:00:00+00:00] event_id=EVT-00361 source=Proxy
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=finance.user src_ip=185.199.110.42 host=VPN-GW-01
+reason=invalid_password [2026-12-18T12:00:40+00:00] event_id=EVT-00362
+source=Windows-Security type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=finance.user src_ip=185.199.110.42
+host=VPN-GW-01 reason=invalid_password [2026-12-18T12:01:20+00:00]
+event_id=EVT-00363 source=Mail-Audit type=VPN_CONNECT severity=WARN
+message=“VPN connection established from unusual source”
+user=finance.user src_ip=185.199.110.42 assigned_ip=10.20.9.77
+[2026-12-18T12:02:00+00:00] event_id=EVT-00364 source=VPN
+type=DATA_TRANSFER severity=WARN message=“Outbound transfer recorded”
+host=VPN-GW-01 user=finance.user dst_ip=185.199.110.42 bytes=13687156
+protocol=HTTPS [2026-12-18T12:02:40+00:00] event_id=EVT-00365
+source=File-Audit type=FILE_READ severity=WARN message=“Sensitive
+finance file accessed” user=finance.user src_ip=185.199.110.42
+host=VPN-GW-01 path=\SRV-FILE-01-list.csv action=read
+[2026-12-18T12:03:20+00:00] event_id=EVT-00366 source=File-Audit
+type=MAIL_RULE severity=WARN message=“Mailbox rule modified”
+user=finance.user rule=Archive-Old-Mail action=modified
+[2026-12-18T12:04:00+00:00] event_id=EVT-00367 source=Proxy
+type=DATA_TRANSFER severity=WARN message=“Outbound transfer recorded”
+host=VPN-GW-01 user=finance.user dst_ip=185.199.110.42 bytes=5670429
+protocol=HTTPS [2026-12-18T12:04:40+00:00] event_id=EVT-00368
+source=Mail-Audit type=FILE_READ severity=WARN message=“Sensitive
+finance file accessed” user=finance.user src_ip=185.199.110.42
+host=VPN-GW-01 path=C:.xlsx action=read [2026-12-18T12:05:20+00:00]
+event_id=EVT-00369 source=EDR type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=finance.user src_ip=185.199.110.42
+host=VPN-GW-01 reason=invalid_password [2026-12-18T12:06:00+00:00]
+event_id=EVT-00370 source=EDR type=VPN_CONNECT severity=WARN
+message=“VPN connection established from unusual source”
+user=finance.user src_ip=185.199.110.42 assigned_ip=10.20.9.77
+[2026-12-18T12:06:40+00:00] event_id=EVT-00371 source=VPN
+type=DATA_TRANSFER severity=WARN message=“Outbound transfer recorded”
+host=VPN-GW-01 user=finance.user dst_ip=185.199.110.42 bytes=15346420
+protocol=HTTPS [2026-12-18T12:07:20+00:00] event_id=EVT-00372 source=VPN
+type=FILE_READ severity=WARN message=“Sensitive finance file accessed”
+user=finance.user src_ip=185.199.110.42 host=VPN-GW-01
+path=\SRV-FILE-01-list.csv action=read [2026-12-18T12:08:00+00:00]
+event_id=EVT-00373 source=File-Audit type=VPN_CONNECT severity=WARN
+message=“VPN connection established from unusual source”
+user=finance.user src_ip=185.199.110.42 assigned_ip=10.20.9.77
+[2026-12-18T12:08:40+00:00] event_id=EVT-00374 source=VPN type=FILE_READ
+severity=WARN message=“Sensitive finance file accessed”
+user=finance.user src_ip=185.199.110.42 host=VPN-GW-01
+path=C:-summary.csv action=read [2026-12-18T12:09:20+00:00]
+event_id=EVT-00375 source=VPN type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=finance.user src_ip=185.199.110.42
+host=VPN-GW-01 reason=invalid_password [2026-12-18T12:10:00+00:00]
+event_id=EVT-00376 source=VPN type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=finance.user src_ip=185.199.110.42
+host=WS-FIN-014 reason=invalid_password [2026-12-18T12:10:40+00:00]
+event_id=EVT-00377 source=Proxy type=VPN_CONNECT severity=WARN
+message=“VPN connection established from unusual source”
+user=finance.user src_ip=185.199.110.42 assigned_ip=10.20.9.77
+[2026-12-18T12:11:20+00:00] event_id=EVT-00378 source=Proxy
+type=FILE_READ severity=WARN message=“Sensitive finance file accessed”
+user=finance.user src_ip=185.199.110.42 host=WS-FIN-014
+path=C:.user-review.docx action=read [2026-12-18T12:12:00+00:00]
+event_id=EVT-00379 source=EDR type=DATA_TRANSFER severity=WARN
+message=“Outbound transfer recorded” host=WS-FIN-014 user=finance.user
+dst_ip=185.199.110.42 bytes=9559269 protocol=HTTPS
+[2026-12-18T12:12:40+00:00] event_id=EVT-00380 source=Windows-Security
+type=MAIL_RULE severity=WARN message=“Mailbox rule modified”
+user=finance.user rule=RSS-Updates action=created
+[2026-12-18T12:13:20+00:00] event_id=EVT-00381 source=Mail-Audit
+type=DATA_TRANSFER severity=WARN message=“Outbound transfer recorded”
+host=WS-FIN-014 user=finance.user dst_ip=185.199.110.42 bytes=2042011
+protocol=HTTPS [2026-12-18T12:14:00+00:00] event_id=EVT-00382
+source=Mail-Audit type=DATA_TRANSFER severity=WARN message=“Outbound
+transfer recorded” host=WS-FIN-014 user=finance.user
+dst_ip=185.199.110.42 bytes=2288191 protocol=HTTPS
+[2026-12-18T12:14:40+00:00] event_id=EVT-00383 source=Proxy
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=finance.user src_ip=185.199.110.42 host=WS-FIN-014
+reason=invalid_password [2026-12-18T12:15:20+00:00] event_id=EVT-00384
+source=File-Audit type=DATA_TRANSFER severity=WARN message=“Outbound
+transfer recorded” host=WS-FIN-014 user=finance.user
+dst_ip=185.199.110.42 bytes=4636946 protocol=HTTPS
+[2026-12-18T12:16:00+00:00] event_id=EVT-00385 source=Windows-Security
+type=MAIL_RULE severity=WARN message=“Mailbox rule modified”
+user=finance.user rule=Forward-External action=enabled
+[2026-12-18T12:16:40+00:00] event_id=EVT-00386 source=Windows-Security
+type=AUTH_SUCCESS severity=WARN message=“Authentication successful after
+repeated failures” user=finance.user src_ip=185.199.110.42
+host=WS-FIN-014 method=Password [2026-12-18T12:17:20+00:00]
+event_id=EVT-00387 source=Windows-Security type=AUTH_SUCCESS
+severity=WARN message=“Authentication successful after repeated
+failures” user=finance.user src_ip=185.199.110.42 host=WS-FIN-014
+method=Password [2026-12-18T12:18:00+00:00] event_id=EVT-00388
+source=File-Audit type=VPN_CONNECT severity=WARN message=“VPN connection
+established from unusual source” user=finance.user src_ip=185.199.110.42
+assigned_ip=10.20.9.77 [2026-12-18T12:18:40+00:00] event_id=EVT-00389
+source=Windows-Security type=AUTH_SUCCESS severity=WARN
+message=“Authentication successful after repeated failures”
+user=finance.user src_ip=185.199.110.42 host=WS-FIN-014 method=Password
+[2026-12-18T12:19:20+00:00] event_id=EVT-00390 source=VPN
+type=VPN_CONNECT severity=WARN message=“VPN connection established from
+unusual source” user=finance.user src_ip=185.199.110.42
+assigned_ip=10.20.9.77 [2026-12-18T12:20:00+00:00] event_id=EVT-00391
+source=VPN type=AUTH_SUCCESS severity=WARN message=“Authentication
+successful after repeated failures” user=finance.user
+src_ip=185.199.110.42 host=WS-FIN-014 method=Password
+[2026-12-18T12:20:40+00:00] event_id=EVT-00392 source=Mail-Audit
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=admin.ops src_ip=10.20.1.14 host=SRV-APP-02 reason=invalid_password
+[2026-12-18T12:21:20+00:00] event_id=EVT-00393 source=VPN
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=admin.ops src_ip=10.20.1.14 host=SRV-FILE-01 method=Kerberos
+[2026-12-18T12:22:00+00:00] event_id=EVT-00394 source=Windows-Security
+type=PROCESS_START severity=INFO message=“Process started” user=m.chen
+host=SRV-APP-02 process=chrome.exe pid=6183 [2026-12-18T12:22:40+00:00]
+event_id=EVT-00395 source=File-Audit type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=admin.ops src_ip=10.20.1.14
+assigned_ip=10.20.9.211 [2026-12-18T12:23:20+00:00] event_id=EVT-00396
+source=VPN type=FILE_READ severity=INFO message=“File accessed”
+user=m.chen src_ip=10.20.1.14 host=VPN-GW-01 path=\SRV-FILE-01-list.csv
+action=read [2026-12-18T12:24:00+00:00] event_id=EVT-00397
+source=Windows-Security type=FILE_READ severity=INFO message=“File
+accessed” user=admin.ops src_ip=10.20.4.11 host=SRV-APP-02
+path=C:-summary.csv action=read [2026-12-18T12:24:40+00:00]
+event_id=EVT-00398 source=Proxy type=PROCESS_START severity=INFO
+message=“Process started” user=analyst01 host=VPN-GW-01
+process=powershell.exe pid=2394 [2026-12-18T12:25:20+00:00]
+event_id=EVT-00399 source=EDR type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=j.smith src_ip=10.20.4.11
+host=SRV-APP-02 reason=invalid_password [2026-12-18T12:26:00+00:00]
+event_id=EVT-00400 source=EDR type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=analyst01 src_ip=10.20.3.40
+assigned_ip=10.20.9.195 [2026-12-18T12:26:40+00:00] event_id=EVT-00401
+source=Proxy type=AUTH_FAILURE severity=WARN message=“Authentication
+failed” user=svc-backup src_ip=10.20.2.18 host=SRV-FILE-01
+reason=invalid_password [2026-12-18T12:27:20+00:00] event_id=EVT-00402
+source=VPN type=AUTH_FAILURE severity=WARN message=“Authentication
+failed” user=finance.user src_ip=10.20.4.11 host=SRV-FILE-01
+reason=invalid_password [2026-12-18T12:28:00+00:00] event_id=EVT-00403
+source=Proxy type=FILE_READ severity=INFO message=“File accessed”
+user=j.smith src_ip=10.20.2.18 host=SRV-APP-02 path=C:-summary.csv
+action=read [2026-12-18T12:28:40+00:00] event_id=EVT-00404
+source=File-Audit type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=svc-backup src_ip=10.20.1.14
+host=VPN-GW-01 reason=invalid_password [2026-12-18T12:29:20+00:00]
+event_id=EVT-00405 source=EDR type=DNS_QUERY severity=INFO message=“DNS
+query observed” host=WS-FIN-014 user=analyst01
+query=mail.northstar-example.test [2026-12-18T12:30:00+00:00]
+event_id=EVT-00406 source=Mail-Audit type=PROCESS_START severity=INFO
+message=“Process started” user=svc-backup host=WS-HR-022
+process=powershell.exe pid=5767 [2026-12-18T12:30:40+00:00]
+event_id=EVT-00407 source=EDR type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=m.chen src_ip=10.20.1.14
+assigned_ip=10.20.9.154 [2026-12-18T12:31:20+00:00] event_id=EVT-00408
+source=Windows-Security type=FILE_READ severity=INFO message=“File
+accessed” user=admin.ops src_ip=10.20.3.40 host=WS-HR-022 path=C:.xlsx
+action=read [2026-12-18T12:32:00+00:00] event_id=EVT-00409
+source=File-Audit type=FILE_READ severity=INFO message=“File accessed”
+user=admin.ops src_ip=10.20.4.11 host=WS-HR-022
+path=\SRV-FILE-01-list.csv action=read [2026-12-18T12:32:40+00:00]
+event_id=EVT-00410 source=File-Audit type=DNS_QUERY severity=INFO
+message=“DNS query observed” host=SRV-FILE-01 user=finance.user
+query=updates.vendor-example.test [2026-12-18T12:33:20+00:00]
+event_id=EVT-00411 source=EDR type=PROCESS_START severity=INFO
+message=“Process started” user=analyst01 host=VPN-GW-01
+process=powershell.exe pid=7649 [2026-12-18T12:34:00+00:00]
+event_id=EVT-00412 source=Proxy type=PROCESS_START severity=INFO
+message=“Process started” user=analyst01 host=VPN-GW-01
+process=explorer.exe pid=2263 [2026-12-18T12:34:40+00:00]
+event_id=EVT-00413 source=EDR type=PROCESS_START severity=INFO
+message=“Process started” user=finance.user host=WS-FIN-014
+process=7z.exe pid=2856 [2026-12-18T12:35:20+00:00] event_id=EVT-00414
+source=VPN type=AUTH_FAILURE severity=WARN message=“Authentication
+failed” user=j.smith src_ip=10.20.1.14 host=SRV-APP-02
+reason=invalid_password [2026-12-18T12:36:00+00:00] event_id=EVT-00415
+source=Mail-Audit type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=analyst01 src_ip=10.20.2.18
+host=WS-HR-022 reason=invalid_password [2026-12-18T12:36:40+00:00]
+event_id=EVT-00416 source=Mail-Audit type=PROCESS_START severity=INFO
+message=“Process started” user=svc-backup host=WS-HR-022
+process=explorer.exe pid=3979 [2026-12-18T12:37:20+00:00]
+event_id=EVT-00417 source=File-Audit type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=finance.user src_ip=10.20.1.14
+host=VPN-GW-01 reason=invalid_password [2026-12-18T12:38:00+00:00]
+event_id=EVT-00418 source=EDR type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=svc-backup src_ip=10.20.4.11
+host=WS-HR-022 method=Kerberos [2026-12-18T12:38:40+00:00]
+event_id=EVT-00419 source=Mail-Audit type=DNS_QUERY severity=INFO
+message=“DNS query observed” host=WS-FIN-014 user=finance.user
+query=updates.vendor-example.test [2026-12-18T12:39:20+00:00]
+event_id=EVT-00420 source=EDR type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=m.chen src_ip=10.20.4.11
+host=VPN-GW-01 method=Kerberos [2026-12-18T12:40:00+00:00]
+event_id=EVT-00421 source=Proxy type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=svc-backup src_ip=10.20.1.22
+host=SRV-FILE-01 method=Kerberos [2026-12-18T12:40:40+00:00]
+event_id=EVT-00422 source=EDR type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=svc-backup src_ip=10.20.1.14
+host=SRV-FILE-01 reason=invalid_password [2026-12-18T12:41:20+00:00]
+event_id=EVT-00423 source=Proxy type=PROCESS_START severity=INFO
+message=“Process started” user=m.chen host=SRV-APP-02
+process=powershell.exe pid=8904 [2026-12-18T12:42:00+00:00]
+event_id=EVT-00424 source=File-Audit type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=m.chen src_ip=10.20.2.18
+assigned_ip=10.20.9.210 [2026-12-18T12:42:40+00:00] event_id=EVT-00425
+source=Windows-Security type=DNS_QUERY severity=INFO message=“DNS query
+observed” host=WS-FIN-014 user=j.smith query=mail.northstar-example.test
+[2026-12-18T12:43:20+00:00] event_id=EVT-00426 source=File-Audit
+type=PROCESS_START severity=INFO message=“Process started” user=j.smith
+host=SRV-APP-02 process=outlook.exe pid=5310 [2026-12-18T12:44:00+00:00]
+event_id=EVT-00427 source=VPN type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=svc-backup src_ip=10.20.4.11
+assigned_ip=10.20.9.12 [2026-12-18T12:44:40+00:00] event_id=EVT-00428
+source=Proxy type=AUTH_FAILURE severity=WARN message=“Authentication
+failed” user=admin.ops src_ip=10.20.2.18 host=VPN-GW-01
+reason=invalid_password [2026-12-18T12:45:20+00:00] event_id=EVT-00429
+source=Windows-Security type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=j.smith src_ip=10.20.1.22
+host=WS-FIN-014 method=Kerberos [2026-12-18T12:46:00+00:00]
+event_id=EVT-00430 source=Mail-Audit type=DNS_QUERY severity=INFO
+message=“DNS query observed” host=WS-FIN-014 user=admin.ops
+query=files.northstar-example.test [2026-12-18T12:46:40+00:00]
+event_id=EVT-00431 source=Proxy type=FILE_READ severity=INFO
+message=“File accessed” user=svc-backup src_ip=10.20.1.14 host=VPN-GW-01
+path=C:-summary.csv action=read [2026-12-18T12:47:20+00:00]
+event_id=EVT-00432 source=Proxy type=DNS_QUERY severity=INFO
+message=“DNS query observed” host=VPN-GW-01 user=analyst01
+query=updates.vendor-example.test [2026-12-18T12:48:00+00:00]
+event_id=EVT-00433 source=File-Audit type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=svc-backup src_ip=10.20.4.11
+host=SRV-APP-02 method=Kerberos [2026-12-18T12:48:40+00:00]
+event_id=EVT-00434 source=File-Audit type=PROCESS_START severity=INFO
+message=“Process started” user=admin.ops host=WS-HR-022
+process=powershell.exe pid=1159 [2026-12-18T12:49:20+00:00]
+event_id=EVT-00435 source=File-Audit type=DNS_QUERY severity=INFO
+message=“DNS query observed” host=SRV-FILE-01 user=admin.ops
+query=files.northstar-example.test [2026-12-18T12:50:00+00:00]
+event_id=EVT-00436 source=EDR type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=admin.ops src_ip=10.20.3.40
+assigned_ip=10.20.9.73 [2026-12-18T12:50:40+00:00] event_id=EVT-00437
+source=Proxy type=AUTH_SUCCESS severity=INFO message=“Authentication
+successful” user=m.chen src_ip=10.20.1.14 host=WS-HR-022 method=Kerberos
+[2026-12-18T12:51:20+00:00] event_id=EVT-00438 source=VPN type=DNS_QUERY
+severity=INFO message=“DNS query observed” host=SRV-FILE-01
+user=finance.user query=files.northstar-example.test
+[2026-12-18T12:52:00+00:00] event_id=EVT-00439 source=Mail-Audit
+type=PROCESS_START severity=INFO message=“Process started”
+user=analyst01 host=VPN-GW-01 process=outlook.exe pid=9232
+[2026-12-18T12:52:40+00:00] event_id=EVT-00440 source=EDR type=FILE_READ
+severity=INFO message=“File accessed” user=analyst01 src_ip=10.20.3.40
+host=VPN-GW-01 path=C:.xlsx action=read [2026-12-18T12:53:20+00:00]
+event_id=EVT-00441 source=VPN type=FILE_READ severity=INFO message=“File
+accessed” user=m.chen src_ip=10.20.4.11 host=WS-HR-022
+path=C:-summary.csv action=read [2026-12-18T12:54:00+00:00]
+event_id=EVT-00442 source=Windows-Security type=PROCESS_START
+severity=INFO message=“Process started” user=svc-backup host=SRV-FILE-01
+process=chrome.exe pid=3947 [2026-12-18T12:54:40+00:00]
+event_id=EVT-00443 source=Windows-Security type=DNS_QUERY severity=INFO
+message=“DNS query observed” host=SRV-FILE-01 user=admin.ops
+query=mail.northstar-example.test [2026-12-18T12:55:20+00:00]
+event_id=EVT-00444 source=Windows-Security type=AUTH_FAILURE
+severity=WARN message=“Authentication failed” user=j.smith
+src_ip=10.20.3.40 host=SRV-APP-02 reason=invalid_password
+[2026-12-18T12:56:00+00:00] event_id=EVT-00445 source=Proxy
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=svc-backup src_ip=10.20.1.22 host=WS-FIN-014 method=Kerberos
+[2026-12-18T12:56:40+00:00] event_id=EVT-00446 source=VPN type=FILE_READ
+severity=INFO message=“File accessed” user=m.chen src_ip=10.20.4.11
+host=VPN-GW-01 path=\SRV-FILE-01-2027.xlsx action=read
+[2026-12-18T12:57:20+00:00] event_id=EVT-00447 source=Mail-Audit
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=finance.user src_ip=10.20.4.11 host=VPN-GW-01
+reason=invalid_password [2026-12-18T12:58:00+00:00] event_id=EVT-00448
+source=Windows-Security type=VPN_CONNECT severity=INFO message=“VPN
+connection established” user=finance.user src_ip=10.20.3.40
+assigned_ip=10.20.9.113 [2026-12-18T12:58:40+00:00] event_id=EVT-00449
+source=Mail-Audit type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=analyst01 src_ip=10.20.2.18
+host=WS-HR-022 reason=invalid_password [2026-12-18T12:59:20+00:00]
+event_id=EVT-00450 source=Proxy type=PROCESS_START severity=INFO
+message=“Process started” user=m.chen host=VPN-GW-01
+process=explorer.exe pid=4012 [2026-12-18T13:00:00+00:00]
+event_id=EVT-00451 source=Mail-Audit type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=admin.ops src_ip=10.20.1.22
+host=WS-FIN-014 reason=invalid_password [2026-12-18T13:00:40+00:00]
+event_id=EVT-00452 source=Proxy type=FILE_READ severity=INFO
+message=“File accessed” user=finance.user src_ip=10.20.1.14
+host=WS-FIN-014 path=C:.user-review.docx action=read
+[2026-12-18T13:01:20+00:00] event_id=EVT-00453 source=Proxy
+type=DNS_QUERY severity=INFO message=“DNS query observed” host=WS-HR-022
+user=svc-backup query=files.northstar-example.test
+[2026-12-18T13:02:00+00:00] event_id=EVT-00454 source=Proxy
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=finance.user src_ip=10.20.1.22 assigned_ip=10.20.9.146
+[2026-12-18T13:02:40+00:00] event_id=EVT-00455 source=Windows-Security
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=m.chen src_ip=10.20.4.11 host=SRV-APP-02 reason=invalid_password
+[2026-12-18T13:03:20+00:00] event_id=EVT-00456 source=Mail-Audit
+type=FILE_READ severity=INFO message=“File accessed” user=analyst01
+src_ip=10.20.1.22 host=VPN-GW-01 path=\SRV-FILE-01-2027.xlsx action=read
+[2026-12-18T13:04:00+00:00] event_id=EVT-00457 source=VPN
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=m.chen src_ip=10.20.1.22 host=VPN-GW-01 method=Kerberos
+[2026-12-18T13:04:40+00:00] event_id=EVT-00458 source=File-Audit
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=admin.ops src_ip=10.20.3.40 host=SRV-APP-02 reason=invalid_password
+[2026-12-18T13:05:20+00:00] event_id=EVT-00459 source=Mail-Audit
+type=FILE_READ severity=INFO message=“File accessed” user=m.chen
+src_ip=10.20.4.11 host=SRV-FILE-01 path=\SRV-FILE-01-list.csv
+action=read [2026-12-18T13:06:00+00:00] event_id=EVT-00460
+source=Windows-Security type=VPN_CONNECT severity=INFO message=“VPN
+connection established” user=finance.user src_ip=10.20.2.18
+assigned_ip=10.20.9.146 [2026-12-18T13:06:40+00:00] event_id=EVT-00461
+source=Mail-Audit type=FILE_READ severity=INFO message=“File accessed”
+user=j.smith src_ip=10.20.2.18 host=WS-FIN-014 path=C:-summary.csv
+action=read [2026-12-18T13:07:20+00:00] event_id=EVT-00462 source=VPN
+type=FILE_READ severity=INFO message=“File accessed” user=j.smith
+src_ip=10.20.3.40 host=SRV-FILE-01 path=\SRV-FILE-01-list.csv
+action=read [2026-12-18T13:08:00+00:00] event_id=EVT-00463
+source=Windows-Security type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=analyst01 src_ip=10.20.3.40
+host=SRV-FILE-01 method=Kerberos [2026-12-18T13:08:40+00:00]
+event_id=EVT-00464 source=EDR type=PROCESS_START severity=INFO
+message=“Process started” user=admin.ops host=WS-HR-022 process=7z.exe
+pid=1549 [2026-12-18T13:09:20+00:00] event_id=EVT-00465 source=Proxy
+type=PROCESS_START severity=INFO message=“Process started”
+user=admin.ops host=WS-HR-022 process=excel.exe pid=3598
+[2026-12-18T13:10:00+00:00] event_id=EVT-00466 source=Windows-Security
+type=FILE_READ severity=INFO message=“File accessed” user=svc-backup
+src_ip=10.20.1.22 host=SRV-FILE-01 path=C:.xlsx action=read
+[2026-12-18T13:10:40+00:00] event_id=EVT-00467 source=EDR
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=j.smith src_ip=10.20.4.11 host=SRV-FILE-01 method=Kerberos
+[2026-12-18T13:11:20+00:00] event_id=EVT-00468 source=File-Audit
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=j.smith src_ip=10.20.1.14 host=SRV-FILE-01 reason=invalid_password
+[2026-12-18T13:12:00+00:00] event_id=EVT-00469 source=File-Audit
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=j.smith src_ip=10.20.1.14 host=VPN-GW-01 reason=invalid_password
+[2026-12-18T13:12:40+00:00] event_id=EVT-00470 source=EDR type=FILE_READ
+severity=INFO message=“File accessed” user=svc-backup src_ip=10.20.1.22
+host=SRV-FILE-01 path=C:.xlsx action=read [2026-12-18T13:13:20+00:00]
+event_id=EVT-00471 source=Proxy type=FILE_READ severity=INFO
+message=“File accessed” user=j.smith src_ip=10.20.2.18 host=VPN-GW-01
+path=\SRV-FILE-01-list.csv action=read [2026-12-18T13:14:00+00:00]
+event_id=EVT-00472 source=VPN type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=finance.user src_ip=10.20.3.40
+host=SRV-FILE-01 method=Kerberos [2026-12-18T13:14:40+00:00]
+event_id=EVT-00473 source=File-Audit type=PROCESS_START severity=INFO
+message=“Process started” user=m.chen host=WS-FIN-014
+process=powershell.exe pid=9151 [2026-12-18T13:15:20+00:00]
+event_id=EVT-00474 source=VPN type=DNS_QUERY severity=INFO message=“DNS
+query observed” host=WS-FIN-014 user=m.chen
+query=mail.northstar-example.test [2026-12-18T13:16:00+00:00]
+event_id=EVT-00475 source=File-Audit type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=analyst01 src_ip=10.20.4.11
+assigned_ip=10.20.9.165 [2026-12-18T13:16:40+00:00] event_id=EVT-00476
+source=Proxy type=VPN_CONNECT severity=INFO message=“VPN connection
+established” user=analyst01 src_ip=10.20.1.22 assigned_ip=10.20.9.116
+[2026-12-18T13:17:20+00:00] event_id=EVT-00477 source=Windows-Security
+type=FILE_READ severity=INFO message=“File accessed” user=admin.ops
+src_ip=10.20.4.11 host=WS-FIN-014 path=C:.user-review.docx action=read
+[2026-12-18T13:18:00+00:00] event_id=EVT-00478 source=File-Audit
+type=PROCESS_START severity=INFO message=“Process started”
+user=analyst01 host=WS-HR-022 process=explorer.exe pid=5075
+[2026-12-18T13:18:40+00:00] event_id=EVT-00479 source=EDR
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=analyst01 src_ip=10.20.2.18 assigned_ip=10.20.9.112
+[2026-12-18T13:19:20+00:00] event_id=EVT-00480 source=Mail-Audit
+type=DNS_QUERY severity=INFO message=“DNS query observed” host=WS-HR-022
+user=m.chen query=files.northstar-example.test
+[2026-12-18T13:20:00+00:00] event_id=EVT-00481 source=Mail-Audit
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=admin.ops src_ip=10.20.4.11 host=SRV-FILE-01
+reason=invalid_password [2026-12-18T13:20:40+00:00] event_id=EVT-00482
+source=VPN type=VPN_CONNECT severity=INFO message=“VPN connection
+established” user=svc-backup src_ip=10.20.1.14 assigned_ip=10.20.9.66
+[2026-12-18T13:21:20+00:00] event_id=EVT-00483 source=VPN type=DNS_QUERY
+severity=INFO message=“DNS query observed” host=WS-FIN-014 user=m.chen
+query=intranet.northstar-example.test [2026-12-18T13:22:00+00:00]
+event_id=EVT-00484 source=File-Audit type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=m.chen src_ip=10.20.4.11
+host=SRV-FILE-01 reason=invalid_password [2026-12-18T13:22:40+00:00]
+event_id=EVT-00485 source=Mail-Audit type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=analyst01 src_ip=10.20.3.40
+host=SRV-FILE-01 reason=invalid_password [2026-12-18T13:23:20+00:00]
+event_id=EVT-00486 source=Windows-Security type=FILE_READ severity=INFO
+message=“File accessed” user=analyst01 src_ip=10.20.2.18 host=WS-FIN-014
+path=\SRV-FILE-01-list.csv action=read [2026-12-18T13:24:00+00:00]
+event_id=EVT-00487 source=VPN type=FILE_READ severity=INFO message=“File
+accessed” user=admin.ops src_ip=10.20.1.14 host=SRV-APP-02
+path=C:.user-review.docx action=read [2026-12-18T13:24:40+00:00]
+event_id=EVT-00488 source=VPN type=DNS_QUERY severity=INFO message=“DNS
+query observed” host=SRV-APP-02 user=analyst01
+query=mail.northstar-example.test [2026-12-18T13:25:20+00:00]
+event_id=EVT-00489 source=Mail-Audit type=PROCESS_START severity=INFO
+message=“Process started” user=j.smith host=SRV-FILE-01 process=7z.exe
+pid=1807 [2026-12-18T13:26:00+00:00] event_id=EVT-00490 source=EDR
+type=PROCESS_START severity=INFO message=“Process started”
+user=admin.ops host=WS-HR-022 process=explorer.exe pid=8993
+[2026-12-18T13:26:40+00:00] event_id=EVT-00491 source=File-Audit
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=admin.ops src_ip=10.20.1.22 host=VPN-GW-01 reason=invalid_password
+[2026-12-18T13:27:20+00:00] event_id=EVT-00492 source=Mail-Audit
+type=FILE_READ severity=INFO message=“File accessed” user=svc-backup
+src_ip=10.20.2.18 host=SRV-APP-02 path=C:-summary.csv action=read
+[2026-12-18T13:28:00+00:00] event_id=EVT-00493 source=Windows-Security
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=finance.user src_ip=10.20.3.40 host=WS-HR-022 method=Kerberos
+[2026-12-18T13:28:40+00:00] event_id=EVT-00494 source=VPN type=FILE_READ
+severity=INFO message=“File accessed” user=j.smith src_ip=10.20.1.22
+host=VPN-GW-01 path=C:.xlsx action=read [2026-12-18T13:29:20+00:00]
+event_id=EVT-00495 source=File-Audit type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=admin.ops src_ip=10.20.1.22
+host=VPN-GW-01 reason=invalid_password [2026-12-18T13:30:00+00:00]
+event_id=EVT-00496 source=File-Audit type=DNS_QUERY severity=INFO
+message=“DNS query observed” host=WS-FIN-014 user=admin.ops
+query=mail.northstar-example.test [2026-12-18T13:30:40+00:00]
+event_id=EVT-00497 source=Windows-Security type=PROCESS_START
+severity=INFO message=“Process started” user=finance.user
+host=SRV-FILE-01 process=outlook.exe pid=7367
+[2026-12-18T13:31:20+00:00] event_id=EVT-00498 source=VPN
+type=PROCESS_START severity=INFO message=“Process started” user=m.chen
+host=SRV-APP-02 process=7z.exe pid=2631 [2026-12-18T13:32:00+00:00]
+event_id=EVT-00499 source=VPN type=DNS_QUERY severity=INFO message=“DNS
+query observed” host=VPN-GW-01 user=j.smith
+query=files.northstar-example.test [2026-12-18T13:32:40+00:00]
+event_id=EVT-00500 source=Windows-Security type=FILE_READ severity=INFO
+message=“File accessed” user=analyst01 src_ip=10.20.2.18
+host=SRV-FILE-01 path=\SRV-FILE-01-2027.xlsx action=read
+[2026-12-18T13:33:20+00:00] event_id=EVT-00501 source=EDR
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=finance.user src_ip=10.20.1.22 host=SRV-FILE-01
+reason=invalid_password [2026-12-18T13:34:00+00:00] event_id=EVT-00502
+source=VPN type=AUTH_FAILURE severity=WARN message=“Authentication
+failed” user=admin.ops src_ip=10.20.3.40 host=WS-HR-022
+reason=invalid_password [2026-12-18T13:34:40+00:00] event_id=EVT-00503
+source=VPN type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=WS-HR-022 user=j.smith query=mail.northstar-example.test
+[2026-12-18T13:35:20+00:00] event_id=EVT-00504 source=Mail-Audit
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=WS-FIN-014 user=m.chen query=mail.northstar-example.test
+[2026-12-18T13:36:00+00:00] event_id=EVT-00505 source=EDR
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=svc-backup src_ip=10.20.3.40 assigned_ip=10.20.9.205
+[2026-12-18T13:36:40+00:00] event_id=EVT-00506 source=File-Audit
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=SRV-FILE-01 user=finance.user query=mail.northstar-example.test
+[2026-12-18T13:37:20+00:00] event_id=EVT-00507 source=VPN type=DNS_QUERY
+severity=INFO message=“DNS query observed” host=WS-HR-022
+user=svc-backup query=mail.northstar-example.test
+[2026-12-18T13:38:00+00:00] event_id=EVT-00508 source=VPN
+type=PROCESS_START severity=INFO message=“Process started” user=j.smith
+host=WS-HR-022 process=excel.exe pid=7767 [2026-12-18T13:38:40+00:00]
+event_id=EVT-00509 source=Windows-Security type=DNS_QUERY severity=INFO
+message=“DNS query observed” host=WS-HR-022 user=analyst01
+query=updates.vendor-example.test [2026-12-18T13:39:20+00:00]
+event_id=EVT-00510 source=VPN type=PROCESS_START severity=INFO
+message=“Process started” user=finance.user host=SRV-APP-02
+process=7z.exe pid=1630 [2026-12-18T13:40:00+00:00] event_id=EVT-00511
+source=Proxy type=VPN_CONNECT severity=INFO message=“VPN connection
+established” user=finance.user src_ip=10.20.3.40 assigned_ip=10.20.9.111
+[2026-12-18T13:40:40+00:00] event_id=EVT-00512 source=File-Audit
+type=PROCESS_START severity=INFO message=“Process started” user=m.chen
+host=SRV-APP-02 process=powershell.exe pid=1893
+[2026-12-18T13:41:20+00:00] event_id=EVT-00513 source=Mail-Audit
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=WS-FIN-014 user=finance.user query=updates.vendor-example.test
+[2026-12-18T13:42:00+00:00] event_id=EVT-00514 source=File-Audit
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=finance.user src_ip=10.20.3.40 host=WS-HR-022 method=Kerberos
+[2026-12-18T13:42:40+00:00] event_id=EVT-00515 source=VPN
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=m.chen src_ip=10.20.4.11 assigned_ip=10.20.9.21
+[2026-12-18T13:43:20+00:00] event_id=EVT-00516 source=Mail-Audit
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=m.chen src_ip=10.20.1.22 host=VPN-GW-01 reason=invalid_password
+[2026-12-18T13:44:00+00:00] event_id=EVT-00517 source=EDR
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=m.chen src_ip=10.20.1.14 host=WS-HR-022 reason=invalid_password
+[2026-12-18T13:44:40+00:00] event_id=EVT-00518 source=EDR
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=analyst01 src_ip=10.20.3.40 host=VPN-GW-01 reason=invalid_password
+[2026-12-18T13:45:20+00:00] event_id=EVT-00519 source=Proxy
+type=FILE_READ severity=INFO message=“File accessed” user=analyst01
+src_ip=10.20.4.11 host=WS-HR-022 path=C:.user-review.docx action=read
+[2026-12-18T13:46:00+00:00] event_id=EVT-00520 source=VPN
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=analyst01 src_ip=10.20.1.14 assigned_ip=10.20.9.116
+[2026-12-18T13:46:40+00:00] event_id=EVT-00521 source=Windows-Security
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=j.smith src_ip=10.20.4.11 assigned_ip=10.20.9.19
+[2026-12-18T13:47:20+00:00] event_id=EVT-00522 source=Proxy
+type=PROCESS_START severity=INFO message=“Process started” user=m.chen
+host=SRV-FILE-01 process=chrome.exe pid=2063 [2026-12-18T13:48:00+00:00]
+event_id=EVT-00523 source=EDR type=DNS_QUERY severity=INFO message=“DNS
+query observed” host=VPN-GW-01 user=m.chen
+query=intranet.northstar-example.test [2026-12-18T13:48:40+00:00]
+event_id=EVT-00524 source=VPN type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=analyst01 src_ip=10.20.4.11
+assigned_ip=10.20.9.100 [2026-12-18T13:49:20+00:00] event_id=EVT-00525
+source=Windows-Security type=DNS_QUERY severity=INFO message=“DNS query
+observed” host=VPN-GW-01 user=finance.user
+query=mail.northstar-example.test [2026-12-18T13:50:00+00:00]
+event_id=EVT-00526 source=EDR type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=analyst01 src_ip=10.20.3.40
+assigned_ip=10.20.9.99 [2026-12-18T13:50:40+00:00] event_id=EVT-00527
+source=EDR type=VPN_CONNECT severity=INFO message=“VPN connection
+established” user=admin.ops src_ip=10.20.1.14 assigned_ip=10.20.9.139
+[2026-12-18T13:51:20+00:00] event_id=EVT-00528 source=File-Audit
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=m.chen src_ip=10.20.1.14 assigned_ip=10.20.9.96
+[2026-12-18T13:52:00+00:00] event_id=EVT-00529 source=Mail-Audit
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=svc-backup src_ip=10.20.1.14 assigned_ip=10.20.9.210
+[2026-12-18T13:52:40+00:00] event_id=EVT-00530 source=Proxy
+type=FILE_READ severity=INFO message=“File accessed” user=admin.ops
+src_ip=10.20.4.11 host=WS-FIN-014 path=C:.user-review.docx action=read
+[2026-12-18T13:53:20+00:00] event_id=EVT-00531 source=Proxy
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=analyst01 src_ip=10.20.2.18 host=WS-HR-022 method=Kerberos
+[2026-12-18T13:54:00+00:00] event_id=EVT-00532 source=VPN type=FILE_READ
+severity=INFO message=“File accessed” user=admin.ops src_ip=10.20.1.14
+host=SRV-FILE-01 path=\SRV-FILE-01-list.csv action=read
+[2026-12-18T13:54:40+00:00] event_id=EVT-00533 source=Mail-Audit
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=finance.user src_ip=10.20.1.22 host=SRV-FILE-01 method=Kerberos
+[2026-12-18T13:55:20+00:00] event_id=EVT-00534 source=File-Audit
+type=FILE_READ severity=INFO message=“File accessed” user=finance.user
+src_ip=10.20.1.22 host=WS-HR-022 path=\SRV-FILE-01-list.csv action=read
+[2026-12-18T13:56:00+00:00] event_id=EVT-00535 source=Windows-Security
+type=PROCESS_START severity=INFO message=“Process started” user=j.smith
+host=WS-HR-022 process=7z.exe pid=2897 [2026-12-18T13:56:40+00:00]
+event_id=EVT-00536 source=Proxy type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=m.chen src_ip=10.20.1.14
+host=SRV-APP-02 method=Kerberos [2026-12-18T13:57:20+00:00]
+event_id=EVT-00537 source=Windows-Security type=FILE_READ severity=INFO
+message=“File accessed” user=j.smith src_ip=10.20.2.18 host=WS-HR-022
+path=C:.user-review.docx action=read [2026-12-18T13:58:00+00:00]
+event_id=EVT-00538 source=Proxy type=DNS_QUERY severity=INFO
+message=“DNS query observed” host=VPN-GW-01 user=analyst01
+query=files.northstar-example.test [2026-12-18T13:58:40+00:00]
+event_id=EVT-00539 source=File-Audit type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=finance.user src_ip=10.20.1.22
+host=WS-HR-022 method=Kerberos [2026-12-18T13:59:20+00:00]
+event_id=EVT-00540 source=File-Audit type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=analyst01 src_ip=10.20.3.40
+host=WS-FIN-014 method=Kerberos [2026-12-18T14:00:00+00:00]
+event_id=EVT-00541 source=File-Audit type=FILE_READ severity=INFO
+message=“File accessed” user=admin.ops src_ip=10.20.4.11 host=SRV-APP-02
+path=\SRV-FILE-01-2027.xlsx action=read [2026-12-18T14:00:40+00:00]
+event_id=EVT-00542 source=Mail-Audit type=FILE_READ severity=INFO
+message=“File accessed” user=svc-backup src_ip=10.20.3.40
+host=WS-FIN-014 path=\SRV-FILE-01-list.csv action=read
+[2026-12-18T14:01:20+00:00] event_id=EVT-00543 source=VPN
+type=PROCESS_START severity=INFO message=“Process started” user=j.smith
+host=SRV-FILE-01 process=outlook.exe pid=2070
+[2026-12-18T14:02:00+00:00] event_id=EVT-00544 source=File-Audit
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=SRV-FILE-01 user=m.chen query=updates.vendor-example.test
+[2026-12-18T14:02:40+00:00] event_id=EVT-00545 source=Mail-Audit
+type=PROCESS_START severity=INFO message=“Process started”
+user=analyst01 host=SRV-FILE-01 process=powershell.exe pid=7773
+[2026-12-18T14:03:20+00:00] event_id=EVT-00546 source=File-Audit
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=svc-backup src_ip=10.20.2.18 host=WS-FIN-014
+reason=invalid_password [2026-12-18T14:04:00+00:00] event_id=EVT-00547
+source=VPN type=PROCESS_START severity=INFO message=“Process started”
+user=admin.ops host=WS-FIN-014 process=powershell.exe pid=8584
+[2026-12-18T14:04:40+00:00] event_id=EVT-00548 source=Windows-Security
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=SRV-APP-02 user=m.chen query=files.northstar-example.test
+[2026-12-18T14:05:20+00:00] event_id=EVT-00549 source=EDR
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=j.smith src_ip=10.20.4.11 assigned_ip=10.20.9.167
+[2026-12-18T14:06:00+00:00] event_id=EVT-00550 source=Windows-Security
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=svc-backup src_ip=10.20.1.22 assigned_ip=10.20.9.159
+[2026-12-18T14:06:40+00:00] event_id=EVT-00551 source=Proxy
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=finance.user src_ip=10.20.3.40 host=VPN-GW-01
+reason=invalid_password [2026-12-18T14:07:20+00:00] event_id=EVT-00552
+source=Mail-Audit type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=analyst01 src_ip=10.20.1.14
+host=SRV-FILE-01 reason=invalid_password [2026-12-18T14:08:00+00:00]
+event_id=EVT-00553 source=VPN type=PROCESS_START severity=INFO
+message=“Process started” user=finance.user host=WS-HR-022
+process=explorer.exe pid=7301 [2026-12-18T14:08:40+00:00]
+event_id=EVT-00554 source=Mail-Audit type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=j.smith src_ip=10.20.1.14
+assigned_ip=10.20.9.174 [2026-12-18T14:09:20+00:00] event_id=EVT-00555
+source=VPN type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=VPN-GW-01 user=svc-backup query=updates.vendor-example.test
+[2026-12-18T14:10:00+00:00] event_id=EVT-00556 source=Windows-Security
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=j.smith src_ip=10.20.4.11 host=SRV-APP-02 method=Kerberos
+[2026-12-18T14:10:40+00:00] event_id=EVT-00557 source=Proxy
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=analyst01 src_ip=10.20.3.40 assigned_ip=10.20.9.144
+[2026-12-18T14:11:20+00:00] event_id=EVT-00558 source=Windows-Security
+type=DNS_QUERY severity=INFO message=“DNS query observed” host=VPN-GW-01
+user=svc-backup query=updates.vendor-example.test
+[2026-12-18T14:12:00+00:00] event_id=EVT-00559 source=EDR type=FILE_READ
+severity=INFO message=“File accessed” user=admin.ops src_ip=10.20.4.11
+host=VPN-GW-01 path=C:.user-review.docx action=read
+[2026-12-18T14:12:40+00:00] event_id=EVT-00560 source=File-Audit
+type=FILE_READ severity=INFO message=“File accessed” user=admin.ops
+src_ip=10.20.3.40 host=SRV-FILE-01 path=\SRV-FILE-01-2027.xlsx
+action=read [2026-12-18T14:13:20+00:00] event_id=EVT-00561 source=EDR
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=finance.user src_ip=10.20.1.14 assigned_ip=10.20.9.198
+[2026-12-18T14:14:00+00:00] event_id=EVT-00562 source=Proxy
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=analyst01 src_ip=10.20.3.40 host=SRV-FILE-01 method=Kerberos
+[2026-12-18T14:14:40+00:00] event_id=EVT-00563 source=File-Audit
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=WS-FIN-014 user=m.chen query=updates.vendor-example.test
+[2026-12-18T14:15:20+00:00] event_id=EVT-00564 source=Mail-Audit
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=SRV-APP-02 user=j.smith query=mail.northstar-example.test
+[2026-12-18T14:16:00+00:00] event_id=EVT-00565 source=Windows-Security
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=svc-backup src_ip=10.20.3.40 assigned_ip=10.20.9.219
+[2026-12-18T14:16:40+00:00] event_id=EVT-00566 source=Mail-Audit
+type=PROCESS_START severity=INFO message=“Process started”
+user=analyst01 host=WS-HR-022 process=excel.exe pid=8803
+[2026-12-18T14:17:20+00:00] event_id=EVT-00567 source=File-Audit
+type=PROCESS_START severity=INFO message=“Process started” user=m.chen
+host=WS-HR-022 process=excel.exe pid=8353 [2026-12-18T14:18:00+00:00]
+event_id=EVT-00568 source=Proxy type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=analyst01 src_ip=10.20.4.11
+assigned_ip=10.20.9.35 [2026-12-18T14:18:40+00:00] event_id=EVT-00569
+source=EDR type=PROCESS_START severity=INFO message=“Process started”
+user=admin.ops host=VPN-GW-01 process=7z.exe pid=4193
+[2026-12-18T14:19:20+00:00] event_id=EVT-00570 source=Proxy
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=analyst01 src_ip=10.20.1.14 host=WS-FIN-014 method=Kerberos
+[2026-12-18T14:20:00+00:00] event_id=EVT-00571 source=VPN type=DNS_QUERY
+severity=INFO message=“DNS query observed” host=WS-FIN-014 user=j.smith
+query=intranet.northstar-example.test [2026-12-18T14:20:40+00:00]
+event_id=EVT-00572 source=Proxy type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=svc-backup src_ip=10.20.1.22
+host=VPN-GW-01 method=Kerberos [2026-12-18T14:21:20+00:00]
+event_id=EVT-00573 source=Proxy type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=svc-backup src_ip=10.20.2.18
+host=SRV-FILE-01 reason=invalid_password [2026-12-18T14:22:00+00:00]
+event_id=EVT-00574 source=EDR type=PROCESS_START severity=INFO
+message=“Process started” user=j.smith host=SRV-APP-02
+process=powershell.exe pid=7432 [2026-12-18T14:22:40+00:00]
+event_id=EVT-00575 source=File-Audit type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=svc-backup src_ip=10.20.4.11
+assigned_ip=10.20.9.156 [2026-12-18T14:23:20+00:00] event_id=EVT-00576
+source=File-Audit type=PROCESS_START severity=INFO message=“Process
+started” user=m.chen host=SRV-APP-02 process=7z.exe pid=1014
+[2026-12-18T14:24:00+00:00] event_id=EVT-00577 source=Windows-Security
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=m.chen src_ip=10.20.4.11 host=SRV-APP-02 method=Kerberos
+[2026-12-18T14:24:40+00:00] event_id=EVT-00578 source=File-Audit
+type=PROCESS_START severity=INFO message=“Process started”
+user=finance.user host=WS-HR-022 process=outlook.exe pid=6880
+[2026-12-18T14:25:20+00:00] event_id=EVT-00579 source=Windows-Security
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=WS-FIN-014 user=admin.ops query=files.northstar-example.test
+[2026-12-18T14:26:00+00:00] event_id=EVT-00580 source=VPN
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=svc-backup src_ip=10.20.2.18 assigned_ip=10.20.9.198
+[2026-12-18T14:26:40+00:00] event_id=EVT-00581 source=Mail-Audit
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=j.smith src_ip=10.20.1.22 host=WS-FIN-014 method=Kerberos
+[2026-12-18T14:27:20+00:00] event_id=EVT-00582 source=File-Audit
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=finance.user src_ip=10.20.1.14 host=SRV-APP-02 method=Kerberos
+[2026-12-18T14:28:00+00:00] event_id=EVT-00583 source=File-Audit
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=admin.ops src_ip=10.20.3.40 assigned_ip=10.20.9.135
+[2026-12-18T14:28:40+00:00] event_id=EVT-00584 source=Windows-Security
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=analyst01 src_ip=10.20.4.11 host=SRV-APP-02 method=Kerberos
+[2026-12-18T14:29:20+00:00] event_id=EVT-00585 source=VPN type=DNS_QUERY
+severity=INFO message=“DNS query observed” host=VPN-GW-01
+user=svc-backup query=updates.vendor-example.test
+[2026-12-18T14:30:00+00:00] event_id=EVT-00586 source=Proxy
+type=FILE_READ severity=INFO message=“File accessed” user=svc-backup
+src_ip=10.20.3.40 host=SRV-FILE-01 path=C:.xlsx action=read
+[2026-12-18T14:30:40+00:00] event_id=EVT-00587 source=Windows-Security
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=analyst01 src_ip=10.20.2.18 host=WS-FIN-014 reason=invalid_password
+[2026-12-18T14:31:20+00:00] event_id=EVT-00588 source=File-Audit
+type=PROCESS_START severity=INFO message=“Process started” user=j.smith
+host=WS-FIN-014 process=outlook.exe pid=8978 [2026-12-18T14:32:00+00:00]
+event_id=EVT-00589 source=Mail-Audit type=PROCESS_START severity=INFO
+message=“Process started” user=admin.ops host=VPN-GW-01 process=7z.exe
+pid=3079 [2026-12-18T14:32:40+00:00] event_id=EVT-00590 source=Proxy
+type=DNS_QUERY severity=INFO message=“DNS query observed” host=WS-HR-022
+user=svc-backup query=updates.vendor-example.test
+[2026-12-18T14:33:20+00:00] event_id=EVT-00591 source=EDR type=DNS_QUERY
+severity=INFO message=“DNS query observed” host=SRV-APP-02 user=m.chen
+query=intranet.northstar-example.test [2026-12-18T14:34:00+00:00]
+event_id=EVT-00592 source=Mail-Audit type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=finance.user src_ip=10.20.3.40
+assigned_ip=10.20.9.131 [2026-12-18T14:34:40+00:00] event_id=EVT-00593
+source=Mail-Audit type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=j.smith src_ip=10.20.1.14
+host=WS-HR-022 method=Kerberos [2026-12-18T14:35:20+00:00]
+event_id=EVT-00594 source=File-Audit type=DNS_QUERY severity=INFO
+message=“DNS query observed” host=WS-FIN-014 user=analyst01
+query=updates.vendor-example.test [2026-12-18T14:36:00+00:00]
+event_id=EVT-00595 source=VPN type=FILE_READ severity=INFO message=“File
+accessed” user=svc-backup src_ip=10.20.4.11 host=VPN-GW-01
+path=\SRV-FILE-01-list.csv action=read [2026-12-18T14:36:40+00:00]
+event_id=EVT-00596 source=EDR type=PROCESS_START severity=INFO
+message=“Process started” user=admin.ops host=SRV-APP-02
+process=outlook.exe pid=8716 [2026-12-18T14:37:20+00:00]
+event_id=EVT-00597 source=Windows-Security type=FILE_READ severity=INFO
+message=“File accessed” user=svc-backup src_ip=10.20.3.40 host=WS-HR-022
+path=C:-summary.csv action=read [2026-12-18T14:38:00+00:00]
+event_id=EVT-00598 source=VPN type=FILE_READ severity=INFO message=“File
+accessed” user=admin.ops src_ip=10.20.1.14 host=VPN-GW-01
+path=C:-summary.csv action=read [2026-12-18T14:38:40+00:00]
+event_id=EVT-00599 source=EDR type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=m.chen src_ip=10.20.1.22
+assigned_ip=10.20.9.65 [2026-12-18T14:39:20+00:00] event_id=EVT-00600
+source=EDR type=AUTH_SUCCESS severity=INFO message=“Authentication
+successful” user=svc-backup src_ip=10.20.2.18 host=SRV-APP-02
+method=Kerberos [2026-12-18T14:40:00+00:00] event_id=EVT-00601
+source=File-Audit type=PROCESS_START severity=INFO message=“Process
+started” user=j.smith host=VPN-GW-01 process=outlook.exe pid=8711
+[2026-12-18T14:40:40+00:00] event_id=EVT-00602 source=VPN
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=analyst01 src_ip=10.20.3.40 host=SRV-APP-02 reason=invalid_password
+[2026-12-18T14:41:20+00:00] event_id=EVT-00603 source=File-Audit
+type=PROCESS_START severity=INFO message=“Process started”
+user=admin.ops host=WS-FIN-014 process=explorer.exe pid=8524
+[2026-12-18T14:42:00+00:00] event_id=EVT-00604 source=Windows-Security
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=svc-backup src_ip=10.20.2.18 assigned_ip=10.20.9.145
+[2026-12-18T14:42:40+00:00] event_id=EVT-00605 source=EDR
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=m.chen src_ip=10.20.2.18 assigned_ip=10.20.9.24
+[2026-12-18T14:43:20+00:00] event_id=EVT-00606 source=EDR
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=admin.ops src_ip=10.20.1.14 host=SRV-FILE-01 method=Kerberos
+[2026-12-18T14:44:00+00:00] event_id=EVT-00607 source=File-Audit
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=admin.ops src_ip=10.20.4.11 assigned_ip=10.20.9.132
+[2026-12-18T14:44:40+00:00] event_id=EVT-00608 source=Proxy
+type=FILE_READ severity=INFO message=“File accessed” user=finance.user
+src_ip=10.20.1.22 host=WS-HR-022 path=\SRV-FILE-01-2027.xlsx action=read
+[2026-12-18T14:45:20+00:00] event_id=EVT-00609 source=File-Audit
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=SRV-APP-02 user=svc-backup query=updates.vendor-example.test
+[2026-12-18T14:46:00+00:00] event_id=EVT-00610 source=Windows-Security
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=analyst01 src_ip=10.20.3.40 host=WS-HR-022 method=Kerberos
+[2026-12-18T14:46:40+00:00] event_id=EVT-00611 source=Mail-Audit
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=admin.ops src_ip=10.20.3.40 host=WS-HR-022 reason=invalid_password
+[2026-12-18T14:47:20+00:00] event_id=EVT-00612 source=File-Audit
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=m.chen src_ip=10.20.3.40 assigned_ip=10.20.9.143
+[2026-12-18T14:48:00+00:00] event_id=EVT-00613 source=Proxy
+type=FILE_READ severity=INFO message=“File accessed” user=m.chen
+src_ip=10.20.4.11 host=SRV-APP-02 path=\SRV-FILE-01-2027.xlsx
+action=read [2026-12-18T14:48:40+00:00] event_id=EVT-00614 source=EDR
+type=PROCESS_START severity=INFO message=“Process started” user=j.smith
+host=SRV-FILE-01 process=excel.exe pid=1775 [2026-12-18T14:49:20+00:00]
+event_id=EVT-00615 source=EDR type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=j.smith src_ip=10.20.2.18
+host=VPN-GW-01 reason=invalid_password [2026-12-18T14:50:00+00:00]
+event_id=EVT-00616 source=EDR type=FILE_READ severity=INFO message=“File
+accessed” user=j.smith src_ip=10.20.2.18 host=SRV-APP-02
+path=C:-summary.csv action=read [2026-12-18T14:50:40+00:00]
+event_id=EVT-00617 source=File-Audit type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=j.smith src_ip=10.20.2.18
+host=VPN-GW-01 method=Kerberos [2026-12-18T14:51:20+00:00]
+event_id=EVT-00618 source=Proxy type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=finance.user src_ip=10.20.2.18
+assigned_ip=10.20.9.123 [2026-12-18T14:52:00+00:00] event_id=EVT-00619
+source=Mail-Audit type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=admin.ops src_ip=10.20.3.40
+host=WS-FIN-014 method=Kerberos [2026-12-18T14:52:40+00:00]
+event_id=EVT-00620 source=EDR type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=m.chen src_ip=10.20.2.18
+host=WS-FIN-014 method=Kerberos [2026-12-18T14:53:20+00:00]
+event_id=EVT-00621 source=File-Audit type=PROCESS_START severity=INFO
+message=“Process started” user=svc-backup host=WS-FIN-014
+process=chrome.exe pid=6206 [2026-12-18T14:54:00+00:00]
+event_id=EVT-00622 source=Windows-Security type=FILE_READ severity=INFO
+message=“File accessed” user=svc-backup src_ip=10.20.3.40
+host=SRV-FILE-01 path=C:.xlsx action=read [2026-12-18T14:54:40+00:00]
+event_id=EVT-00623 source=VPN type=PROCESS_START severity=INFO
+message=“Process started” user=j.smith host=SRV-APP-02
+process=explorer.exe pid=7944 [2026-12-18T14:55:20+00:00]
+event_id=EVT-00624 source=Mail-Audit type=DNS_QUERY severity=INFO
+message=“DNS query observed” host=SRV-FILE-01 user=j.smith
+query=intranet.northstar-example.test [2026-12-18T14:56:00+00:00]
+event_id=EVT-00625 source=Windows-Security type=VPN_CONNECT
+severity=INFO message=“VPN connection established” user=j.smith
+src_ip=10.20.3.40 assigned_ip=10.20.9.135 [2026-12-18T14:56:40+00:00]
+event_id=EVT-00626 source=Proxy type=PROCESS_START severity=INFO
+message=“Process started” user=m.chen host=VPN-GW-01 process=7z.exe
+pid=8593 [2026-12-18T14:57:20+00:00] event_id=EVT-00627
+source=Windows-Security type=VPN_CONNECT severity=INFO message=“VPN
+connection established” user=admin.ops src_ip=10.20.1.14
+assigned_ip=10.20.9.17 [2026-12-18T14:58:00+00:00] event_id=EVT-00628
+source=File-Audit type=DNS_QUERY severity=INFO message=“DNS query
+observed” host=SRV-APP-02 user=m.chen query=updates.vendor-example.test
+[2026-12-18T14:58:40+00:00] event_id=EVT-00629 source=Mail-Audit
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=analyst01 src_ip=10.20.4.11 assigned_ip=10.20.9.91
+[2026-12-18T14:59:20+00:00] event_id=EVT-00630 source=Proxy
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=admin.ops src_ip=10.20.2.18 host=WS-HR-022 reason=invalid_password
+[2026-12-18T15:00:00+00:00] event_id=EVT-00631 source=Proxy
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=finance.user src_ip=10.20.4.11 host=WS-FIN-014
+reason=invalid_password [2026-12-18T15:00:40+00:00] event_id=EVT-00632
+source=Mail-Audit type=DNS_QUERY severity=INFO message=“DNS query
+observed” host=SRV-FILE-01 user=admin.ops
+query=intranet.northstar-example.test [2026-12-18T15:01:20+00:00]
+event_id=EVT-00633 source=EDR type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=svc-backup src_ip=10.20.1.22
+host=SRV-FILE-01 method=Kerberos [2026-12-18T15:02:00+00:00]
+event_id=EVT-00634 source=File-Audit type=PROCESS_START severity=INFO
+message=“Process started” user=finance.user host=VPN-GW-01
+process=outlook.exe pid=2909 [2026-12-18T15:02:40+00:00]
+event_id=EVT-00635 source=VPN type=DNS_QUERY severity=INFO message=“DNS
+query observed” host=WS-HR-022 user=m.chen
+query=files.northstar-example.test [2026-12-18T15:03:20+00:00]
+event_id=EVT-00636 source=Windows-Security type=FILE_READ severity=INFO
+message=“File accessed” user=j.smith src_ip=10.20.1.22 host=WS-HR-022
+path=C:-summary.csv action=read [2026-12-18T15:04:00+00:00]
+event_id=EVT-00637 source=Mail-Audit type=PROCESS_START severity=INFO
+message=“Process started” user=analyst01 host=WS-FIN-014
+process=explorer.exe pid=2766 [2026-12-18T15:04:40+00:00]
+event_id=EVT-00638 source=VPN type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=analyst01 src_ip=10.20.1.14
+host=SRV-FILE-01 method=Kerberos [2026-12-18T15:05:20+00:00]
+event_id=EVT-00639 source=File-Audit type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=j.smith src_ip=10.20.1.14
+host=SRV-FILE-01 method=Kerberos [2026-12-18T15:06:00+00:00]
+event_id=EVT-00640 source=VPN type=DNS_QUERY severity=INFO message=“DNS
+query observed” host=WS-HR-022 user=finance.user
+query=mail.northstar-example.test [2026-12-18T15:06:40+00:00]
+event_id=EVT-00641 source=File-Audit type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=finance.user src_ip=10.20.1.14
+host=WS-FIN-014 reason=invalid_password [2026-12-18T15:07:20+00:00]
+event_id=EVT-00642 source=Windows-Security type=PROCESS_START
+severity=INFO message=“Process started” user=analyst01 host=WS-HR-022
+process=explorer.exe pid=9425 [2026-12-18T15:08:00+00:00]
+event_id=EVT-00643 source=Mail-Audit type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=svc-backup src_ip=10.20.4.11
+host=WS-FIN-014 reason=invalid_password [2026-12-18T15:08:40+00:00]
+event_id=EVT-00644 source=VPN type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=m.chen src_ip=10.20.4.11
+assigned_ip=10.20.9.119 [2026-12-18T15:09:20+00:00] event_id=EVT-00645
+source=File-Audit type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=analyst01 src_ip=10.20.2.18
+host=SRV-APP-02 reason=invalid_password [2026-12-18T15:10:00+00:00]
+event_id=EVT-00646 source=Proxy type=PROCESS_START severity=INFO
+message=“Process started” user=analyst01 host=WS-FIN-014 process=7z.exe
+pid=2666 [2026-12-18T15:10:40+00:00] event_id=EVT-00647
+source=File-Audit type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=j.smith src_ip=10.20.3.40
+host=VPN-GW-01 method=Kerberos [2026-12-18T15:11:20+00:00]
+event_id=EVT-00648 source=Proxy type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=svc-backup src_ip=10.20.3.40
+assigned_ip=10.20.9.41 [2026-12-18T15:12:00+00:00] event_id=EVT-00649
+source=VPN type=VPN_CONNECT severity=INFO message=“VPN connection
+established” user=svc-backup src_ip=10.20.1.22 assigned_ip=10.20.9.16
+[2026-12-18T15:12:40+00:00] event_id=EVT-00650 source=Mail-Audit
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=svc-backup src_ip=10.20.2.18 host=VPN-GW-01 reason=invalid_password
+[2026-12-18T15:13:20+00:00] event_id=EVT-00651 source=Mail-Audit
+type=PROCESS_START severity=INFO message=“Process started” user=j.smith
+host=SRV-FILE-01 process=excel.exe pid=6629 [2026-12-18T15:14:00+00:00]
+event_id=EVT-00652 source=Proxy type=PROCESS_START severity=INFO
+message=“Process started” user=svc-backup host=SRV-FILE-01
+process=outlook.exe pid=1538 [2026-12-18T15:14:40+00:00]
+event_id=EVT-00653 source=File-Audit type=PROCESS_START severity=INFO
+message=“Process started” user=admin.ops host=WS-HR-022
+process=excel.exe pid=7374 [2026-12-18T15:15:20+00:00]
+event_id=EVT-00654 source=Mail-Audit type=PROCESS_START severity=INFO
+message=“Process started” user=finance.user host=VPN-GW-01
+process=powershell.exe pid=3560 [2026-12-18T15:16:00+00:00]
+event_id=EVT-00655 source=EDR type=FILE_READ severity=INFO message=“File
+accessed” user=finance.user src_ip=10.20.2.18 host=SRV-FILE-01
+path=C:.xlsx action=read [2026-12-18T15:16:40+00:00] event_id=EVT-00656
+source=VPN type=AUTH_SUCCESS severity=INFO message=“Authentication
+successful” user=analyst01 src_ip=10.20.3.40 host=SRV-FILE-01
+method=Kerberos [2026-12-18T15:17:20+00:00] event_id=EVT-00657
+source=Windows-Security type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=j.smith src_ip=10.20.4.11
+host=SRV-FILE-01 method=Kerberos [2026-12-18T15:18:00+00:00]
+event_id=EVT-00658 source=EDR type=DNS_QUERY severity=INFO message=“DNS
+query observed” host=SRV-APP-02 user=svc-backup
+query=updates.vendor-example.test [2026-12-18T15:18:40+00:00]
+event_id=EVT-00659 source=File-Audit type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=svc-backup src_ip=10.20.4.11
+host=SRV-FILE-01 method=Kerberos [2026-12-18T15:19:20+00:00]
+event_id=EVT-00660 source=VPN type=FILE_READ severity=INFO message=“File
+accessed” user=m.chen src_ip=10.20.4.11 host=WS-HR-022
+path=\SRV-FILE-01-2027.xlsx action=read [2026-12-18T15:20:00+00:00]
+event_id=EVT-00661 source=Proxy type=FILE_READ severity=INFO
+message=“File accessed” user=m.chen src_ip=10.20.1.14 host=SRV-FILE-01
+path=C:.user-review.docx action=read [2026-12-18T15:20:40+00:00]
+event_id=EVT-00662 source=EDR type=DNS_QUERY severity=INFO message=“DNS
+query observed” host=WS-FIN-014 user=m.chen
+query=files.northstar-example.test [2026-12-18T15:21:20+00:00]
+event_id=EVT-00663 source=EDR type=FILE_READ severity=INFO message=“File
+accessed” user=m.chen src_ip=10.20.4.11 host=SRV-APP-02
+path=C:-summary.csv action=read [2026-12-18T15:22:00+00:00]
+event_id=EVT-00664 source=EDR type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=j.smith src_ip=10.20.4.11
+host=WS-FIN-014 reason=invalid_password [2026-12-18T15:22:40+00:00]
+event_id=EVT-00665 source=Proxy type=DNS_QUERY severity=INFO
+message=“DNS query observed” host=VPN-GW-01 user=svc-backup
+query=mail.northstar-example.test [2026-12-18T15:23:20+00:00]
+event_id=EVT-00666 source=EDR type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=svc-backup src_ip=10.20.2.18
+host=SRV-APP-02 method=Kerberos [2026-12-18T15:24:00+00:00]
+event_id=EVT-00667 source=Mail-Audit type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=j.smith src_ip=10.20.1.22
+host=SRV-APP-02 method=Kerberos [2026-12-18T15:24:40+00:00]
+event_id=EVT-00668 source=File-Audit type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=svc-backup src_ip=10.20.1.22
+host=WS-FIN-014 reason=invalid_password [2026-12-18T15:25:20+00:00]
+event_id=EVT-00669 source=Windows-Security type=AUTH_SUCCESS
+severity=INFO message=“Authentication successful” user=analyst01
+src_ip=10.20.1.14 host=SRV-APP-02 method=Kerberos
+[2026-12-18T15:26:00+00:00] event_id=EVT-00670 source=EDR
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=svc-backup src_ip=10.20.1.22 host=WS-HR-022 method=Kerberos
+[2026-12-18T15:26:40+00:00] event_id=EVT-00671 source=File-Audit
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=m.chen src_ip=10.20.1.14 host=SRV-APP-02 reason=invalid_password
+[2026-12-18T15:27:20+00:00] event_id=EVT-00672 source=EDR
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=admin.ops src_ip=10.20.3.40 host=WS-HR-022 reason=invalid_password
+[2026-12-18T15:28:00+00:00] event_id=EVT-00673 source=VPN type=FILE_READ
+severity=INFO message=“File accessed” user=analyst01 src_ip=10.20.4.11
+host=SRV-APP-02 path=C:.xlsx action=read [2026-12-18T15:28:40+00:00]
+event_id=EVT-00674 source=EDR type=FILE_READ severity=INFO message=“File
+accessed” user=m.chen src_ip=10.20.2.18 host=SRV-APP-02 path=C:.xlsx
+action=read [2026-12-18T15:29:20+00:00] event_id=EVT-00675 source=Proxy
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=svc-backup src_ip=10.20.2.18 assigned_ip=10.20.9.110
+[2026-12-18T15:30:00+00:00] event_id=EVT-00676 source=Proxy
+type=FILE_READ severity=INFO message=“File accessed” user=m.chen
+src_ip=10.20.1.22 host=WS-FIN-014 path=C:-summary.csv action=read
+[2026-12-18T15:30:40+00:00] event_id=EVT-00677 source=Windows-Security
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=analyst01 src_ip=10.20.3.40 assigned_ip=10.20.9.139
+[2026-12-18T15:31:20+00:00] event_id=EVT-00678 source=File-Audit
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=m.chen src_ip=10.20.4.11 assigned_ip=10.20.9.23
+[2026-12-18T15:32:00+00:00] event_id=EVT-00679 source=Windows-Security
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=admin.ops src_ip=10.20.3.40 assigned_ip=10.20.9.157
+[2026-12-18T15:32:40+00:00] event_id=EVT-00680 source=VPN type=DNS_QUERY
+severity=INFO message=“DNS query observed” host=WS-HR-022 user=analyst01
+query=files.northstar-example.test [2026-12-18T15:33:20+00:00]
+event_id=EVT-00681 source=EDR type=FILE_READ severity=INFO message=“File
+accessed” user=m.chen src_ip=10.20.4.11 host=WS-HR-022
+path=\SRV-FILE-01-2027.xlsx action=read [2026-12-18T15:34:00+00:00]
+event_id=EVT-00682 source=VPN type=DNS_QUERY severity=INFO message=“DNS
+query observed” host=WS-FIN-014 user=j.smith
+query=intranet.northstar-example.test [2026-12-18T15:34:40+00:00]
+event_id=EVT-00683 source=Windows-Security type=PROCESS_START
+severity=INFO message=“Process started” user=analyst01 host=SRV-APP-02
+process=excel.exe pid=3445 [2026-12-18T15:35:20+00:00]
+event_id=EVT-00684 source=Mail-Audit type=PROCESS_START severity=INFO
+message=“Process started” user=analyst01 host=VPN-GW-01
+process=outlook.exe pid=4677 [2026-12-18T15:36:00+00:00]
+event_id=EVT-00685 source=VPN type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=svc-backup src_ip=10.20.3.40
+host=WS-HR-022 reason=invalid_password [2026-12-18T15:36:40+00:00]
+event_id=EVT-00686 source=Windows-Security type=AUTH_FAILURE
+severity=WARN message=“Authentication failed” user=analyst01
+src_ip=10.20.2.18 host=SRV-FILE-01 reason=invalid_password
+[2026-12-18T15:37:20+00:00] event_id=EVT-00687 source=Proxy
+type=FILE_READ severity=INFO message=“File accessed” user=analyst01
+src_ip=10.20.1.22 host=SRV-APP-02 path=\SRV-FILE-01-list.csv action=read
+[2026-12-18T15:38:00+00:00] event_id=EVT-00688 source=EDR
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=analyst01 src_ip=10.20.4.11 host=WS-FIN-014 method=Kerberos
+[2026-12-18T15:38:40+00:00] event_id=EVT-00689 source=EDR type=FILE_READ
+severity=INFO message=“File accessed” user=admin.ops src_ip=10.20.1.14
+host=WS-FIN-014 path=C:.user-review.docx action=read
+[2026-12-18T15:39:20+00:00] event_id=EVT-00690 source=File-Audit
+type=FILE_READ severity=INFO message=“File accessed” user=analyst01
+src_ip=10.20.1.22 host=VPN-GW-01 path=C:-summary.csv action=read
+[2026-12-18T15:40:00+00:00] event_id=EVT-00691 source=Mail-Audit
+type=FILE_READ severity=INFO message=“File accessed” user=finance.user
+src_ip=10.20.1.22 host=SRV-APP-02 path=C:.xlsx action=read
+[2026-12-18T15:40:40+00:00] event_id=EVT-00692 source=VPN type=FILE_READ
+severity=INFO message=“File accessed” user=m.chen src_ip=10.20.4.11
+host=SRV-FILE-01 path=C:.user-review.docx action=read
+[2026-12-18T15:41:20+00:00] event_id=EVT-00693 source=File-Audit
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=finance.user src_ip=10.20.1.14 host=SRV-APP-02
+reason=invalid_password [2026-12-18T15:42:00+00:00] event_id=EVT-00694
+source=VPN type=PROCESS_START severity=INFO message=“Process started”
+user=svc-backup host=SRV-APP-02 process=chrome.exe pid=6841
+[2026-12-18T15:42:40+00:00] event_id=EVT-00695 source=EDR
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=analyst01 src_ip=10.20.1.14 host=SRV-FILE-01
+reason=invalid_password [2026-12-18T15:43:20+00:00] event_id=EVT-00696
+source=Windows-Security type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=analyst01 src_ip=10.20.4.11
+host=VPN-GW-01 reason=invalid_password [2026-12-18T15:44:00+00:00]
+event_id=EVT-00697 source=File-Audit type=FILE_READ severity=INFO
+message=“File accessed” user=m.chen src_ip=10.20.3.40 host=WS-FIN-014
+path=C:.user-review.docx action=read [2026-12-18T15:44:40+00:00]
+event_id=EVT-00698 source=EDR type=DNS_QUERY severity=INFO message=“DNS
+query observed” host=SRV-APP-02 user=svc-backup
+query=updates.vendor-example.test [2026-12-18T15:45:20+00:00]
+event_id=EVT-00699 source=Mail-Audit type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=j.smith src_ip=10.20.1.14
+assigned_ip=10.20.9.33 [2026-12-18T15:46:00+00:00] event_id=EVT-00700
+source=File-Audit type=PROCESS_START severity=INFO message=“Process
+started” user=m.chen host=WS-HR-022 process=outlook.exe pid=4411
+[2026-12-18T15:46:40+00:00] event_id=EVT-00701 source=EDR
+type=PROCESS_START severity=INFO message=“Process started” user=j.smith
+host=WS-FIN-014 process=7z.exe pid=6080 [2026-12-18T15:47:20+00:00]
+event_id=EVT-00702 source=Mail-Audit type=PROCESS_START severity=INFO
+message=“Process started” user=j.smith host=SRV-APP-02 process=excel.exe
+pid=7931 [2026-12-18T15:48:00+00:00] event_id=EVT-00703
+source=Mail-Audit type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=admin.ops src_ip=10.20.1.14
+host=SRV-APP-02 method=Kerberos [2026-12-18T15:48:40+00:00]
+event_id=EVT-00704 source=Proxy type=FILE_READ severity=INFO
+message=“File accessed” user=finance.user src_ip=10.20.1.14
+host=VPN-GW-01 path=\SRV-FILE-01-list.csv action=read
+[2026-12-18T15:49:20+00:00] event_id=EVT-00705 source=Mail-Audit
+type=FILE_READ severity=INFO message=“File accessed” user=j.smith
+src_ip=10.20.3.40 host=VPN-GW-01 path=C:.user-review.docx action=read
+[2026-12-18T15:50:00+00:00] event_id=EVT-00706 source=VPN type=FILE_READ
+severity=INFO message=“File accessed” user=analyst01 src_ip=10.20.4.11
+host=SRV-APP-02 path=\SRV-FILE-01-2027.xlsx action=read
+[2026-12-18T15:50:40+00:00] event_id=EVT-00707 source=File-Audit
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=j.smith src_ip=10.20.1.14 host=SRV-APP-02 method=Kerberos
+[2026-12-18T15:51:20+00:00] event_id=EVT-00708 source=Windows-Security
+type=FILE_READ severity=INFO message=“File accessed” user=svc-backup
+src_ip=10.20.2.18 host=VPN-GW-01 path=C:-summary.csv action=read
+[2026-12-18T15:52:00+00:00] event_id=EVT-00709 source=Mail-Audit
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=svc-backup src_ip=10.20.1.14 host=VPN-GW-01 method=Kerberos
+[2026-12-18T15:52:40+00:00] event_id=EVT-00710 source=Windows-Security
+type=FILE_READ severity=INFO message=“File accessed” user=admin.ops
+src_ip=10.20.3.40 host=VPN-GW-01 path=C:.user-review.docx action=read
+[2026-12-18T15:53:20+00:00] event_id=EVT-00711 source=Mail-Audit
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=j.smith src_ip=10.20.1.14 assigned_ip=10.20.9.71
+[2026-12-18T15:54:00+00:00] event_id=EVT-00712 source=VPN
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=admin.ops src_ip=10.20.1.22 host=VPN-GW-01 method=Kerberos
+[2026-12-18T15:54:40+00:00] event_id=EVT-00713 source=Windows-Security
+type=PROCESS_START severity=INFO message=“Process started”
+user=admin.ops host=SRV-APP-02 process=chrome.exe pid=4975
+[2026-12-18T15:55:20+00:00] event_id=EVT-00714 source=EDR
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=m.chen src_ip=10.20.1.14 assigned_ip=10.20.9.134
+[2026-12-18T15:56:00+00:00] event_id=EVT-00715 source=Proxy
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=finance.user src_ip=10.20.3.40 host=VPN-GW-01
+reason=invalid_password [2026-12-18T15:56:40+00:00] event_id=EVT-00716
+source=Proxy type=AUTH_SUCCESS severity=INFO message=“Authentication
+successful” user=admin.ops src_ip=10.20.3.40 host=SRV-APP-02
+method=Kerberos [2026-12-18T15:57:20+00:00] event_id=EVT-00717
+source=File-Audit type=FILE_READ severity=INFO message=“File accessed”
+user=admin.ops src_ip=10.20.3.40 host=WS-HR-022
+path=\SRV-FILE-01-list.csv action=read [2026-12-18T15:58:00+00:00]
+event_id=EVT-00718 source=File-Audit type=FILE_READ severity=INFO
+message=“File accessed” user=admin.ops src_ip=10.20.1.22 host=SRV-APP-02
+path=\SRV-FILE-01-list.csv action=read [2026-12-18T15:58:40+00:00]
+event_id=EVT-00719 source=Proxy type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=admin.ops src_ip=10.20.3.40
+host=WS-FIN-014 reason=invalid_password [2026-12-18T15:59:20+00:00]
+event_id=EVT-00720 source=Windows-Security type=AUTH_SUCCESS
+severity=INFO message=“Authentication successful” user=j.smith
+src_ip=10.20.4.11 host=WS-HR-022 method=Kerberos
+[2026-12-18T16:00:00+00:00] event_id=EVT-00721 source=Proxy
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=analyst01 src_ip=10.20.3.40 host=SRV-FILE-01 method=Kerberos
+[2026-12-18T16:00:40+00:00] event_id=EVT-00722 source=Windows-Security
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=analyst01 src_ip=10.20.2.18 host=VPN-GW-01 reason=invalid_password
+[2026-12-18T16:01:20+00:00] event_id=EVT-00723 source=Proxy
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=analyst01 src_ip=10.20.4.11 host=VPN-GW-01 method=Kerberos
+[2026-12-18T16:02:00+00:00] event_id=EVT-00724 source=VPN type=DNS_QUERY
+severity=INFO message=“DNS query observed” host=SRV-FILE-01 user=j.smith
+query=mail.northstar-example.test [2026-12-18T16:02:40+00:00]
+event_id=EVT-00725 source=Proxy type=PROCESS_START severity=INFO
+message=“Process started” user=analyst01 host=WS-HR-022
+process=explorer.exe pid=8760 [2026-12-18T16:03:20+00:00]
+event_id=EVT-00726 source=Mail-Audit type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=m.chen src_ip=10.20.2.18
+assigned_ip=10.20.9.114 [2026-12-18T16:04:00+00:00] event_id=EVT-00727
+source=VPN type=PROCESS_START severity=INFO message=“Process started”
+user=finance.user host=SRV-FILE-01 process=outlook.exe pid=9476
+[2026-12-18T16:04:40+00:00] event_id=EVT-00728 source=File-Audit
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=svc-backup src_ip=10.20.3.40 host=WS-FIN-014 method=Kerberos
+[2026-12-18T16:05:20+00:00] event_id=EVT-00729 source=EDR type=FILE_READ
+severity=INFO message=“File accessed” user=finance.user
+src_ip=10.20.2.18 host=SRV-FILE-01 path=C:.xlsx action=read
+[2026-12-18T16:06:00+00:00] event_id=EVT-00730 source=File-Audit
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=finance.user src_ip=10.20.2.18 assigned_ip=10.20.9.109
+[2026-12-18T16:06:40+00:00] event_id=EVT-00731 source=VPN type=DNS_QUERY
+severity=INFO message=“DNS query observed” host=WS-HR-022 user=admin.ops
+query=files.northstar-example.test [2026-12-18T16:07:20+00:00]
+event_id=EVT-00732 source=Proxy type=DNS_QUERY severity=INFO
+message=“DNS query observed” host=WS-FIN-014 user=analyst01
+query=updates.vendor-example.test [2026-12-18T16:08:00+00:00]
+event_id=EVT-00733 source=Mail-Audit type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=m.chen src_ip=10.20.2.18
+host=VPN-GW-01 method=Kerberos [2026-12-18T16:08:40+00:00]
+event_id=EVT-00734 source=File-Audit type=DNS_QUERY severity=INFO
+message=“DNS query observed” host=WS-HR-022 user=m.chen
+query=files.northstar-example.test [2026-12-18T16:09:20+00:00]
+event_id=EVT-00735 source=File-Audit type=DNS_QUERY severity=INFO
+message=“DNS query observed” host=WS-HR-022 user=finance.user
+query=mail.northstar-example.test [2026-12-18T16:10:00+00:00]
+event_id=EVT-00736 source=File-Audit type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=svc-backup src_ip=10.20.1.14
+host=SRV-APP-02 method=Kerberos [2026-12-18T16:10:40+00:00]
+event_id=EVT-00737 source=Mail-Audit type=DNS_QUERY severity=INFO
+message=“DNS query observed” host=SRV-APP-02 user=finance.user
+query=updates.vendor-example.test [2026-12-18T16:11:20+00:00]
+event_id=EVT-00738 source=Windows-Security type=AUTH_FAILURE
+severity=WARN message=“Authentication failed” user=admin.ops
+src_ip=10.20.1.22 host=SRV-APP-02 reason=invalid_password
+[2026-12-18T16:12:00+00:00] event_id=EVT-00739 source=Windows-Security
+type=PROCESS_START severity=INFO message=“Process started”
+user=admin.ops host=WS-HR-022 process=7z.exe pid=3569
+[2026-12-18T16:12:40+00:00] event_id=EVT-00740 source=Proxy
+type=FILE_READ severity=INFO message=“File accessed” user=analyst01
+src_ip=10.20.4.11 host=SRV-FILE-01 path=C:.xlsx action=read
+[2026-12-18T16:13:20+00:00] event_id=EVT-00741 source=File-Audit
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=svc-backup src_ip=10.20.1.22 host=WS-FIN-014
+reason=invalid_password [2026-12-18T16:14:00+00:00] event_id=EVT-00742
+source=Mail-Audit type=DNS_QUERY severity=INFO message=“DNS query
+observed” host=WS-FIN-014 user=svc-backup
+query=updates.vendor-example.test [2026-12-18T16:14:40+00:00]
+event_id=EVT-00743 source=File-Audit type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=m.chen src_ip=10.20.3.40
+assigned_ip=10.20.9.48 [2026-12-18T16:15:20+00:00] event_id=EVT-00744
+source=File-Audit type=VPN_CONNECT severity=INFO message=“VPN connection
+established” user=m.chen src_ip=10.20.4.11 assigned_ip=10.20.9.21
+[2026-12-18T16:16:00+00:00] event_id=EVT-00745 source=EDR
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=svc-backup src_ip=10.20.1.14 host=SRV-FILE-01
+reason=invalid_password [2026-12-18T16:16:40+00:00] event_id=EVT-00746
+source=VPN type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=VPN-GW-01 user=finance.user query=intranet.northstar-example.test
+[2026-12-18T16:17:20+00:00] event_id=EVT-00747 source=Windows-Security
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=analyst01 src_ip=10.20.1.22 host=SRV-FILE-01
+reason=invalid_password [2026-12-18T16:18:00+00:00] event_id=EVT-00748
+source=EDR type=PROCESS_START severity=INFO message=“Process started”
+user=m.chen host=SRV-APP-02 process=powershell.exe pid=6199
+[2026-12-18T16:18:40+00:00] event_id=EVT-00749 source=EDR
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=j.smith src_ip=10.20.1.22 host=SRV-FILE-01 reason=invalid_password
+[2026-12-18T16:19:20+00:00] event_id=EVT-00750 source=Proxy
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=m.chen src_ip=10.20.1.14 assigned_ip=10.20.9.92
+[2026-12-18T16:20:00+00:00] event_id=EVT-00751 source=Proxy
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=svc-backup src_ip=10.20.1.14 host=WS-FIN-014
+reason=invalid_password [2026-12-18T16:20:40+00:00] event_id=EVT-00752
+source=Proxy type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=SRV-FILE-01 user=analyst01 query=intranet.northstar-example.test
+[2026-12-18T16:21:20+00:00] event_id=EVT-00753 source=File-Audit
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=finance.user src_ip=10.20.1.14 host=VPN-GW-01
+reason=invalid_password [2026-12-18T16:22:00+00:00] event_id=EVT-00754
+source=Mail-Audit type=FILE_READ severity=INFO message=“File accessed”
+user=finance.user src_ip=10.20.1.22 host=WS-HR-022
+path=C:.user-review.docx action=read [2026-12-18T16:22:40+00:00]
+event_id=EVT-00755 source=VPN type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=finance.user src_ip=10.20.1.22
+host=SRV-FILE-01 method=Kerberos [2026-12-18T16:23:20+00:00]
+event_id=EVT-00756 source=VPN type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=finance.user src_ip=10.20.2.18
+host=VPN-GW-01 method=Kerberos [2026-12-18T16:24:00+00:00]
+event_id=EVT-00757 source=File-Audit type=PROCESS_START severity=INFO
+message=“Process started” user=admin.ops host=VPN-GW-01
+process=powershell.exe pid=9270 [2026-12-18T16:24:40+00:00]
+event_id=EVT-00758 source=VPN type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=svc-backup src_ip=10.20.1.22
+assigned_ip=10.20.9.187 [2026-12-18T16:25:20+00:00] event_id=EVT-00759
+source=Mail-Audit type=PROCESS_START severity=INFO message=“Process
+started” user=admin.ops host=WS-FIN-014 process=outlook.exe pid=3843
+[2026-12-18T16:26:00+00:00] event_id=EVT-00760 source=Proxy
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=WS-FIN-014 user=finance.user query=intranet.northstar-example.test
+[2026-12-18T16:26:40+00:00] event_id=EVT-00761 source=Proxy
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=svc-backup src_ip=10.20.1.14 host=WS-HR-022 method=Kerberos
+[2026-12-18T16:27:20+00:00] event_id=EVT-00762 source=Windows-Security
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=admin.ops src_ip=10.20.1.22 host=SRV-FILE-01 method=Kerberos
+[2026-12-18T16:28:00+00:00] event_id=EVT-00763 source=VPN
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=m.chen src_ip=10.20.4.11 host=SRV-APP-02 reason=invalid_password
+[2026-12-18T16:28:40+00:00] event_id=EVT-00764 source=VPN
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=finance.user src_ip=10.20.4.11 assigned_ip=10.20.9.26
+[2026-12-18T16:29:20+00:00] event_id=EVT-00765 source=Windows-Security
+type=DNS_QUERY severity=INFO message=“DNS query observed” host=VPN-GW-01
+user=m.chen query=files.northstar-example.test
+[2026-12-18T16:30:00+00:00] event_id=EVT-00766 source=Windows-Security
+type=PROCESS_START severity=INFO message=“Process started”
+user=svc-backup host=WS-FIN-014 process=excel.exe pid=2994
+[2026-12-18T16:30:40+00:00] event_id=EVT-00767 source=Windows-Security
+type=FILE_READ severity=INFO message=“File accessed” user=admin.ops
+src_ip=10.20.1.14 host=WS-HR-022 path=\SRV-FILE-01-list.csv action=read
+[2026-12-18T16:31:20+00:00] event_id=EVT-00768 source=File-Audit
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=finance.user src_ip=10.20.1.22 assigned_ip=10.20.9.26
+[2026-12-18T16:32:00+00:00] event_id=EVT-00769 source=Proxy
+type=PROCESS_START severity=INFO message=“Process started”
+user=admin.ops host=WS-FIN-014 process=outlook.exe pid=6477
+[2026-12-18T16:32:40+00:00] event_id=EVT-00770 source=Windows-Security
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=analyst01 src_ip=10.20.4.11 host=SRV-FILE-01
+reason=invalid_password [2026-12-18T16:33:20+00:00] event_id=EVT-00771
+source=Mail-Audit type=FILE_READ severity=INFO message=“File accessed”
+user=analyst01 src_ip=10.20.3.40 host=WS-FIN-014 path=C:.xlsx
+action=read [2026-12-18T16:34:00+00:00] event_id=EVT-00772 source=VPN
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=WS-FIN-014 user=analyst01 query=updates.vendor-example.test
+[2026-12-18T16:34:40+00:00] event_id=EVT-00773 source=Windows-Security
+type=PROCESS_START severity=INFO message=“Process started”
+user=finance.user host=VPN-GW-01 process=chrome.exe pid=8014
+[2026-12-18T16:35:20+00:00] event_id=EVT-00774 source=VPN type=DNS_QUERY
+severity=INFO message=“DNS query observed” host=VPN-GW-01
+user=svc-backup query=intranet.northstar-example.test
+[2026-12-18T16:36:00+00:00] event_id=EVT-00775 source=Windows-Security
+type=FILE_READ severity=INFO message=“File accessed” user=finance.user
+src_ip=10.20.4.11 host=WS-HR-022 path=\SRV-FILE-01-2027.xlsx action=read
+[2026-12-18T16:36:40+00:00] event_id=EVT-00776 source=VPN type=DNS_QUERY
+severity=INFO message=“DNS query observed” host=WS-HR-022 user=analyst01
+query=files.northstar-example.test [2026-12-18T16:37:20+00:00]
+event_id=EVT-00777 source=EDR type=FILE_READ severity=INFO message=“File
+accessed” user=svc-backup src_ip=10.20.4.11 host=SRV-FILE-01
+path=\SRV-FILE-01-2027.xlsx action=read [2026-12-18T16:38:00+00:00]
+event_id=EVT-00778 source=File-Audit type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=analyst01 src_ip=10.20.2.18
+host=SRV-APP-02 reason=invalid_password [2026-12-18T16:38:40+00:00]
+event_id=EVT-00779 source=Mail-Audit type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=admin.ops src_ip=10.20.4.11
+assigned_ip=10.20.9.36 [2026-12-18T16:39:20+00:00] event_id=EVT-00780
+source=File-Audit type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=analyst01 src_ip=10.20.1.22
+host=SRV-APP-02 method=Kerberos [2026-12-18T16:40:00+00:00]
+event_id=EVT-00781 source=Windows-Security type=PROCESS_START
+severity=INFO message=“Process started” user=m.chen host=SRV-APP-02
+process=outlook.exe pid=6944 [2026-12-18T16:40:40+00:00]
+event_id=EVT-00782 source=VPN type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=j.smith src_ip=10.20.3.40
+host=SRV-FILE-01 reason=invalid_password [2026-12-18T16:41:20+00:00]
+event_id=EVT-00783 source=Windows-Security type=DNS_QUERY severity=INFO
+message=“DNS query observed” host=WS-HR-022 user=m.chen
+query=intranet.northstar-example.test [2026-12-18T16:42:00+00:00]
+event_id=EVT-00784 source=Proxy type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=admin.ops src_ip=10.20.3.40
+assigned_ip=10.20.9.217 [2026-12-18T16:42:40+00:00] event_id=EVT-00785
+source=VPN type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=WS-HR-022 user=admin.ops query=intranet.northstar-example.test
+[2026-12-18T16:43:20+00:00] event_id=EVT-00786 source=Proxy
+type=FILE_READ severity=INFO message=“File accessed” user=finance.user
+src_ip=10.20.2.18 host=SRV-APP-02 path=C:.user-review.docx action=read
+[2026-12-18T16:44:00+00:00] event_id=EVT-00787 source=Mail-Audit
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=j.smith src_ip=10.20.1.22 host=SRV-FILE-01 method=Kerberos
+[2026-12-18T16:44:40+00:00] event_id=EVT-00788 source=Proxy
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=admin.ops src_ip=10.20.1.14 host=VPN-GW-01 reason=invalid_password
+[2026-12-18T16:45:20+00:00] event_id=EVT-00789 source=EDR
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=admin.ops src_ip=10.20.4.11 assigned_ip=10.20.9.173
+[2026-12-18T16:46:00+00:00] event_id=EVT-00790 source=EDR
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=admin.ops src_ip=10.20.1.22 host=WS-FIN-014 reason=invalid_password
+[2026-12-18T16:46:40+00:00] event_id=EVT-00791 source=EDR type=DNS_QUERY
+severity=INFO message=“DNS query observed” host=SRV-FILE-01 user=j.smith
+query=files.northstar-example.test [2026-12-18T16:47:20+00:00]
+event_id=EVT-00792 source=Mail-Audit type=DNS_QUERY severity=INFO
+message=“DNS query observed” host=SRV-APP-02 user=analyst01
+query=updates.vendor-example.test [2026-12-18T16:48:00+00:00]
+event_id=EVT-00793 source=Proxy type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=m.chen src_ip=10.20.3.40
+host=SRV-FILE-01 method=Kerberos [2026-12-18T16:48:40+00:00]
+event_id=EVT-00794 source=EDR type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=finance.user src_ip=10.20.4.11
+assigned_ip=10.20.9.19 [2026-12-18T16:49:20+00:00] event_id=EVT-00795
+source=File-Audit type=VPN_CONNECT severity=INFO message=“VPN connection
+established” user=j.smith src_ip=10.20.1.22 assigned_ip=10.20.9.45
+[2026-12-18T16:50:00+00:00] event_id=EVT-00796 source=Windows-Security
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=admin.ops src_ip=10.20.2.18 host=VPN-GW-01 method=Kerberos
+[2026-12-18T16:50:40+00:00] event_id=EVT-00797 source=EDR
+type=PROCESS_START severity=INFO message=“Process started”
+user=svc-backup host=VPN-GW-01 process=explorer.exe pid=4438
+[2026-12-18T16:51:20+00:00] event_id=EVT-00798 source=Windows-Security
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=svc-backup src_ip=10.20.2.18 host=SRV-APP-02 method=Kerberos
+[2026-12-18T16:52:00+00:00] event_id=EVT-00799 source=Mail-Audit
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=m.chen src_ip=10.20.4.11 host=WS-HR-022 reason=invalid_password
+[2026-12-18T16:52:40+00:00] event_id=EVT-00800 source=EDR type=FILE_READ
+severity=INFO message=“File accessed” user=svc-backup src_ip=10.20.4.11
+host=SRV-APP-02 path=\SRV-FILE-01-2027.xlsx action=read
+[2026-12-18T16:53:20+00:00] event_id=EVT-00801 source=Mail-Audit
+type=DNS_QUERY severity=INFO message=“DNS query observed” host=VPN-GW-01
+user=admin.ops query=updates.vendor-example.test
+[2026-12-18T16:54:00+00:00] event_id=EVT-00802 source=File-Audit
+type=PROCESS_START severity=INFO message=“Process started”
+user=analyst01 host=SRV-FILE-01 process=outlook.exe pid=3808
+[2026-12-18T16:54:40+00:00] event_id=EVT-00803 source=EDR
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=finance.user src_ip=10.20.1.14 host=SRV-APP-02
+reason=invalid_password [2026-12-18T16:55:20+00:00] event_id=EVT-00804
+source=VPN type=FILE_READ severity=INFO message=“File accessed”
+user=analyst01 src_ip=10.20.1.14 host=SRV-APP-02
+path=C:.user-review.docx action=read [2026-12-18T16:56:00+00:00]
+event_id=EVT-00805 source=File-Audit type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=finance.user src_ip=10.20.3.40
+assigned_ip=10.20.9.219 [2026-12-18T16:56:40+00:00] event_id=EVT-00806
+source=Mail-Audit type=DNS_QUERY severity=INFO message=“DNS query
+observed” host=SRV-APP-02 user=admin.ops
+query=updates.vendor-example.test [2026-12-18T16:57:20+00:00]
+event_id=EVT-00807 source=Windows-Security type=AUTH_FAILURE
+severity=WARN message=“Authentication failed” user=analyst01
+src_ip=10.20.4.11 host=SRV-APP-02 reason=invalid_password
+[2026-12-18T16:58:00+00:00] event_id=EVT-00808 source=File-Audit
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=m.chen src_ip=10.20.2.18 assigned_ip=10.20.9.168
+[2026-12-18T16:58:40+00:00] event_id=EVT-00809 source=Proxy
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=svc-backup src_ip=10.20.3.40 assigned_ip=10.20.9.50
+[2026-12-18T16:59:20+00:00] event_id=EVT-00810 source=Windows-Security
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=admin.ops src_ip=10.20.2.18 assigned_ip=10.20.9.104
+[2026-12-18T17:00:00+00:00] event_id=EVT-00811 source=Windows-Security
+type=PROCESS_START severity=INFO message=“Process started”
+user=analyst01 host=VPN-GW-01 process=explorer.exe pid=5141
+[2026-12-18T17:00:40+00:00] event_id=EVT-00812 source=VPN type=FILE_READ
+severity=INFO message=“File accessed” user=admin.ops src_ip=10.20.3.40
+host=SRV-APP-02 path=\SRV-FILE-01-list.csv action=read
+[2026-12-18T17:01:20+00:00] event_id=EVT-00813 source=VPN
+type=PROCESS_START severity=INFO message=“Process started” user=m.chen
+host=SRV-APP-02 process=outlook.exe pid=4969 [2026-12-18T17:02:00+00:00]
+event_id=EVT-00814 source=Windows-Security type=AUTH_SUCCESS
+severity=INFO message=“Authentication successful” user=j.smith
+src_ip=10.20.4.11 host=WS-FIN-014 method=Kerberos
+[2026-12-18T17:02:40+00:00] event_id=EVT-00815 source=File-Audit
+type=PROCESS_START severity=INFO message=“Process started”
+user=admin.ops host=SRV-FILE-01 process=explorer.exe pid=4549
+[2026-12-18T17:03:20+00:00] event_id=EVT-00816 source=VPN
+type=PROCESS_START severity=INFO message=“Process started”
+user=analyst01 host=VPN-GW-01 process=chrome.exe pid=1858
+[2026-12-18T17:04:00+00:00] event_id=EVT-00817 source=Windows-Security
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=m.chen src_ip=10.20.1.22 host=WS-HR-022 method=Kerberos
+[2026-12-18T17:04:40+00:00] event_id=EVT-00818 source=VPN
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=j.smith src_ip=10.20.1.22 assigned_ip=10.20.9.170
+[2026-12-18T17:05:20+00:00] event_id=EVT-00819 source=Windows-Security
+type=PROCESS_START severity=INFO message=“Process started”
+user=finance.user host=WS-HR-022 process=outlook.exe pid=4807
+[2026-12-18T17:06:00+00:00] event_id=EVT-00820 source=Proxy
+type=PROCESS_START severity=INFO message=“Process started”
+user=svc-backup host=SRV-FILE-01 process=chrome.exe pid=4606
+[2026-12-18T17:06:40+00:00] event_id=EVT-00821 source=VPN
+type=PROCESS_START severity=INFO message=“Process started”
+user=analyst01 host=WS-FIN-014 process=powershell.exe pid=9185
+[2026-12-18T17:07:20+00:00] event_id=EVT-00822 source=Proxy
+type=FILE_READ severity=INFO message=“File accessed” user=m.chen
+src_ip=10.20.4.11 host=WS-FIN-014 path=\SRV-FILE-01-list.csv action=read
+[2026-12-18T17:08:00+00:00] event_id=EVT-00823 source=EDR type=FILE_READ
+severity=INFO message=“File accessed” user=admin.ops src_ip=10.20.1.14
+host=SRV-APP-02 path=C:.xlsx action=read [2026-12-18T17:08:40+00:00]
+event_id=EVT-00824 source=EDR type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=finance.user src_ip=10.20.1.22
+host=WS-FIN-014 method=Kerberos [2026-12-18T17:09:20+00:00]
+event_id=EVT-00825 source=VPN type=FILE_READ severity=INFO message=“File
+accessed” user=analyst01 src_ip=10.20.1.22 host=WS-FIN-014
+path=\SRV-FILE-01-list.csv action=read [2026-12-18T17:10:00+00:00]
+event_id=EVT-00826 source=Mail-Audit type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=admin.ops src_ip=10.20.3.40
+assigned_ip=10.20.9.212 [2026-12-18T17:10:40+00:00] event_id=EVT-00827
+source=VPN type=AUTH_FAILURE severity=WARN message=“Authentication
+failed” user=admin.ops src_ip=10.20.1.14 host=SRV-FILE-01
+reason=invalid_password [2026-12-18T17:11:20+00:00] event_id=EVT-00828
+source=Windows-Security type=PROCESS_START severity=INFO
+message=“Process started” user=admin.ops host=WS-HR-022
+process=excel.exe pid=4007 [2026-12-18T17:12:00+00:00]
+event_id=EVT-00829 source=File-Audit type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=j.smith src_ip=10.20.1.22
+host=WS-FIN-014 reason=invalid_password [2026-12-18T17:12:40+00:00]
+event_id=EVT-00830 source=EDR type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=svc-backup src_ip=10.20.1.22
+assigned_ip=10.20.9.83 [2026-12-18T17:13:20+00:00] event_id=EVT-00831
+source=EDR type=PROCESS_START severity=INFO message=“Process started”
+user=svc-backup host=WS-HR-022 process=excel.exe pid=7524
+[2026-12-18T17:14:00+00:00] event_id=EVT-00832 source=EDR
+type=PROCESS_START severity=INFO message=“Process started”
+user=finance.user host=SRV-APP-02 process=chrome.exe pid=8002
+[2026-12-18T17:14:40+00:00] event_id=EVT-00833 source=Windows-Security
+type=PROCESS_START severity=INFO message=“Process started”
+user=admin.ops host=WS-HR-022 process=excel.exe pid=8431
+[2026-12-18T17:15:20+00:00] event_id=EVT-00834 source=Mail-Audit
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=m.chen src_ip=10.20.3.40 host=WS-HR-022 reason=invalid_password
+[2026-12-18T17:16:00+00:00] event_id=EVT-00835 source=Windows-Security
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=svc-backup src_ip=10.20.3.40 assigned_ip=10.20.9.114
+[2026-12-18T17:16:40+00:00] event_id=EVT-00836 source=File-Audit
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=analyst01 src_ip=10.20.4.11 host=SRV-APP-02 reason=invalid_password
+[2026-12-18T17:17:20+00:00] event_id=EVT-00837 source=Windows-Security
+type=PROCESS_START severity=INFO message=“Process started” user=m.chen
+host=WS-FIN-014 process=explorer.exe pid=8827
+[2026-12-18T17:18:00+00:00] event_id=EVT-00838 source=VPN type=DNS_QUERY
+severity=INFO message=“DNS query observed” host=WS-HR-022 user=admin.ops
+query=files.northstar-example.test [2026-12-18T17:18:40+00:00]
+event_id=EVT-00839 source=Proxy type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=analyst01 src_ip=10.20.1.14
+assigned_ip=10.20.9.119 [2026-12-18T17:19:20+00:00] event_id=EVT-00840
+source=EDR type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=SRV-FILE-01 user=admin.ops query=updates.vendor-example.test
+[2026-12-18T17:20:00+00:00] event_id=EVT-00841 source=Windows-Security
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=m.chen src_ip=10.20.2.18 assigned_ip=10.20.9.135
+[2026-12-18T17:20:40+00:00] event_id=EVT-00842 source=File-Audit
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=WS-FIN-014 user=analyst01 query=updates.vendor-example.test
+[2026-12-18T17:21:20+00:00] event_id=EVT-00843 source=VPN
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=j.smith src_ip=10.20.3.40 host=WS-HR-022 reason=invalid_password
+[2026-12-18T17:22:00+00:00] event_id=EVT-00844 source=Proxy
+type=PROCESS_START severity=INFO message=“Process started” user=j.smith
+host=SRV-FILE-01 process=outlook.exe pid=3721
+[2026-12-18T17:22:40+00:00] event_id=EVT-00845 source=Windows-Security
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=SRV-FILE-01 user=analyst01 query=intranet.northstar-example.test
+[2026-12-18T17:23:20+00:00] event_id=EVT-00846 source=Proxy
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=admin.ops src_ip=10.20.1.14 host=VPN-GW-01 method=Kerberos
+[2026-12-18T17:24:00+00:00] event_id=EVT-00847 source=File-Audit
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=SRV-APP-02 user=svc-backup query=files.northstar-example.test
+[2026-12-18T17:24:40+00:00] event_id=EVT-00848 source=VPN
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=svc-backup src_ip=10.20.4.11 host=SRV-APP-02 method=Kerberos
+[2026-12-18T17:25:20+00:00] event_id=EVT-00849 source=Mail-Audit
+type=DNS_QUERY severity=INFO message=“DNS query observed” host=VPN-GW-01
+user=analyst01 query=files.northstar-example.test
+[2026-12-18T17:26:00+00:00] event_id=EVT-00850 source=VPN
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=finance.user src_ip=10.20.1.22 host=SRV-APP-02 method=Kerberos
+[2026-12-18T17:26:40+00:00] event_id=EVT-00851 source=Windows-Security
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=finance.user src_ip=10.20.3.40 assigned_ip=10.20.9.189
+[2026-12-18T17:27:20+00:00] event_id=EVT-00852 source=Proxy
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=SRV-APP-02 user=admin.ops query=intranet.northstar-example.test
+[2026-12-18T17:28:00+00:00] event_id=EVT-00853 source=File-Audit
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=admin.ops src_ip=10.20.3.40 host=VPN-GW-01 reason=invalid_password
+[2026-12-18T17:28:40+00:00] event_id=EVT-00854 source=File-Audit
+type=PROCESS_START severity=INFO message=“Process started”
+user=admin.ops host=WS-FIN-014 process=explorer.exe pid=6349
+[2026-12-18T17:29:20+00:00] event_id=EVT-00855 source=Proxy
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=WS-FIN-014 user=svc-backup query=mail.northstar-example.test
+[2026-12-18T17:30:00+00:00] event_id=EVT-00856 source=Proxy
+type=PROCESS_START severity=INFO message=“Process started”
+user=svc-backup host=SRV-APP-02 process=explorer.exe pid=5244
+[2026-12-18T17:30:40+00:00] event_id=EVT-00857 source=Windows-Security
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=admin.ops src_ip=10.20.1.22 assigned_ip=10.20.9.198
+[2026-12-18T17:31:20+00:00] event_id=EVT-00858 source=VPN type=DNS_QUERY
+severity=INFO message=“DNS query observed” host=WS-FIN-014 user=m.chen
+query=files.northstar-example.test [2026-12-18T17:32:00+00:00]
+event_id=EVT-00859 source=VPN type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=finance.user src_ip=10.20.4.11
+host=VPN-GW-01 reason=invalid_password [2026-12-18T17:32:40+00:00]
+event_id=EVT-00860 source=Proxy type=DNS_QUERY severity=INFO
+message=“DNS query observed” host=SRV-APP-02 user=svc-backup
+query=files.northstar-example.test [2026-12-18T17:33:20+00:00]
+event_id=EVT-00861 source=VPN type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=admin.ops src_ip=10.20.3.40
+assigned_ip=10.20.9.193 [2026-12-18T17:34:00+00:00] event_id=EVT-00862
+source=Mail-Audit type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=admin.ops src_ip=10.20.1.14
+host=WS-HR-022 reason=invalid_password [2026-12-18T17:34:40+00:00]
+event_id=EVT-00863 source=File-Audit type=FILE_READ severity=INFO
+message=“File accessed” user=m.chen src_ip=10.20.3.40 host=SRV-APP-02
+path=\SRV-FILE-01-list.csv action=read [2026-12-18T17:35:20+00:00]
+event_id=EVT-00864 source=VPN type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=finance.user src_ip=10.20.1.14
+host=SRV-APP-02 reason=invalid_password [2026-12-18T17:36:00+00:00]
+event_id=EVT-00865 source=Windows-Security type=AUTH_FAILURE
+severity=WARN message=“Authentication failed” user=svc-backup
+src_ip=10.20.2.18 host=SRV-APP-02 reason=invalid_password
+[2026-12-18T17:36:40+00:00] event_id=EVT-00866 source=Windows-Security
+type=PROCESS_START severity=INFO message=“Process started”
+user=admin.ops host=WS-HR-022 process=outlook.exe pid=2573
+[2026-12-18T17:37:20+00:00] event_id=EVT-00867 source=Mail-Audit
+type=PROCESS_START severity=INFO message=“Process started”
+user=finance.user host=SRV-FILE-01 process=7z.exe pid=7619
+[2026-12-18T17:38:00+00:00] event_id=EVT-00868 source=File-Audit
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=m.chen src_ip=10.20.1.22 assigned_ip=10.20.9.171
+[2026-12-18T17:38:40+00:00] event_id=EVT-00869 source=VPN
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=svc-backup src_ip=10.20.1.14 host=SRV-FILE-01 method=Kerberos
+[2026-12-18T17:39:20+00:00] event_id=EVT-00870 source=Mail-Audit
+type=DNS_QUERY severity=INFO message=“DNS query observed” host=VPN-GW-01
+user=analyst01 query=mail.northstar-example.test
+[2026-12-18T17:40:00+00:00] event_id=EVT-00871 source=EDR
+type=AUTH_SUCCESS severity=INFO message=“Authentication successful”
+user=m.chen src_ip=10.20.1.22 host=VPN-GW-01 method=Kerberos
+[2026-12-18T17:40:40+00:00] event_id=EVT-00872 source=File-Audit
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=SRV-APP-02 user=finance.user query=mail.northstar-example.test
+[2026-12-18T17:41:20+00:00] event_id=EVT-00873 source=Windows-Security
+type=PROCESS_START severity=INFO message=“Process started” user=j.smith
+host=WS-FIN-014 process=outlook.exe pid=1641 [2026-12-18T17:42:00+00:00]
+event_id=EVT-00874 source=Windows-Security type=AUTH_SUCCESS
+severity=INFO message=“Authentication successful” user=finance.user
+src_ip=10.20.1.14 host=SRV-FILE-01 method=Kerberos
+[2026-12-18T17:42:40+00:00] event_id=EVT-00875 source=EDR type=DNS_QUERY
+severity=INFO message=“DNS query observed” host=SRV-FILE-01 user=j.smith
+query=mail.northstar-example.test [2026-12-18T17:43:20+00:00]
+event_id=EVT-00876 source=Proxy type=DNS_QUERY severity=INFO
+message=“DNS query observed” host=VPN-GW-01 user=m.chen
+query=intranet.northstar-example.test [2026-12-18T17:44:00+00:00]
+event_id=EVT-00877 source=Windows-Security type=DNS_QUERY severity=INFO
+message=“DNS query observed” host=WS-HR-022 user=j.smith
+query=files.northstar-example.test [2026-12-18T17:44:40+00:00]
+event_id=EVT-00878 source=VPN type=PROCESS_START severity=INFO
+message=“Process started” user=finance.user host=SRV-FILE-01
+process=chrome.exe pid=8472 [2026-12-18T17:45:20+00:00]
+event_id=EVT-00879 source=EDR type=VPN_CONNECT severity=INFO
+message=“VPN connection established” user=finance.user src_ip=10.20.1.14
+assigned_ip=10.20.9.220 [2026-12-18T17:46:00+00:00] event_id=EVT-00880
+source=Windows-Security type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=finance.user src_ip=10.20.3.40
+host=WS-HR-022 reason=invalid_password [2026-12-18T17:46:40+00:00]
+event_id=EVT-00881 source=VPN type=PROCESS_START severity=INFO
+message=“Process started” user=finance.user host=WS-FIN-014
+process=excel.exe pid=2457 [2026-12-18T17:47:20+00:00]
+event_id=EVT-00882 source=EDR type=PROCESS_START severity=INFO
+message=“Process started” user=m.chen host=WS-FIN-014 process=chrome.exe
+pid=2720 [2026-12-18T17:48:00+00:00] event_id=EVT-00883
+source=Mail-Audit type=FILE_READ severity=INFO message=“File accessed”
+user=svc-backup src_ip=10.20.4.11 host=WS-FIN-014
+path=C:.user-review.docx action=read [2026-12-18T17:48:40+00:00]
+event_id=EVT-00884 source=File-Audit type=DNS_QUERY severity=INFO
+message=“DNS query observed” host=SRV-FILE-01 user=j.smith
+query=mail.northstar-example.test [2026-12-18T17:49:20+00:00]
+event_id=EVT-00885 source=File-Audit type=PROCESS_START severity=INFO
+message=“Process started” user=j.smith host=WS-HR-022 process=7z.exe
+pid=5380 [2026-12-18T17:50:00+00:00] event_id=EVT-00886
+source=Mail-Audit type=VPN_CONNECT severity=INFO message=“VPN connection
+established” user=j.smith src_ip=10.20.3.40 assigned_ip=10.20.9.80
+[2026-12-18T17:50:40+00:00] event_id=EVT-00887 source=File-Audit
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=finance.user src_ip=10.20.2.18 assigned_ip=10.20.9.29
+[2026-12-18T17:51:20+00:00] event_id=EVT-00888 source=File-Audit
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=WS-FIN-014 user=j.smith query=updates.vendor-example.test
+[2026-12-18T17:52:00+00:00] event_id=EVT-00889 source=Windows-Security
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=SRV-APP-02 user=j.smith query=updates.vendor-example.test
+[2026-12-18T17:52:40+00:00] event_id=EVT-00890 source=EDR
+type=VPN_CONNECT severity=INFO message=“VPN connection established”
+user=admin.ops src_ip=10.20.4.11 assigned_ip=10.20.9.205
+[2026-12-18T17:53:20+00:00] event_id=EVT-00891 source=Proxy
+type=FILE_READ severity=INFO message=“File accessed” user=j.smith
+src_ip=10.20.1.14 host=WS-HR-022 path=C:-summary.csv action=read
+[2026-12-18T17:54:00+00:00] event_id=EVT-00892 source=File-Audit
+type=DNS_QUERY severity=INFO message=“DNS query observed”
+host=SRV-FILE-01 user=analyst01 query=updates.vendor-example.test
+[2026-12-18T17:54:40+00:00] event_id=EVT-00893 source=Windows-Security
+type=AUTH_FAILURE severity=WARN message=“Authentication failed”
+user=admin.ops src_ip=10.20.3.40 host=VPN-GW-01 reason=invalid_password
+[2026-12-18T17:55:20+00:00] event_id=EVT-00894 source=VPN
+type=PROCESS_START severity=INFO message=“Process started” user=m.chen
+host=WS-FIN-014 process=excel.exe pid=6798 [2026-12-18T17:56:00+00:00]
+event_id=EVT-00895 source=Mail-Audit type=AUTH_SUCCESS severity=INFO
+message=“Authentication successful” user=svc-backup src_ip=10.20.1.14
+host=SRV-FILE-01 method=Kerberos [2026-12-18T17:56:40+00:00]
+event_id=EVT-00896 source=VPN type=AUTH_FAILURE severity=WARN
+message=“Authentication failed” user=analyst01 src_ip=10.20.1.14
+host=SRV-APP-02 reason=invalid_password [2026-12-18T17:57:20+00:00]
+event_id=EVT-00897 source=File-Audit type=PROCESS_START severity=INFO
+message=“Process started” user=finance.user host=SRV-FILE-01
+process=explorer.exe pid=3291 [2026-12-18T17:58:00+00:00]
+event_id=EVT-00898 source=VPN type=FILE_READ severity=INFO message=“File
+accessed” user=j.smith src_ip=10.20.1.22 host=WS-FIN-014 path=C:.xlsx
+action=read [2026-12-18T17:58:40+00:00] event_id=EVT-00899
+source=File-Audit type=VPN_CONNECT severity=INFO message=“VPN connection
+established” user=admin.ops src_ip=10.20.3.40 assigned_ip=10.20.9.184
+[2026-12-18T17:59:20+00:00] event_id=EVT-00900 source=EDR type=DNS_QUERY
+severity=INFO message=“DNS query observed” host=SRV-FILE-01 user=j.smith
+query=intranet.northstar-example.test
+
+ANALYST NOTES 1. Treat the external address 185.199.110.42 as an
+indicator to investigate, not proof of compromise. 2. Correlate
+authentication failures and success for finance.user with subsequent
+VPN, mailbox, file, and transfer events. 3. Compare timestamps across
+sources; all timestamps are UTC ISO-8601. 4. Identify benign activity
+and avoid labeling every warning as malicious. 5. Look for repeated
+entities: finance.user, WS-FIN-014, VPN-GW-01, SRV-FILE-01,
+185.199.110.42, and 10.20.9.77.
+
+END OF SYNTHETIC DATASET

@@ -13,8 +13,10 @@ import {
   Upload,
 } from 'lucide-react';
 import { api } from '../api/client';
+import { useOptionalAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { ArchiveImportModal } from '../components/ArchiveImportModal';
+import { GuestPrivacyModal } from '../components/guest/GuestPrivacyModal';
 import { PaginationBar } from '../components/PaginationBar';
 import { StatusBadge } from '../components/StatusBadge';
 import {
@@ -25,20 +27,43 @@ import {
   getCachedIntegrity,
   triggerBlobDownload,
 } from '../services/sessionEvidenceCache';
-import type { ArchiveImportResponse, ArchivePreviewResponse, EvidenceFile } from '../types/api';
+import type { AnalysisRunSummary, ArchiveImportResponse, ArchivePreviewResponse, EvidenceFile } from '../types/api';
+
+function AnalysisElapsed({ started }: { started: number }) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => setSeconds(Math.floor((performance.now() - started) / 1000)), 1000);
+    return () => window.clearInterval(timer);
+  }, [started]);
+  return <>Analyzing... {seconds}s</>;
+}
 
 export const EvidenceRepositoryPage: React.FC = () => {
+  const auth = useOptionalAuth();
   const {
     activeInvestigationId,
     refreshInvestigations,
     openEvidenceViewer,
     notify,
+    activeAnalysisJob,
+    startAnalysisJob,
   } = useWorkspace();
 
   const [items, setItems] = useState<EvidenceFile[]>([]);
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [analyzing, setAnalyzing] = useState(false);
+  const [analysisStart, setAnalysisStart] = useState<number | null>(null);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [lastSummary, setLastSummary] = useState<{ summary: AnalysisRunSummary; elapsedSeconds: number } | null>(null);
+  const running = React.useRef(false);
+  const isJobActive = Boolean(
+    activeAnalysisJob &&
+      activeAnalysisJob.investigation_id === activeInvestigationId &&
+      (activeAnalysisJob.status === 'QUEUED' || activeAnalysisJob.status === 'RUNNING')
+  );
+  const analyzing = analysisStart !== null || isJobActive;
+  const [privacyModalOpen, setPrivacyModalOpen] = useState(false);
+  const [pendingUploadAction, setPendingUploadAction] = useState<(() => Promise<void>) | null>(null);
   const [formatFilter, setFormatFilter] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [page, setPage] = useState(1);
@@ -102,32 +127,50 @@ export const EvidenceRepositoryPage: React.FC = () => {
     void loadEvidence();
   }, [loadEvidence]);
 
+  const executeFileUpload = useCallback(
+    async (files: File[]) => {
+      if (!files.length || !activeInvestigationId) return;
+      setUploading(true);
+      try {
+        const uploaded = await api.uploadEvidence(activeInvestigationId, files, {
+          storageMode: backendStatus.storage === 'supabase' ? 'CLOUD' : 'LOCAL',
+        });
+
+        await Promise.all(
+          uploaded.map((ev, idx) => {
+            const matchedFile = files.find((f) => f.name === ev.original_filename) || files[idx];
+            return matchedFile ? cacheUploadedFile(matchedFile, ev) : Promise.resolve();
+          })
+        );
+
+        notify('success', `Ingested ${uploaded.length} evidence file(s) with SHA-256 verification.`);
+        await refreshInvestigations();
+        await loadEvidence();
+      } catch (err) {
+        notify('error', `Upload failed: ${err instanceof Error ? err.message : 'Invalid file'}`);
+      } finally {
+        setUploading(false);
+      }
+    },
+    [activeInvestigationId, backendStatus.storage, loadEvidence, notify, refreshInvestigations]
+  );
+
+  const needsGuestPrivacyAck =
+    auth?.authSession?.account_type === 'guest' && !auth.authSession.privacy_acknowledged;
+
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files ? Array.from(e.target.files) : [];
+    e.target.value = '';
     if (!files.length || !activeInvestigationId) return;
 
-    setUploading(true);
-    try {
-      const uploaded = await api.uploadEvidence(activeInvestigationId, files, {
-        storageMode: 'LOCAL',
+    if (needsGuestPrivacyAck) {
+      setPendingUploadAction(() => async () => {
+        await executeFileUpload(files);
       });
-
-      await Promise.all(
-        uploaded.map((ev, idx) => {
-          const matchedFile = files.find((f) => f.name === ev.original_filename) || files[idx];
-          return matchedFile ? cacheUploadedFile(matchedFile, ev) : Promise.resolve();
-        })
-      );
-
-      notify('success', `Ingested ${uploaded.length} evidence file(s) locally with SHA-256 verification.`);
-      await refreshInvestigations();
-      await loadEvidence();
-    } catch (err) {
-      notify('error', `Upload failed: ${err instanceof Error ? err.message : 'Invalid file'}`);
-    } finally {
-      setUploading(false);
-      e.target.value = '';
+      setPrivacyModalOpen(true);
+      return;
     }
+    await executeFileUpload(files);
   };
 
   const scanArchiveFile = useCallback(
@@ -160,6 +203,13 @@ export const EvidenceRepositoryPage: React.FC = () => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file || !activeInvestigationId || archiveScanning || archiveImporting) return;
+    if (needsGuestPrivacyAck) {
+      setPendingUploadAction(() => async () => {
+        await scanArchiveFile(file);
+      });
+      setPrivacyModalOpen(true);
+      return;
+    }
     await scanArchiveFile(file);
   };
 
@@ -224,20 +274,52 @@ export const EvidenceRepositoryPage: React.FC = () => {
     }
   };
 
+  useEffect(() => {
+    if (
+      activeAnalysisJob &&
+      activeAnalysisJob.investigation_id === activeInvestigationId &&
+      activeAnalysisJob.status === 'COMPLETED' &&
+      activeAnalysisJob.result
+    ) {
+      setLastSummary({
+        summary: activeAnalysisJob.result,
+        elapsedSeconds: activeAnalysisJob.elapsed_seconds,
+      });
+    } else if (
+      activeAnalysisJob &&
+      activeAnalysisJob.investigation_id === activeInvestigationId &&
+      activeAnalysisJob.status === 'FAILED'
+    ) {
+      setAnalysisError(activeAnalysisJob.error_message || 'Analysis failed.');
+    }
+  }, [activeAnalysisJob, activeInvestigationId]);
+
   const handleRunPipeline = async () => {
-    if (!activeInvestigationId) return;
-    setAnalyzing(true);
+    if (!activeInvestigationId || running.current || isJobActive) return;
+    running.current = true;
+    const startedAt = performance.now();
+    setAnalysisError(null);
+    setAnalysisStart(startedAt);
     try {
-      const res = await api.runAnalysis(activeInvestigationId);
-      await refreshInvestigations();
-      notify(
-        'success',
-        `AI analysis complete: ${res.entities_extracted} entities, ${res.timeline_events_created} events, ${res.consistency_findings_created} flags.`
-      );
+      const job = await startAnalysisJob(activeInvestigationId);
+      if (job?.status === 'COMPLETED' && job.result) {
+        const elapsedSeconds = Number(((performance.now() - startedAt) / 1000).toFixed(1));
+        setLastSummary({ summary: job.result, elapsedSeconds });
+        await refreshInvestigations();
+        notify(
+          'success',
+          `AI analysis complete in ${elapsedSeconds}s: ${job.result.entities_extracted} entities, ${job.result.timeline_events_created} events, ${job.result.consistency_findings_created} flags.`
+        );
+      } else if (job?.status === 'QUEUED') {
+        notify('info', 'Your investigation has been queued for analysis.');
+      }
     } catch (err) {
-      notify('error', `Analysis failed: ${err instanceof Error ? err.message : 'Error'}`);
+      const msg = err instanceof Error ? err.message : 'Error';
+      setAnalysisError(msg);
+      notify('error', `Analysis failed: ${msg}`);
     } finally {
-      setAnalyzing(false);
+      running.current = false;
+      setAnalysisStart(null);
     }
   };
 
@@ -331,10 +413,66 @@ export const EvidenceRepositoryPage: React.FC = () => {
             style={{ borderColor: 'var(--accent-primary-border)', color: 'var(--accent-primary)' }}
           >
             <Play className="w-3.5 h-3.5" />
-            {analyzing ? 'Analyzing...' : 'Run AI Pipeline'}
+            {analysisStart !== null ? (
+              <AnalysisElapsed started={analysisStart} />
+            ) : isJobActive ? (
+              activeAnalysisJob?.status === 'QUEUED' ? 'Queued...' : 'Analyzing...'
+            ) : (
+              'Run AI Pipeline'
+            )}
           </button>
         </div>
       </div>
+
+      {/* Live Analysis Status / Error / Completion Summary */}
+      {analysisStart !== null && (
+        <div className="rounded-lg p-3.5 tm-surface flex flex-wrap items-center justify-between gap-2 text-xs" style={{ borderColor: 'var(--accent-primary-border)' }}>
+          <div className="flex items-center gap-2 font-medium" style={{ color: 'var(--accent-primary)' }}>
+            <span className="w-2 h-2 rounded-full animate-pulse" style={{ backgroundColor: 'var(--accent-primary)' }} />
+            <span>Running NLP entity extraction, semantic embeddings, ChronoTrace, EvidenceX &amp; gap detection...</span>
+          </div>
+          <span className="font-mono tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+            <AnalysisElapsed started={analysisStart} />
+          </span>
+        </div>
+      )}
+
+      {analysisError && analysisStart === null && (
+        <div
+          className="rounded-lg p-3.5 text-xs flex flex-wrap items-center justify-between gap-2"
+          style={{
+            backgroundColor: 'var(--status-critical-bg)',
+            border: '1px solid var(--status-critical-border)',
+            color: 'var(--status-critical)',
+          }}
+        >
+          <span><strong>Analysis failed:</strong> {analysisError}</span>
+          <button type="button" onClick={() => setAnalysisError(null)} className="underline cursor-pointer">
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {lastSummary && lastSummary.summary.investigation_id === activeInvestigationId && analysisStart === null && (
+        <div className="rounded-lg p-3.5 tm-surface space-y-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold" style={{ color: 'var(--status-verified)' }}>
+              Analysis Complete ({lastSummary.elapsedSeconds}s) — {lastSummary.summary.readiness_label}
+            </span>
+            <span className="font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
+              {lastSummary.summary.embedding_backend} • {lastSummary.summary.nlp_backend}
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <span className="px-2 py-0.5 rounded tm-elevated tabular-nums">{lastSummary.summary.records_analyzed} records</span>
+            <span className="px-2 py-0.5 rounded tm-elevated tabular-nums">{lastSummary.summary.entities_extracted} entities</span>
+            <span className="px-2 py-0.5 rounded tm-elevated tabular-nums">{lastSummary.summary.timeline_events_created} events</span>
+            <span className="px-2 py-0.5 rounded tm-elevated tabular-nums">{lastSummary.summary.consistency_findings_created} flags</span>
+            <span className="px-2 py-0.5 rounded tm-elevated tabular-nums">{lastSummary.summary.ecve_findings_created} ECVE</span>
+            <span className="px-2 py-0.5 rounded tm-elevated tabular-nums">{lastSummary.summary.evidence_gaps_detected} gaps</span>
+          </div>
+        </div>
+      )}
 
       {/* Storage Mode & Privacy Control Panel */}
       <div className="rounded-lg p-4 tm-surface space-y-2.5">
@@ -622,6 +760,23 @@ export const EvidenceRepositoryPage: React.FC = () => {
         }}
         onConfirmImport={(paths) => void handleConfirmArchiveImport(paths)}
         onClose={() => void handleCloseArchiveModal()}
+      />
+
+      <GuestPrivacyModal
+        open={privacyModalOpen}
+        onAcknowledge={async () => {
+          if (auth) {
+            await auth.acknowledgeGuestPrivacy();
+          }
+          setPrivacyModalOpen(false);
+          const next = pendingUploadAction;
+          setPendingUploadAction(null);
+          if (next) await next();
+        }}
+        onCancel={() => {
+          setPrivacyModalOpen(false);
+          setPendingUploadAction(null);
+        }}
       />
     </div>
   );
