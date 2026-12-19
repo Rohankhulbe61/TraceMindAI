@@ -49,7 +49,7 @@ def _get_jwks_client(jwks_url: str) -> PyJWKClient:
     global _JWKS_CLIENT, _JWKS_CLIENT_URL
     with _JWKS_LOCK:
         if _JWKS_CLIENT is None or _JWKS_CLIENT_URL != jwks_url:
-            _JWKS_CLIENT = PyJWKClient(jwks_url, cache_keys=True, lifespan=300, timeout=10)
+            _JWKS_CLIENT = PyJWKClient(jwks_url, cache_keys=False, lifespan=300, timeout=10)
             _JWKS_CLIENT_URL = jwks_url
         return _JWKS_CLIENT
 
@@ -147,12 +147,19 @@ def _verify_via_supabase_user_endpoint(token: str) -> Dict[str, Any]:
     claims: Dict[str, Any] = {
         "sub": uid,
         "email": str(user_obj.get("email") or ""),
-        "role": str(user_obj.get("role") or "authenticated"),
+        "role": str(user_obj.get("role") or ""),
         "is_anonymous": bool(user_obj.get("is_anonymous", False)),
         "user_metadata": user_obj.get("user_metadata") or {},
         "app_metadata": user_obj.get("app_metadata") or {},
     }
     with _USERINFO_CACHE_LOCK:
+        if len(_USERINFO_CACHE) > 2048:
+            expired_keys = [k for k, (exp, _) in _USERINFO_CACHE.items() if exp <= now_ts]
+            for k in expired_keys:
+                _USERINFO_CACHE.pop(k, None)
+            if len(_USERINFO_CACHE) > 2048:
+                for k in list(_USERINFO_CACHE.keys())[:512]:
+                    _USERINFO_CACHE.pop(k, None)
         _USERINFO_CACHE[token_digest] = (now_ts + 45.0, claims)
     return claims
 
@@ -212,6 +219,12 @@ def verify_supabase_access_token(token: str) -> Dict[str, Any]:
             else:
                 # Legacy HS256 Supabase project without local JWT secret: verify via Supabase Auth API
                 claims = _verify_via_supabase_user_endpoint(token)
+                # The provider verified this exact bearer. Also enforce our audience,
+                # issuer and expiry on every request, including cached provider results.
+                verified = jwt.decode(token, options={**decode_options, "verify_signature": False},
+                                      audience="authenticated", issuer=issuer)
+                if verified["sub"] != claims["sub"]:
+                    raise jwt.InvalidTokenError("Subject mismatch")
         elif alg in {"RS256", "RS384", "RS512", "ES256", "ES384", "EDDSA"}:
             jwks_url = settings.effective_jwks_url
             if not jwks_url:
@@ -283,7 +296,7 @@ def verify_supabase_access_token(token: str) -> Dict[str, Any]:
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={"code": "INVALID_TOKEN", "message": "Token subject is invalid."},
         )
-    if role and role != "authenticated":
+    if role != "authenticated":
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={"code": "INVALID_TOKEN", "message": "Authenticated user session token is required."},
@@ -338,12 +351,20 @@ def _ensure_guest_workspace(db: Session, uid: str) -> GuestWorkspace:
             if gw is None:
                 raise
 
-    if gw.status == "DELETED":
+    if gw.status in {"DELETED", "DELETING"}:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={
                 "code": "GUEST_WORKSPACE_DELETED",
                 "message": "This temporary guest workspace was deleted. Start a new guest session to continue.",
+            },
+        )
+    if gw.status == "CONVERTED":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={
+                "code": "INVESTIGATOR_NOT_APPROVED",
+                "message": "This workspace was converted to a permanent account. Sign in with your permanent credentials.",
             },
         )
 
@@ -490,6 +511,12 @@ def get_current_user(
                 ),
             },
         )
+
+    # Protect converted accounts from guest cleanup immediately upon non-anonymous login
+    existing_gw = db.query(GuestWorkspace).filter(GuestWorkspace.uid == uid).first()
+    if existing_gw is not None and existing_gw.status not in {"CONVERTED", "DELETED"}:
+        existing_gw.status = "CONVERTED"
+        db.commit()
 
     enforce_request_rate_limits(request, uid=uid, account_type="investigator")
     user_meta = claims.get("user_metadata") or {}

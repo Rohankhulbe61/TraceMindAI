@@ -119,6 +119,9 @@ def get_postgres_migration_statements() -> list[str]:
         "CREATE INDEX IF NOT EXISTS ix_quota_res_type_res_created ON quota_reservations (account_type, resource_type, created_at)",
         "CREATE INDEX IF NOT EXISTS ix_analysis_jobs_inv_status ON analysis_jobs (investigation_id, status)",
         "CREATE INDEX IF NOT EXISTS ix_analysis_jobs_owner_status ON analysis_jobs (owner_uid, status)",
+        "CREATE INDEX IF NOT EXISTS ix_workspace_ops_owner_expires ON workspace_operations (owner_uid, expires_at)",
+        "CREATE INDEX IF NOT EXISTS ix_workspace_ops_inv_expires ON workspace_operations (investigation_id, expires_at)",
+        "CREATE UNIQUE INDEX IF NOT EXISTS ix_interactive_cache_lookup ON interactive_caches (owner_uid, investigation_id, cache_key)",
     ]
 
 
