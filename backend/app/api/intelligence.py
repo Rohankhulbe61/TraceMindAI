@@ -122,7 +122,8 @@ def get_evidence_gaps(
         .all()
     )
     # Auto-run initial gap detection on legacy analyzed investigations only ONCE per data version
-    if not all_gaps:
+    narrative = db.query(InvestigationNarrative).filter_by(investigation_id=investigation_id).first() if not all_gaps else None
+    if not all_gaps and not (narrative and (narrative.sections_json or {}).get("structured_analysis")):
         ev_files = filter_analyzable_evidence(
             db.query(EvidenceFile).filter(EvidenceFile.investigation_id == investigation_id).all()
         )
@@ -202,16 +203,33 @@ def refresh_evidence_gaps(
     with workspace_operation(db, current_user, "REFRESH_GAPS", investigation_id):
         guard_evidence_mutation(db, current_user, investigation_id)
         with acquire_interactive_ml_slot(db, raise_on_busy=True):
-            detect_evidence_gaps(
-                db,
-                investigation_id,
-                filter_analyzable_evidence(db.query(EvidenceFile).filter(EvidenceFile.investigation_id == investigation_id).all()),
-                db.query(EvidenceRecord).filter(EvidenceRecord.investigation_id == investigation_id).all(),
-                db.query(ExtractedEntity).filter(ExtractedEntity.investigation_id == investigation_id).all(),
-                db.query(TimelineEvent).filter(TimelineEvent.investigation_id == investigation_id).all(),
-                db.query(ConsistencyFinding).filter(ConsistencyFinding.investigation_id == investigation_id).all(),
-                db.query(EntityResolutionCandidate).filter(EntityResolutionCandidate.investigation_id == investigation_id).all(),
-            )
+            narrative = db.query(InvestigationNarrative).filter_by(investigation_id=investigation_id).first()
+            sa = (narrative.sections_json or {}).get("structured_analysis") if narrative else None
+            if sa:
+                from app.services.analysis_orchestrator import structured_gap_rows
+                from app.services.structured_intel_service import rebuild_structured_gaps
+                rebuilt = rebuild_structured_gaps(sa)
+                current = db.query(EvidenceGap).filter_by(investigation_id=investigation_id).all()
+                existing = {g.gap_fingerprint for g in current}
+                expected = {g["fingerprint"] for g in rebuilt}
+                if not narrative.sections_json.get("has_documents"):
+                    for row in current:
+                        if row.gap_fingerprint not in expected and row.resolution_status == "NEW":
+                            db.delete(row)
+                db.add_all([g for g in structured_gap_rows(investigation_id, rebuilt, {})
+                            if g.gap_fingerprint not in existing])
+                db.flush()
+            else:
+                detect_evidence_gaps(
+                    db,
+                    investigation_id,
+                    filter_analyzable_evidence(db.query(EvidenceFile).filter(EvidenceFile.investigation_id == investigation_id).all()),
+                    db.query(EvidenceRecord).filter(EvidenceRecord.investigation_id == investigation_id).all(),
+                    db.query(ExtractedEntity).filter(ExtractedEntity.investigation_id == investigation_id).all(),
+                    db.query(TimelineEvent).filter(TimelineEvent.investigation_id == investigation_id).all(),
+                    db.query(ConsistencyFinding).filter(ConsistencyFinding.investigation_id == investigation_id).all(),
+                    db.query(EntityResolutionCandidate).filter(EntityResolutionCandidate.investigation_id == investigation_id).all(),
+                )
             _recompute_readiness_for_inv(db, investigation_id)
             invalidate_investigation_cache(db, investigation_id)
             db.commit()

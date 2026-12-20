@@ -1151,7 +1151,7 @@ describe('TraceMind AI Direct Local Workspace Tests', () => {
 
     await waitFor(() => expect(screen.getByText('Secure ZIP Evidence Archive Import')).toBeInTheDocument());
     expect(directPutCalled).toBe(true);
-    expect(screen.getByText('logs/auth.txt • TXT • 0.3 KB')).toBeInTheDocument();
+    expect(screen.getByText('logs/auth.txt • TXT • 0.3 KiB')).toBeInTheDocument();
     expect(screen.getByText("Unsupported file format '.png'.")).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Confirm & Import \(1 File\)/i }));

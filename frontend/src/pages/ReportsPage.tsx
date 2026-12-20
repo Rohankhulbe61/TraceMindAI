@@ -7,6 +7,7 @@ import type { VerificationOverview } from '../types/api';
 export const ReportsPage: React.FC = () => {
   const { activeInvestigation, activeInvestigationId, notify } = useWorkspace();
   const [verification, setVerification] = useState<VerificationOverview | null>(null);
+  const [outline, setOutline] = useState<string[]>([]);
   const [generating, setGenerating] = useState(false);
 
   useEffect(() => {
@@ -14,10 +15,16 @@ export const ReportsPage: React.FC = () => {
       setVerification(null);
       return;
     }
-    api
-      .getVerification(activeInvestigationId)
-      .then(setVerification)
-      .catch(() => setVerification(null));
+    let current = true;
+    setOutline([]);
+    setVerification(null);
+    api.getReportOutline(activeInvestigationId).then(res => {
+      if (current) setOutline(res.sections || []);
+    }).catch(() => { if (current) setOutline([]); });
+    api.getVerification(activeInvestigationId).then(res => {
+      if (current) setVerification(res);
+    }).catch(() => { if (current) setVerification(null); });
+    return () => { current = false; };
   }, [activeInvestigationId]);
 
   const handleDownloadPdf = async () => {
@@ -48,16 +55,17 @@ export const ReportsPage: React.FC = () => {
         ...verification.investigative_hypotheses,
       ]
     : [];
+  const explained = verification?.observed_facts.filter(f => f.score_breakdown_json?.label === 'explained').length ?? 0;
   const reviewedCount = allFindings.filter((f) => f.review_status !== 'PENDING').length;
   const acceptedCount = allFindings.filter((f) => f.review_status === 'ACCEPTED').length;
-  const pendingCount = allFindings.filter((f) => f.review_status === 'PENDING').length;
+  const pendingCount = allFindings.filter((f) => f.review_status === 'PENDING' && f.score_breakdown_json?.label !== 'explained').length;
 
   return (
     <div className="space-y-6 max-w-4xl">
       <div>
         <h1 className="text-xl font-semibold tracking-tight">Investigation Reports</h1>
         <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-          Export a polished PDF dossier featuring a Cover Page, Executive Summary, and 10 forensic sections.
+          Export the investigation, supporting evidence and human review decisions as a PDF.
         </p>
       </div>
 
@@ -89,8 +97,9 @@ export const ReportsPage: React.FC = () => {
               <div className="text-lg font-bold mt-0.5 tabular-nums">{activeInvestigation.evidence_count}</div>
             </div>
             <div className="p-3 rounded tm-elevated">
-              <div style={{ color: 'var(--text-secondary)' }}>AI Findings (Total)</div>
-              <div className="text-lg font-bold mt-0.5 tabular-nums">{allFindings.length}</div>
+              <div style={{ color: 'var(--text-secondary)' }}>Analysis summary</div>
+              <div className="text-lg font-bold mt-0.5 tabular-nums">{(verification?.observed_facts.length ?? 0) - explained} findings</div>
+              <div>{explained} explained by context · {verification?.correlated_findings.length ?? 0} correlations · {verification?.investigative_hypotheses.length ?? 0} {verification?.investigative_hypotheses.length === 1 ? "hypothesis" : "hypotheses"}</div>
             </div>
             <div
               className="p-3 rounded"
@@ -103,6 +112,7 @@ export const ReportsPage: React.FC = () => {
               <div className="text-lg font-bold mt-0.5 tabular-nums" style={{ color: 'var(--status-verified)' }}>
                 {acceptedCount}
               </div>
+              <div>{allFindings.filter(f => f.review_status === 'REJECTED').length} rejected · {allFindings.filter(f => f.review_status === 'INCONCLUSIVE').length} inconclusive</div>
             </div>
             <div
               className="p-3 rounded"
@@ -124,16 +134,8 @@ export const ReportsPage: React.FC = () => {
               Included Report Structure
             </div>
             <ol className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs list-decimal list-inside" style={{ color: 'var(--text-secondary)' }}>
-              <li>Investigation cover page & executive summary</li>
-              <li>Investigation overview & case notes</li>
-              <li>Evidence inventory & SHA-256 digests</li>
-              <li>Extracted observations (ECVE Level 1)</li>
-              <li>AI-suggested correlated findings & hypotheses</li>
-              <li>ChronoTrace timeline & discrepancy flags</li>
-              <li>EvidenceX inconsistency analysis</li>
-              <li>Human verification decisions ({reviewedCount} reviewed)</li>
-              <li>Source references & methodology</li>
-              <li>Prototype limitations & disclaimers</li>
+              {outline.map(title => <li key={title}>{title}</li>)}
+              {!outline.length && <li>Report outline unavailable</li>}
             </ol>
           </div>
 
@@ -155,7 +157,7 @@ export const ReportsPage: React.FC = () => {
           {reviewedCount === 0 && allFindings.length > 0 && (
             <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
               <CheckCircle2 className="w-4 h-4" />
-              Tip: Review findings in the Verification Centre before exporting so human decisions appear in Section 7.
+              Tip: Review findings in the Verification Centre before exporting so human decisions appear in the report.
             </div>
           )}
         </div>

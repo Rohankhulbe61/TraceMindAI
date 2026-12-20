@@ -150,7 +150,8 @@ def get_dashboard_metrics(
     )
     inc_count = (
         db.query(func.count(ConsistencyFinding.id))
-        .filter(ConsistencyFinding.investigation_id.in_(inv_ids_subq))
+        .filter(ConsistencyFinding.investigation_id.in_(inv_ids_subq), ConsistencyFinding.review_status == "PENDING",
+                ~ConsistencyFinding.title.startswith("RESOLVED_BY_CORRECTION"))
         .scalar()
         or 0
     )
@@ -167,6 +168,9 @@ def get_dashboard_metrics(
     hyp_c = sum(cnt for lvl, _, cnt in ecve_rows if lvl == "INVESTIGATIVE_HYPOTHESIS")
     verified_count = sum(cnt for _, st, cnt in ecve_rows if st == "ACCEPTED")
     pending_count = sum(cnt for _, st, cnt in ecve_rows if st == "PENDING")
+    pending_count -= db.query(ECVEFinding).filter(
+        ECVEFinding.investigation_id.in_(inv_ids_subq), ECVEFinding.review_status == "PENDING",
+        ECVEFinding.score_breakdown_json["label"].as_string() == "explained").count()
     rej_c = sum(cnt for _, st, cnt in ecve_rows if st == "REJECTED")
     inc_rev_c = sum(cnt for _, st, cnt in ecve_rows if st == "INCONCLUSIVE")
 

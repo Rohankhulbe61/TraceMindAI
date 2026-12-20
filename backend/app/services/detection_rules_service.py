@@ -44,6 +44,9 @@ def _ev_ref(ev: Dict[str, Any]) -> Dict[str, Any]:
         "host": ev["aliases"].get("host"),
         "user": ev["aliases"].get("actor_user"),
         "src_addr": ev["aliases"].get("src_addr"),
+        "dst": ev["aliases"].get("dst_addr"),
+        "device_id": ev["fields"].get("device_id") or ev["fields"].get("device"),
+        "path": ev["fields"].get("path"),
     }
 
 
@@ -1152,7 +1155,7 @@ def run_detection_rules(
                                 "Not explained by the change window (time-window-only overlap)."
                             ),
                             thresholds_hit=["ntlm_for_kerberos_baseline_admin", "source_in_flagged_vpn_lease"],
-                            benign_alternatives="Could indicate an unapproved admin VPN troubleshooting session; verify with admin.ops.",
+                            benign_alternatives="Could indicate an unapproved admin VPN troubleshooting session; verify with the account owner.",
                             entities={"users": [user], "ips": [ev["aliases"].get("src_addr")], "hosts": [ev["aliases"].get("host")]},
                         )
                     )
@@ -1533,20 +1536,21 @@ def run_detection_rules(
             for e in all_grp:
                 by_client[e["aliases"].get("src_addr") or ""].append(e)
 
+            signatures = {(e["fields"].get("bytes_out"), e["fields"].get("ua")) for e in all_grp}
+            monitoring = (len(set(by_client) - {""}) >= 2 and len(signatures) == 1
+                          and all(v not in (None, "") for v in next(iter(signatures))))
             jitter_segments: List[Tuple[str, List[Dict[str, Any]], float, float]] = []
             exact_segments: List[Tuple[str, List[Dict[str, Any]], float, float]] = []
             for client, clist in by_client.items():
-                if len(clist) < min_ev:
+                if len(clist) < min_ev and not monitoring:
                     continue
                 clist.sort(key=lambda e: _ev_time(e))
                 diffs = [(_ev_time(clist[i + 1]) - _ev_time(clist[i])).total_seconds() for i in range(len(clist) - 1)]
-                mean_d = statistics.mean(diffs) if diffs else 0.0
-                std_d = statistics.pstdev(diffs) if len(diffs) > 1 else 0.0
-                cv = (std_d / mean_d) if mean_d > 0 else 1.0
-                if j_min <= cv <= j_max:
-                    jitter_segments.append((client, clist, mean_d, cv))
-                elif cv <= ex_max:
+                mean_d, cv = cadence_stats(diffs)
+                if monitoring or cv <= ex_max:
                     exact_segments.append((client, clist, mean_d, cv))
+                elif j_min <= cv <= j_max:
+                    jitter_segments.append((client, clist, mean_d, cv))
 
             if jitter_segments:
                 all_b_evts = [e for _, cl, _, _ in jitter_segments for e in cl]
@@ -1583,30 +1587,33 @@ def run_detection_rules(
                         metrics={"event_count": len(all_b_evts), "mean_period_s": round(mean_period, 1), "cv": round(mean_cv, 3), "handover": handover},
                     )
                 )
-            elif exact_segments:
+            if exact_segments:
                 all_e_evts = [e for _, cl, _, _ in exact_segments for e in cl]
                 ua = str(all_e_evts[0]["fields"].get("ua") or "")
                 mean_period = statistics.mean(m for _, _, m, _ in exact_segments)
+                evidence = (["stable_ua", "constant_bytes", "multi_host"] if monitoring else [])
+                if all(cv <= ex_max for _, _, _, cv in exact_segments):
+                    evidence.append("exact_cadence")
                 findings.append(
                     _make_finding(
                         rule_id="R21",
                         stage_hint="BG-Monitoring",
-                        title=f"Benign exact-cadence monitoring agent check-in to {dst} ({len(all_e_evts)} events)",
+                        title=f"Monitoring agent check-in to {dst} ({len(all_e_evts)} events)",
                         label="explained",
                         mitre_attack="T1071.001",
                         confidence="HIGH",
                         severity="INFO",
                         events=all_e_evts,
                         rationale=(
-                            f"Exact {mean_period:.0f}s cadence (CV<0.01) across {len(exact_segments)} host(s) "
-                            f"with stable UA '{ua}' and constant payload size."
+                            f"Observed on {len(exact_segments)} host(s), typical interval {mean_period:.0f}s. "
+                            f"Monitoring indicators: {', '.join(evidence)}."
                         ),
-                        thresholds_hit=["cv<0.01", "constant_bytes", "multi_host_stable_ua"],
+                        thresholds_hit=evidence,
                         benign_alternatives="Confirm destination matches corporate monitoring collector.",
                         is_series=True,
                         series_key=f"BG-Mon-{dst}",
-                        explained_by=f"Exact-cadence monitoring baseline ({ua})",
-                        matched_attributes=["exact_cadence", "stable_ua", "multi_host"],
+                        explained_by=f"Monitoring baseline ({ua})",
+                        matched_attributes=evidence,
                     )
                 )
 
@@ -1883,7 +1890,7 @@ def run_detection_rules(
                         f"Vendor {vendor} bank account changed from …{old_last4} to …{new_last4} by "
                         f"{bc['aliases'].get('actor_user')} from flagged IP {bc['aliases'].get('src_addr')}; "
                         f"dual-control approval relied on '{ref_mail}' without retrieved mail body; "
-                        f"invoice {inv_num} ({curr} {amt}) subsequently approved & released to …{new_last4}."
+                        f"invoice {inv_num} ({curr} {amt}) approved / released by {', '.join(str(e['aliases']['actor_user']) for e in related_pay)} to …{new_last4}."
                     ),
                     thresholds_hit=["flagged_session_bank_change", "payment_released_to_new_account"],
                     benign_alternatives="Dual-control approver may have received out-of-band phone verification; confirm with d.ivanov & vendor.",
@@ -1918,24 +1925,23 @@ def run_detection_rules(
         suppressed_evts = [
             e for e in distinct
             if e["source"] == "SIEM" and e["type"] in {"ALERT_SUPPRESSED", "ALERT_AUTO_CLOSED"}
-            and "chg-" in str(e["fields"].get("reason") or "").lower()
         ]
-        if suppressed_evts:
+        for alert in suppressed_evts:
+            rule = alert["fields"].get("rule") or "unknown rule"
+            stage = {"KERBEROAST_RC4": "S6-Kerberoast", "NTLM_ADMIN_FROM_VPN": "S10-PassTheHash"}.get(rule)
+            reason = alert["fields"].get("reason") or "no reason recorded"
             findings.append(
                 _make_finding(
                     rule_id="R27",
-                    stage_hint="S10-PassTheHash",
-                    title=f"Broad time-window-only SIEM alert suppression ({len(suppressed_evts)} alerts)",
+                    stage_hint=stage or "Control review",
+                    title=f"Review SIEM alert disposition for {rule}",
                     label="context",
-                    mitre_attack="—",
+                    mitre_attack="",
                     confidence="HIGH",
                     severity="HIGH",
-                    events=suppressed_evts,
-                    rationale=(
-                        f"{len(suppressed_evts)} SIEM alert(s) ({', '.join(str(e['fields'].get('rule') or '') for e in suppressed_evts)}) "
-                        "were auto-closed/suppressed citing the change window despite failing source-IP/account match (>=3 attributes required)."
-                    ),
-                    thresholds_hit=["time_only_suppression"],
+                    events=[alert],
+                    rationale=f"{alert['type']} for {rule} ({reason}). Verify the source and account against the approved scope.",
+                    thresholds_hit=[alert["type"]],
                     benign_alternatives="Reflects SIEM suppression rule misconfiguration, not attacker action.",
                 )
             )
@@ -2027,3 +2033,11 @@ def run_detection_rules(
             "flagged_users": sorted(flagged_users_initial | flagged_spray_users),
         },
     }
+
+def cadence_stats(diffs):
+    """Measure jitter relative to the cadence, allowing missed observations."""
+    base = statistics.median(diffs) if diffs else 0
+    if base <= 0:
+        return base, 1.0
+    residuals = [d - max(1, round(d / base)) * base for d in diffs]
+    return base, statistics.pstdev(residuals) / base

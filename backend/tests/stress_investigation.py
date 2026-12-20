@@ -44,5 +44,5 @@ def test_large_investigation(client):
     unexpected = sum(f"EVT-{10000+i:05d}" in flagged for i in range(n))
     print(json.dumps(dict(extra=n, mixed=mixed, records=result["distinct_event_count"], upload=u-t, analysis=a-u,
                           peak_bytes=peak, flagged_background=unexpected, findings=len(result["findings"]))))
-    assert result["distinct_event_count"] == 2165+n
+    assert result["distinct_event_count"] == 2183+n
     assert not unexpected

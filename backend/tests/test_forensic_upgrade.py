@@ -16,8 +16,8 @@ def test_mixed(client):
     run = client.post("/api/analysis/TM-MIX/run")
     assert run.status_code == 200, run.text
     result = client.get("/api/reports/TM-MIX/results.json").json()
-    assert result["distinct_event_count"] == 2165
-    assert run.json()["records_analyzed"] > 2165
+    assert result["distinct_event_count"] == 2183
+    assert run.json()["records_analyzed"] > 2183
 
 
 def test_conflicting_references_and_semantics_alone(monkeypatch):

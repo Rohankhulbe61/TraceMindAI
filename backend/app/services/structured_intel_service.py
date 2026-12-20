@@ -659,7 +659,7 @@ def run_structured_log_pipeline(
 
     clock = analyze_clock_and_ingestion(events, header_meta, eff_cfg)
     leases, unclosed_leases = build_vpn_lease_table(events, header_meta.get("vpn_pool_cidrs", []))
-    baselines = build_entity_baselines(events, header_meta)
+    baselines = build_entity_baselines(events, header_meta, eff_cfg.get("admin_account_patterns", []))
     contexts = parse_approved_contexts(events, baselines["observed_users"])
 
     det = run_detection_rules(
@@ -670,6 +670,34 @@ def run_structured_log_pipeline(
         header_metadata=header_meta,
         cfg=eff_cfg,
     )
+    groups = {}
+    merged = []
+    seen = set()
+    for f in det["findings"]:
+        ent = f["entities"]
+        ref = f["event_refs"][0]
+        template = eff_cfg["rules"].get(f["rule"], {}).get("recommended_action", "Review {event}")
+        f["recommended_action"] = template.format(
+            user=", ".join(ent.get("users", [])) or ref.get("user") or "the account owner",
+            ip=ref.get("src_addr") or ", ".join(ent.get("ips", [])),
+            domain=", ".join(ent.get("domains", [])), rule=", ".join(ent.get("rules", [])),
+            host=", ".join(ent.get("hosts", [])) or ref.get("host") or "the endpoint",
+            dst=next((e["dst"] for e in f["event_refs"] if e.get("dst")), "the destination"),
+            invoice=ent.get("invoice", ""), event=ref["event_id"], time=(f["time_start"] or "")[:19])
+        if f["label"] != "explained":
+            merged.append(f)
+            continue
+        key = (f["stage_hint"], f["explained_by"], tuple(sorted(f["matched_attributes"])))
+        group = groups.setdefault(key, dict(f, event_ids=[], event_refs=[], needs_human_review=False))
+        for event in f["event_refs"]:
+            if event["event_id"] not in seen:
+                seen.add(event["event_id"])
+                group["event_refs"].append(event)
+                group["event_ids"].append(event["event_id"])
+        group["event_count"] = len(group["event_ids"])
+        if group["event_count"]:
+            group["time_end"] = f["time_end"]
+    det["findings"] = merged + [g for g in groups.values() if g["event_count"]]
     correlations = build_structured_correlations(
         events,
         det["findings"],
@@ -680,7 +708,7 @@ def run_structured_log_pipeline(
     hypotheses = build_incident_hypotheses(
         det["findings"],
         correlations,
-        det["summary_metrics"],
+        det["summary_metrics"], leases,
     )
     gaps = build_structured_gaps(
         events,
@@ -764,6 +792,15 @@ def run_structured_log_pipeline(
         "correlations": correlations,
         "hypotheses": hypotheses,
         "gaps": gaps,
+        # Retain just the facts needed for a repeatable structured gap refresh.
+        "gap_evidence": [
+            {"event_id": row["event_id"], "source": row["source"],
+             "aliases": {"host": row["aliases"].get("host")},
+             "fields": {k: row["fields"][k] for k in ("msgid", "ref", "attachment", "rcpt_count")
+                        if k in row["fields"]}}
+            for row in distinct if row["source"] == "EDR" or
+            any(row["fields"].get(k) for k in ("msgid", "ref", "attachment"))
+        ],
         "entity_candidates": er_candidates,
         "ip_verdicts": ip_verdicts,
         "series_aggregations": series_aggs,
@@ -779,3 +816,13 @@ def run_structured_log_pipeline(
         },
         "audit_decisions": parsed_log.get("audit_decisions", []) + clock.get("audit_decisions", []),
     }
+
+def rebuild_structured_gaps(sa):
+    if "gap_evidence" not in sa:
+        return sa["gaps"]
+    unclosed = [dict(lease, start=datetime.fromisoformat(lease["start"]))
+                for lease in sa["leases"] if lease["unclosed"]]
+    return build_structured_gaps(
+        sa["gap_evidence"], header_metadata=sa["header_metadata"], clock_analysis=sa["clock_analysis"],
+        unclosed_leases=unclosed, silence_gaps=sa["silence_gaps"], detection_findings=sa["findings"],
+        summary_metrics=sa["summary_metrics"])

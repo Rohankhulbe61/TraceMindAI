@@ -11,7 +11,9 @@ Implements WI-01, WI-02, WI-03, and WI-05:
 - Detects DUPLICATE, ID_COLLISION, TRUNCATED_RECORD, MISSING_FIELD, UNQUOTED_VALUE, OFFSET_MISSING.
 """
 
-from collections import Counter
+from collections import Counter, defaultdict
+from ipaddress import ip_address
+from urllib.parse import urlsplit
 from datetime import datetime, timedelta, timezone
 import hashlib
 import re
@@ -469,6 +471,41 @@ def parse_structured_log_text(
 
     from app.services.timestamp_utils import resolve_offsetless_timestamp
 
+    groups = defaultdict(list)
+    for row in raw_events:
+        groups[row["source"], row["type"]].append(row)
+    for rows in groups.values():
+        counts = Counter(key for row in rows for key in row["fields"])
+        expected = {k for k, n in counts.items() if len(rows) >= 20 and n >= .95 * len(rows)} - {"severity"}
+        for row in rows:
+            fields = row["fields"]
+            reasons = []
+            missing = expected - fields.keys()
+            # Legacy basic authentication has no device assertion.
+            if fields.get("protocol") == "IMAP" and fields.get("mfa") == "not_applicable":
+                missing.discard("device")
+            if missing:
+                reasons.append("missing expected key(s): " + ", ".join(sorted(missing)))
+            for key in fields.keys() & {"src_ip", "dst_ip", "client", "ip", "dst", "assigned_ip", "url", "created_si", "created_fn"}:
+                value = str(fields[key])
+                try:
+                    if key == "url":
+                        url = urlsplit(value)
+                        if not url.scheme or not url.hostname:
+                            raise ValueError
+                    elif key.startswith("created_"):
+                        datetime.fromisoformat(value)
+                    elif not (re.search("[a-zA-Z]", value) and all(
+                            re.fullmatch(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?", part)
+                            for part in value.rstrip(".").split("."))):
+                        ip_address(value)
+                except ValueError:
+                    reasons.append(f"invalid {key}: {value}")
+            if reasons:
+                row["parse_issues"]["truncation"] = sorted(reasons)
+                if "TRUNCATED_RECORD" not in row["quality_flags"]:
+                    row["quality_flags"].append("TRUNCATED_RECORD")
+
     for ev in raw_events:
         if ev["ts_raw"] and not ev["ts_has_offset"] and ev["ts_utc"] is None:
             src_dom = dominant_offsets_by_source.get(ev["source"])
@@ -568,7 +605,7 @@ def parse_structured_log_text(
 
         # Record per-line structural/field quality defects (skip duplicates already skipped above)
         if "TRUNCATED_RECORD" in ev["quality_flags"]:
-            reasons = []
+            reasons = ev["parse_issues"].get("truncation", [])
             if ev["parse_issues"].get("unterminated_quote"):
                 reasons.append("unterminated quote")
             if ev["parse_issues"].get("trailing_empty_key"):

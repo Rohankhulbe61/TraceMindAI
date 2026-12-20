@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { apiTime } from '../lib/apiTime';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   FolderOpen,
@@ -37,13 +38,13 @@ import type {
 } from '../types/api';
 
 function formatRelativeTime(iso: string): string {
-  const diffSec = Math.max(1, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+  const diffSec = Math.max(1, Math.floor((Date.now() - apiTime(iso).getTime()) / 1000));
   if (diffSec < 60) return `${diffSec}s ago`;
   const mins = Math.floor(diffSec / 60);
   if (mins < 60) return `${mins} min ago`;
   const hrs = Math.floor(mins / 60);
   if (hrs < 24) return `${hrs}h ago`;
-  return new Date(iso).toLocaleDateString();
+  return apiTime(iso).toLocaleDateString();
 }
 
 function getActivityRoute(eventType: string): string {
@@ -96,6 +97,7 @@ export const DashboardPage: React.FC = () => {
   const [readiness, setReadiness] = useState<ReadinessAssessment | null>(null);
   const [graphNodes, setGraphNodes] = useState<GraphNodeData[]>([]);
   const [graphEdges, setGraphEdges] = useState<GraphEdgeData[]>([]);
+  const [entityCounts, setEntityCounts] = useState<Record<string, number>>({});
   const [graphNotice, setGraphNotice] = useState('');
   const [graphLoading, setGraphLoading] = useState(false);
   const [backendHealthy, setBackendHealthy] = useState<boolean | null>(null);
@@ -130,6 +132,7 @@ export const DashboardPage: React.FC = () => {
     if (!activeInvestigationId) {
       setReadiness(null);
       setGraphNodes([]);
+      setEntityCounts({});
       setGraphEdges([]);
       return;
     }
@@ -140,10 +143,12 @@ export const DashboardPage: React.FC = () => {
       .then((g) => {
         setGraphNodes(Array.isArray(g?.nodes) ? g.nodes : []);
         setGraphEdges(Array.isArray(g?.edges) ? g.edges : []);
+        setEntityCounts(g?.stats?.entity_counts_distinct ?? {});
         setGraphNotice(g?.synthetic_notice || '');
       })
       .catch(() => {
         setGraphNodes([]);
+      setEntityCounts({});
         setGraphEdges([]);
       })
       .finally(() => setGraphLoading(false));
@@ -164,14 +169,7 @@ export const DashboardPage: React.FC = () => {
     }
   };
 
-  const extractedEntityCount = useMemo(() => {
-    if (graphNodes.length > 0) {
-      return graphNodes.filter(
-        (n) => n.category !== 'Evidence file' && n.category !== 'Missing evidence'
-      ).length;
-    }
-    return metrics?.potentially_correlated_records || 0;
-  }, [graphNodes, metrics]);
+  const extractedEntityCount = Object.values(entityCounts).reduce((total, n) => total + n, 0);
 
   if (loading) {
     return (
@@ -268,7 +266,7 @@ export const DashboardPage: React.FC = () => {
     {
       label: 'Inconsistencies',
       value: metrics.inconsistencies_requiring_review.toLocaleString(),
-      pill: `${metrics.pending_reviews} pending`,
+      pill: `${metrics.inconsistencies_requiring_review} pending`,
       icon: AlertTriangle,
       warmIcon: metrics.inconsistencies_requiring_review > 0,
       isAlert: metrics.inconsistencies_requiring_review > 0,
@@ -540,6 +538,7 @@ export const DashboardPage: React.FC = () => {
           {activeInvestigationId ? (
             <EvidenceGraphCanvas
               investigationId={activeInvestigationId}
+              entityCounts={entityCounts}
               rawNodes={graphNodes}
               rawEdges={graphEdges}
               syntheticNotice={graphNotice}
@@ -624,8 +623,10 @@ export const DashboardPage: React.FC = () => {
               const engineLabel = getEngineLabel(f.ecve_level, f.matching_methodology);
               const titleLow = f.title.toLowerCase();
               const severity: 'HIGH' | 'MEDIUM' | 'LOW' =
-                f.ecve_level === 'INVESTIGATIVE_HYPOTHESIS' ||
-                titleLow.includes('mismatch') ||
+                f.ecve_level === 'INVESTIGATIVE_HYPOTHESIS'
+                  ? f.score_breakdown_json?.confidence === 'HIGH' ? 'HIGH'
+                    : f.score_breakdown_json?.confidence === 'MEDIUM' ? 'MEDIUM' : 'LOW'
+                  : titleLow.includes('mismatch') ||
                 titleLow.includes('conflict') ||
                 titleLow.includes('discrepancy') ||
                 (f.algorithmic_score !== null && f.algorithmic_score >= 0.72)

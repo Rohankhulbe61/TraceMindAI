@@ -76,16 +76,18 @@ export const ChronoTracePage: React.FC = () => {
   }, [timeline, dateFilter, ascending]);
 
   const chartData = useMemo(() => {
-    const buckets: Record<string, { hour: string; valid: number; flagged: number }> = {};
+    const buckets: Record<string, { hour: string; valid: number; corrected: number; flagged: number }> = {};
     filteredEvents.forEach((e) => {
       const label = e.normalized_timestamp
-        ? new Date(e.normalized_timestamp).toISOString().slice(11, 16) + ' UTC'
+        ? e.normalized_timestamp.slice(0, 16).replace('T', ' ')
         : 'Missing TS';
       if (!buckets[label]) {
-        buckets[label] = { hour: label, valid: 0, flagged: 0 };
+        buckets[label] = { hour: label, valid: 0, corrected: 0, flagged: 0 };
       }
       if (e.timestamp_status === 'VALID') {
         buckets[label].valid += 1;
+      } else if (e.timestamp_status === 'CORRECTED') {
+        buckets[label].corrected += 1;
       } else {
         buckets[label].flagged += 1;
       }
@@ -113,7 +115,7 @@ export const ChronoTracePage: React.FC = () => {
       </div>
 
       {timeline && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3.5">
           <div className="rounded-lg p-3.5 tm-surface">
             <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>Total Events</div>
             <div className="text-xl font-bold mt-1 tabular-nums">{timeline.total_events}</div>
@@ -123,6 +125,10 @@ export const ChronoTracePage: React.FC = () => {
             <div className="text-xl font-bold mt-1 tabular-nums" style={{ color: 'var(--status-verified)' }}>
               {timeline.valid_count}
             </div>
+          </div>
+          <div className="rounded-lg p-3.5 tm-surface">
+            <div className="text-xs">Corrected</div>
+            <div className="text-xl font-bold mt-1 tabular-nums">{timeline.corrected_count ?? 0}</div>
           </div>
           <div className="rounded-lg p-3.5 tm-surface">
             <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>Discrepancies Flagged</div>
@@ -146,7 +152,7 @@ export const ChronoTracePage: React.FC = () => {
             <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={176}>
               <BarChart data={chartData}>
                 <CartesianGrid strokeDasharray="3 3" stroke="var(--grid-line)" />
-                <XAxis dataKey="hour" tick={{ fontSize: 10, fill: 'var(--text-secondary)' }} />
+                <XAxis dataKey="hour" minTickGap={42} tickFormatter={(label: string) => label.length === 16 ? label.slice(5) : label} tick={{ fontSize: 10, fill: 'var(--text-secondary)' }} />
                 <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: 'var(--text-secondary)' }} />
                 <Tooltip
                   cursor={{ fill: 'var(--chart-cursor)' }}
@@ -162,6 +168,7 @@ export const ChronoTracePage: React.FC = () => {
                   }}
                 />
                 <Bar dataKey="valid" name="Valid Events" stackId="a" fill="var(--status-verified)" radius={[0, 0, 0, 0]} />
+                <Bar dataKey="corrected" name="Corrected" stackId="a" fill="var(--accent-primary)" />
                 <Bar dataKey="flagged" name="Flagged / Missing" stackId="a" fill="var(--status-warning)" radius={[3, 3, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
@@ -214,6 +221,7 @@ export const ChronoTracePage: React.FC = () => {
           <option value="">All Timestamp Statuses</option>
           <option value="VALID">Valid</option>
           <option value="DISCREPANCY_FLAGGED">Discrepancy Flagged</option>
+          <option value="CORRECTED">Corrected</option>
           <option value="MISSING_TIMESTAMP">Missing Timestamp</option>
         </select>
         <label className="inline-flex items-center gap-2 px-3 py-2 rounded-md tm-elevated text-xs font-medium cursor-pointer">
@@ -294,14 +302,7 @@ export const ChronoTracePage: React.FC = () => {
       {/* Horizontally Navigable Chronological Sequence Strip (capped for smooth large-case rendering) */}
       {filteredEvents.length > 0 && (() => {
         const STRIP_LIMIT = 50;
-        const flagged = filteredEvents.filter((e) => e.timestamp_status === 'DISCREPANCY_FLAGGED');
-        const stripEvents =
-          filteredEvents.length <= STRIP_LIMIT
-            ? filteredEvents
-            : [
-                ...flagged.slice(0, 20),
-                ...filteredEvents.filter((e) => e.timestamp_status !== 'DISCREPANCY_FLAGGED').slice(0, STRIP_LIMIT - Math.min(20, flagged.length)),
-              ];
+        const stripEvents = filteredEvents.slice(0, STRIP_LIMIT);
         return (
         <div className="rounded-lg p-4 tm-surface space-y-2.5">
           <div className="flex items-center justify-between text-xs">
@@ -334,7 +335,10 @@ export const ChronoTracePage: React.FC = () => {
                   <StatusBadge value={evt.timestamp_status} />
                 </div>
                 <div className="text-xs font-mono font-semibold truncate">
-                  {evt.original_timestamp || 'MISSING TIMESTAMP'}
+                  {evt.normalized_timestamp ? evt.normalized_timestamp.slice(0, 19).replace('T', ' ') + ' UTC' : 'MISSING TIMESTAMP'}
+                </div>
+                <div className="text-[10px] font-mono">
+                  Raw {evt.original_timestamp || 'unknown'} {evt.correction_s != null && `(${evt.correction_s > 0 ? '+' : ''}${evt.correction_s} s)`}
                 </div>
                 <div className="text-[11px] line-clamp-2" style={{ color: 'var(--text-secondary)' }}>
                   {evt.description}
@@ -378,13 +382,11 @@ export const ChronoTracePage: React.FC = () => {
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <span className="inline-flex items-center gap-1 font-mono font-semibold px-2 py-0.5 rounded tm-elevated">
                       <Clock className="w-3 h-3" style={{ color: 'var(--accent-secondary)' }} />
-                      Original: {evt.original_timestamp || 'MISSING'}
+                      {evt.normalized_timestamp ? evt.normalized_timestamp.slice(0, 19).replace('T', ' ') + ' UTC' : 'MISSING'}
                     </span>
-                    {evt.normalized_timestamp && (
-                      <span className="font-mono" style={{ color: 'var(--text-secondary)' }}>
-                        UTC: {new Date(evt.normalized_timestamp).toISOString().replace('T', ' ').slice(0, 19)}Z
-                      </span>
-                    )}
+                    <span className="font-mono" style={{ color: 'var(--text-secondary)' }}>
+                      Original {evt.original_timestamp || 'MISSING'} {evt.correction_s != null && `(${evt.correction_s > 0 ? '+' : ''}${evt.correction_s} s, ${evt.skew_finding_id})`}
+                    </span>
                     <span style={{ color: 'var(--text-muted)' }}>TZ: {evt.timezone_info}</span>
                     <StatusBadge value={evt.timestamp_status} />
                     <StatusBadge value={evt.review_status} />

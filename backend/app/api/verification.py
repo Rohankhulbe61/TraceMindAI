@@ -90,6 +90,9 @@ def get_verification_overview(
     query = db.query(ECVEFinding).filter(ECVEFinding.investigation_id == investigation_id)
     if review_status:
         query = query.filter(ECVEFinding.review_status == review_status.upper())
+        if review_status.upper() == "PENDING":
+            from sqlalchemy import func
+            query = query.filter(func.coalesce(ECVEFinding.score_breakdown_json["label"].as_string(), "") != "explained")
 
     findings = query.order_by(ECVEFinding.created_at.desc()).all()
     audits = (

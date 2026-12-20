@@ -124,13 +124,17 @@ def _fetch_timeline(
                     payload=insights,
                 )
 
+    from app.models.entities import InvestigationNarrative
+    narrative = db.query(InvestigationNarrative).filter_by(investigation_id=investigation_id).first()
+    corrections = (narrative.sections_json or {}).get("structured_analysis", {}).get("corrections", {}) if narrative else {}
     return TimelineResponse(
         investigation_id=investigation_id,
         total_events=len(events),
         valid_count=valid_count,
+        corrected_count=sum(e.timestamp_status == "CORRECTED" for e in events),
         missing_timestamp_count=missing_count,
         discrepancy_count=discrepancy_count,
-        events=[TimelineEventResponse.model_validate(e) for e in events],
+        events=[TimelineEventResponse.model_validate(e).model_copy(update=corrections.get(e.record_id, {})) for e in events],
         insights=insights,
     )
 

@@ -1,3 +1,4 @@
+import { apiTime } from '../lib/apiTime';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   FileWarning,
@@ -122,7 +123,7 @@ export const EvidenceGapAnalysisPage: React.FC = () => {
 
       {/* Non-accusatory Forensic Notice & Readiness Summary */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="lg:col-span-2 rounded-lg p-4 tm-surface flex items-start gap-3">
+        <div className="lg:col-span-2 self-start rounded-lg p-4 tm-surface flex items-start gap-3">
           <ShieldAlert className="w-5 h-5 shrink-0 mt-0.5" style={{ color: 'var(--accent-primary)' }} />
           <div className="text-xs space-y-1">
             <div className="font-semibold">Non-Accusatory Forensic Interpretation</div>
@@ -139,7 +140,12 @@ export const EvidenceGapAnalysisPage: React.FC = () => {
               <StatusBadge value={readiness.readiness_level} />
             </div>
             <div className="text-base font-bold">{readiness.readiness_label} ({readiness.readiness_score}/100)</div>
-            <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{readiness.explanation}</p>
+            {readiness.capped_by && (
+              <p className="text-xs">Capped by {readiness.capped_by}. Before the cap, the rating was {readiness.uncapped_level?.toLowerCase().replaceAll('_', ' ')}.</p>
+            )}
+            <details className="text-xs"><summary className="cursor-pointer">Score details</summary>
+              <p className="mt-2">{readiness.explanation}</p>
+            </details>
           </div>
         )}
       </div>
@@ -238,9 +244,12 @@ export const EvidenceGapAnalysisPage: React.FC = () => {
                 </div>
                 <div className="p-2.5 rounded tm-elevated space-y-1.5">
                   <div className="font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                    Supporting Source References ({gap.supporting_sources_json.length})
+                    {gap.supporting_sources_json.length ? `Supporting Source References (${gap.supporting_sources_json.length})` : 'Related records'}
                   </div>
                   <div className="flex flex-wrap gap-2">
+                    {!gap.supporting_sources_json.length && (
+                      <span className="break-all">{gap.related_record_ids_json?.join(', ') || 'Coverage check across all uploaded records'}</span>
+                    )}
                     {gap.supporting_sources_json.map((sr, i) => (
                       <button
                         key={i}
@@ -317,7 +326,7 @@ export const EvidenceGapAnalysisPage: React.FC = () => {
                   {h.notes && <span style={{ color: 'var(--text-secondary)' }}> — {h.notes}</span>}
                 </div>
                 <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  {h.reviewer} · {new Date(h.created_at).toLocaleString()}
+                  {h.reviewer} · {apiTime(h.created_at).toLocaleString(undefined, { timeZoneName: 'short' })}
                 </span>
               </div>
             ))}

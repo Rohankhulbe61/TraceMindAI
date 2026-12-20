@@ -80,6 +80,7 @@ def build_structured_investigation_pdf(
     sa: Dict[str, Any],
     readiness: Optional[ReadinessAssessment],
     generated_at: datetime,
+    reviews=(), audit_logs=(),
 ) -> Path:
     """Build crisp findings-first executive dossier (<=80 pages) for structured-log investigations.
 
@@ -147,7 +148,24 @@ def build_structured_investigation_pdf(
     story.append(plain_para(investigation.title, styles["cover_case_title"]))
     story.append(Spacer(1, 8 * mm))
 
+    from collections import Counter
+    reviews = [f for f in reviews if f.review_status != "PENDING" or
+               (f.score_breakdown_json or {}).get("label") != "explained"]
+    decisions = {finding.id: finding.review_status for finding in reviews}
+    totals = Counter(decisions.values())
+    review_summary = " | ".join(f"{status} {totals[status]}" for status in
+                                ("PENDING", "ACCEPTED", "REJECTED", "INCONCLUSIVE"))
+    draft = f"DRAFT - {totals['PENDING']} findings pending review" if totals["PENDING"] else "Review complete"
+    score_text = "Not computed"
+    if readiness:
+        score_text = f"{readiness.readiness_score:.1f}/100 - "
+        if readiness.capped_by:
+            raw = readiness.uncapped_level.replace("_", " ").capitalize()
+            score_text += f"capped to '{readiness.readiness_label}' by {readiness.capped_by} (uncapped: {raw})"
+        else:
+            score_text += readiness.readiness_label
     cover_rows = [
+        ("REVIEW STATUS", draft),
         ("INVESTIGATION ID", investigation.id),
         ("DATASET / CASE REF", sa.get("dataset_id") or investigation.id),
         ("INCIDENT SPAN (CORRECTED UTC)", span_str),
@@ -185,22 +203,22 @@ def build_structured_investigation_pdf(
     )
     story.append(NextPageTemplate("interior"))
     story.append(PageBreak())
+    story.append(sub_heading("Contents", styles))
+    for number, title in enumerate(STRUCTURED_OUTLINE, 1):
+        story.append(plain_para(f"{number}. {title}", styles["body_compact"]))
+    story.append(Spacer(1, 5 * mm))
 
     # =========================================================================
     # SECTION 1 — EXECUTIVE SUMMARY
     # =========================================================================
-    story.extend(section_heading("1", "Executive Summary", styles))
+    story.extend(section_heading("1", STRUCTURED_OUTLINE[0], styles))
     ent_sum = primary_hyp.get("entities") or {}
     story.append(
         plain_para(
-            f"Automated structured-log analysis indicates a coordinated multi-day intrusion pattern spanning {span_str}, "
-            f"covering {primary_hyp.get('stage_count', 0)} distinct attack stage(s) corroborated by "
-            f"{len(correlations)} cross-source correlation(s). Indicators suggest initial access via lookalike-domain "
-            "credential phishing followed by MFA fatigue, remote access via VPN pool lease, lateral movement, staging, "
-            f"low-and-slow data transfer ({exfil_bytes:,} bytes in {exfil_chunks} chunks), DNS tunnelling, BEC vendor-bank "
-            f"modification, and payment release ({fraud.get('currency','USD')} {fraud.get('amount','0.00')}). "
-            "A separate password spray leveraging legacy IMAP bypassed MFA on a second account. "
-            "All findings remain PENDING human verification.",
+            f"The primary hypothesis spans {span_str} and covers {primary_hyp.get('stage_count', 0)} stages. "
+            f"The analysis identified {len(mal_findings)} potential threats, {len(ctx_findings)} contextual findings "
+            f"and {len(correlations)} cross-source correlations. "
+            "Review the cited records and alternative explanations before attributing activity to an individual.",
             styles["body"],
         )
     )
@@ -208,26 +226,30 @@ def build_structured_investigation_pdf(
 
     exec_tbl = [
         [plain_para("Dimension", styles["table_hdr"]), plain_para("Summary", styles["table_hdr"])],
-        [plain_para("Affected Accounts", styles["table_key"]), plain_para(", ".join(ent_sum.get("accounts") or []) or "None", styles["table_cell"])],
+        [plain_para("Human review status", styles["table_key"]), plain_para(draft + " | " + review_summary, styles["table_cell"])],
+        [plain_para("Potentially compromised accounts", styles["table_key"]), plain_para(", ".join(ent_sum.get("compromised_accounts") or []) or "None", styles["table_cell"])],
+        [plain_para("Targeted accounts", styles["table_key"]), plain_para(", ".join(ent_sum.get("targeted_accounts") or []) or "None", styles["table_cell"])],
         [plain_para("Affected Hosts", styles["table_key"]), plain_para(", ".join(ent_sum.get("hosts") or []) or "None", styles["table_cell"])],
-        [plain_para("Key IOC IPs", styles["table_key"]), plain_para(", ".join(sorted(set(metrics.get("flagged_external_ips", []) + metrics.get("flagged_spray_ips", []) + [r["ip"] for r in ip_verdicts if r["verdict"] == "SUSPICIOUS_IOC"]))) or "None", styles["table_cell"])],
+        [plain_para("Key IOC IPs", styles["table_key"]), plain_para(", ".join(ent_sum.get("iocs_ips") or []) or "None", styles["table_cell"])],
         [plain_para("Key IOC Domains", styles["table_key"]), plain_para(", ".join(ent_sum.get("iocs_domains") or []) or "None", styles["table_cell"])],
-        [plain_para("Estimated Impact", styles["table_key"]), plain_para(f"Data transferred: {exfil_bytes:,} bytes ({exfil_chunks} chunks) | Fraud payment: {fraud.get('currency','USD')} {fraud.get('amount','0.00')} (vendor {fraud.get('vendor','')}, invoice {fraud.get('invoice','')}, acct …{fraud.get('old_acct_last4','')} -> …{fraud.get('new_acct_last4','')})", styles["table_cell"])],
+        [plain_para("Estimated Impact", styles["table_key"]), plain_para(f"Data transferred: {exfil_bytes:,} bytes ({exfil_chunks} chunks) | Payment under review: {fraud.get('currency','USD')} {fraud.get('amount','0.00')} (vendor {fraud.get('vendor','')}, invoice {fraud.get('invoice','')}, acct …{fraud.get('old_acct_last4','')} -> …{fraud.get('new_acct_last4','')})", styles["table_cell"])],
         [plain_para("Quality / Clock / Gaps", styles["table_key"]), plain_para(f"{len(q_findings)} data-quality defect(s) | {len(skew_findings)} clock finding(s) | {len(late_findings)} late-ingest batch(es) | {len(gaps)} actionable gap(s)", styles["table_cell"])],
-        [plain_para("Readiness Score", styles["table_key"]), plain_para(f"{readiness.readiness_score:.1f}/100 ({readiness.readiness_label})" if readiness else "Not computed", styles["table_cell"])],
+        [plain_para("Readiness Score", styles["table_key"]), plain_para(score_text, styles["table_cell"])],
     ]
     story.append(styled_table(exec_tbl, [42.0, 136.0], styles))
     story.append(Spacer(1, 3 * mm))
 
-    story.append(sub_heading("Top 5 Recommended Verification Actions", styles))
-    for idx, act in enumerate((primary_hyp.get("recommended_actions") or [])[:5], start=1):
+    actions = primary_hyp.get("recommended_actions") or []
+    if actions:
+        story.append(sub_heading(f"Top {min(5, len(actions))} Recommended Verification Actions", styles))
+    for idx, act in enumerate(actions[:5], start=1):
         story.append(plain_para(f"{idx}. {act}", styles["body_compact"]))
     story.append(Spacer(1, 2 * mm))
 
     # =========================================================================
     # SECTION 2 — KEY FINDINGS (BEFORE ANY EVENT LISTING!)
     # =========================================================================
-    story.extend(section_heading("2", f"Key Findings ({len(mal_findings)} malicious, {len(ctx_findings)} control/context)", styles))
+    story.extend(section_heading("2", STRUCTURED_OUTLINE[1], styles))
     story.append(
         plain_para(
             "Findings are ranked chronologically within severity tier (HIGH first). Each finding cites rule ID, "
@@ -238,7 +260,7 @@ def build_structured_investigation_pdf(
     conf_rank = {"HIGH": 0, "MEDIUM": 1, "LOW": 2}
     ranked_mal = sorted(
         mal_findings,
-        key=lambda f: (conf_rank.get(f.get("confidence", "LOW"), 3), f.get("time_start") or ""),
+        key=lambda f: (conf_rank.get(f.get("severity", "LOW"), 3), f.get("time_start") or ""),
     )
     for f in ranked_mal:
         eids = f.get("event_ids") or []
@@ -250,7 +272,7 @@ def build_structured_investigation_pdf(
             ("Rationale", f["rationale"]),
             ("Thresholds Hit", "; ".join(f.get("thresholds_hit") or [])),
             ("Alternative / Counter Context", f.get("benign_alternatives") or ""),
-            ("Review Status", f.get("review_status", "PENDING")),
+            ("Review Status", decisions.get(f["id"], "PENDING")),
         ]
         story.append(finding_card(f"[{f['id']}] {f['title']}", f"{f['confidence']} | {f['severity']}", resolve_semantic_key(f["severity"]), pairs, styles))
 
@@ -261,14 +283,14 @@ def build_structured_investigation_pdf(
                 ("Rule / Stage", f"{f['rule']} | {f['stage_hint']} | Events: {f['event_count']}"),
                 ("Cited Event IDs", ", ".join((f.get("event_ids") or [])[:10])),
                 ("Rationale", f["rationale"]),
-                ("Review Status", f.get("review_status", "PENDING")),
+                ("Review Status", decisions.get(f["id"], "PENDING")),
             ]
             story.append(finding_card(f"[{f['id']}] {f['title']}", f["severity"], resolve_semantic_key(f["severity"]), pairs, styles))
 
     # =========================================================================
     # SECTION 3 — RECONSTRUCTED INCIDENT TIMELINE (<=100 ROWS, RAW VS CORRECTED)
     # =========================================================================
-    story.extend(section_heading("3", "Reconstructed Incident Timeline (Corrected UTC vs Raw)", styles))
+    story.extend(section_heading("3", STRUCTURED_OUTLINE[2], styles))
     key_timeline_rows = []
     for f in ranked_mal + ctx_findings:
         refs = sorted(f.get("event_refs") or [], key=lambda r: r.get("ts_corrected_utc") or "")
@@ -309,12 +331,12 @@ def build_structured_investigation_pdf(
                 plain_para(summ, styles["table_cell"]),
             ]
         )
-    story.append(styled_table(tl_rows, [27.0, 29.0, 26.0, 21.0, 29.0, 46.0], styles))
+    story.append(styled_table(tl_rows, [25, 27, 32, 23, 32, 39], styles))
 
     # =========================================================================
     # SECTION 4 — EXPLAINED-BY-CONTEXT TABLE (DECOYS)
     # =========================================================================
-    story.extend(section_heading("4", f"Explained by Approved Context / Baseline ({len(exp_findings)} group(s))", styles))
+    story.extend(section_heading("4", STRUCTURED_OUTLINE[3], styles))
     story.append(
         plain_para(
             "Benign look-alike activity is separated from malicious findings. Events matched approved change tickets "
@@ -332,11 +354,12 @@ def build_structured_investigation_pdf(
         ]
     ]
     for f in exp_findings:
+        tickets = [ref["event_id"] for ref in f["event_refs"] if ref["source"] == "ITSM"]
         exp_rows.append(
             [
                 plain_para(f["stage_hint"], styles["table_key"]),
                 plain_para(str(f["event_count"]), styles["table_cell"]),
-                plain_para(f.get("explained_by") or "Baseline", styles["table_cell"]),
+                plain_para(" ".join([f.get("explained_by") or "Baseline", *tickets]), styles["table_cell"]),
                 plain_para(", ".join(f.get("matched_attributes") or []), styles["table_cell"]),
                 plain_para(clip_clean(f["rationale"], 180), styles["table_cell"]),
             ]
@@ -346,7 +369,7 @@ def build_structured_investigation_pdf(
     # =========================================================================
     # SECTION 5 — EVIDENCE QUALITY & CLOCK FINDINGS
     # =========================================================================
-    story.extend(section_heading("5", f"Evidence Quality & Clock-Skew Findings ({len(q_findings) + len(skew_findings) + len(late_findings)})", styles))
+    story.extend(section_heading("5", STRUCTURED_OUTLINE[4], styles))
     story.append(sub_heading(f"5.1 Data-Quality Defects ({len(q_findings)} items)", styles))
     q_rows = [
         [
@@ -367,7 +390,7 @@ def build_structured_investigation_pdf(
                 plain_para(clip_clean(q.get("description", ""), 200), styles["table_cell"]),
             ]
         )
-    story.append(styled_table(q_rows, [26.0, 31.0, 14.0, 18.0, 89.0], styles))
+    story.append(styled_table(q_rows, [26, 37, 14, 19, 82], styles))
 
     story.append(sub_heading("5.2 Clock-Skew, Unverified Clocks & Late Ingestion", styles))
     clk_rows = [
@@ -399,9 +422,9 @@ def build_structured_investigation_pdf(
     for oa in ord_anoms:
         clk_rows.append(
             [
-                plain_para("ORDERING_ANOMALY", styles["table_key"]),
+                plain_para(oa.get("status", "ORDERING_ANOMALY"), styles["table_key"]),
                 plain_para(f"{oa.get('cause_source','')} vs {oa.get('effect_source','')}", styles["table_cell"]),
-                plain_para("HIGH", styles["table_cell"]),
+                plain_para(oa.get("severity", "MEDIUM"), styles["table_cell"]),
                 plain_para(clip_clean(oa.get("description", ""), 240), styles["table_cell"]),
             ]
         )
@@ -412,7 +435,7 @@ def build_structured_investigation_pdf(
     # =========================================================================
     # SECTION 6 — EVIDENCE GAPS & ENTITY RESOLUTION
     # =========================================================================
-    story.extend(section_heading("6", f"Evidence Gaps ({len(gaps)}) & Entity Resolution ({len(er_cands)})", styles))
+    story.extend(section_heading("6", STRUCTURED_OUTLINE[5], styles))
     story.append(sub_heading(f"6.1 Actionable Evidence Gaps ({len(gaps)} items)", styles))
     gap_rows = [
         [
@@ -453,7 +476,7 @@ def build_structured_investigation_pdf(
                 plain_para(clip_clean("; ".join(c.get("matching_attributes") or []), 180), styles["table_cell"]),
             ]
         )
-    story.append(styled_table(er_rows, [34.0, 36.0, 36.0, 14.0, 58.0], styles))
+    story.append(styled_table(er_rows, [41, 36, 36, 14, 51], styles))
 
     story.append(sub_heading(f"6.3 Per-IP Verdict Table ({len(ip_verdicts)} notable IPs)", styles))
     ipv_rows = [
@@ -480,7 +503,7 @@ def build_structured_investigation_pdf(
     # =========================================================================
     # SECTION 7 — LEVEL 2 CORRELATIONS & LEVEL 3 HYPOTHESES
     # =========================================================================
-    story.extend(section_heading("7", f"Cross-Source Correlations (L2: {len(correlations)}) & Hypotheses (L3: {len(hypotheses)})", styles))
+    story.extend(section_heading("7", STRUCTURED_OUTLINE[6], styles))
     c_rows = [
         [
             plain_para("ID / Phase", styles["table_hdr"]),
@@ -512,7 +535,6 @@ def build_structured_investigation_pdf(
                 [
                     ("Stages Covered", f"{h['stage_count']}: {', '.join(h['stages_covered'])}"),
                     ("Summary", clip_clean(h["explanation"], 450)),
-                    ("Alternative Explanations", "; ".join(h.get("alternative_explanations") or [])),
                     ("Unverified Assumptions", "; ".join(h.get("unverified_assumptions") or [])),
                     ("Guilt Probability", "False (investigative hypothesis for human examination only)"),
                 ],
@@ -523,16 +545,21 @@ def build_structured_investigation_pdf(
     # =========================================================================
     # SECTION 8 — READINESS SCORE & METHODOLOGY
     # =========================================================================
-    story.extend(section_heading("8", "Readiness Score, Methodology & Evidence Integrity", styles))
+    for hypothesis in hypotheses:
+        story.append(sub_heading("Alternative explanations by finding", styles))
+        for alt in hypothesis.get("alternative_explanations", []):
+            text = f"{alt['finding_id']} - {alt['text']}" if isinstance(alt, dict) else alt
+            story.append(plain_para(text, styles["body_compact"]))
+    story.extend(section_heading("8", STRUCTURED_OUTLINE[7], styles))
     ri = sa.get("readiness_inputs", {})
     if readiness:
         rd_pairs = [
-            ("Readiness Score", f"{readiness.readiness_score:.1f}/100 — {readiness.readiness_label}"),
+            ("Readiness Score", score_text),
             ("Parse Success Rate", f"{ri.get('parse_success_rate', 0.0)*100:.1f}%"),
             ("Entity Resolution Coverage", f"{ri.get('entity_resolution_coverage', 0.0)*100:.1f}%"),
             ("Clock-Sync Confidence", f"{ri.get('clock_sync_confidence', 0.0)*100:.1f}%"),
             ("Independent Sources Corroborating", f"{ri.get('independent_sources_count', 0)} ({', '.join(ri.get('independent_sources', []))})"),
-            ("Meaningful Open Gaps", str(ri.get("meaningful_open_gaps", 0))),
+            ("Meaningful Open Gaps", str(readiness.factors_json.get("open_gaps_count", 0))),
             ("Explainability Coverage", f"{ri.get('explainability_coverage', 1.0)*100:.1f}%"),
             ("Explanation", readiness.explanation),
         ]
@@ -546,9 +573,20 @@ def build_structured_investigation_pdf(
     story.append(styled_table(ev_rows, [32.0, 62.0, 84.0], styles))
 
     # =========================================================================
-    # SECTION 9 — APPENDIX: COLLAPSED EVENT SERIES (WITH CSV LINK)
+    # SECTION 9 - HUMAN REVIEW STATUS
     # =========================================================================
-    story.extend(section_heading("9", f"Appendix — Aggregated Event Series ({len(series_aggs)} collapsed groups)", styles))
+    story.extend(section_heading("9", STRUCTURED_OUTLINE[8], styles))
+    story.append(plain_para(review_summary, styles["body_compact"]))
+    reviewers = {a.target_id: a.reviewer for a in reversed(audit_logs) if a.target_type == "ECVE_FINDING"}
+    rows = [[plain_para(k, styles["table_hdr"]) for k in ("Finding ID", "Decision", "Reviewer", "Reviewed UTC", "Note")]]
+    for finding in reviews:
+        if finding.review_status != "PENDING":
+            rows.append([plain_para(value, styles["table_cell"]) for value in (
+                finding.id, finding.review_status, reviewers.get(finding.id, "Unknown"),
+                _fmt_utc(finding.reviewed_at), finding.reviewer_notes or "-")])
+    if len(rows) > 1:
+        story.append(styled_table(rows, [33, 26, 35, 31, 53], styles))
+    story.extend(section_heading("10", STRUCTURED_OUTLINE[9], styles))
     story.append(
         plain_para(
             f"Repetitive event series are collapsed below to prevent multi-hundred-page bloat. "
@@ -585,7 +623,7 @@ def build_structured_investigation_pdf(
             "AUDIT & LIMITATIONS NOTICE",
             "Document header/footer framing lines were stored as asset metadata only and excluded from findings, entities, "
             "and undated claims. Exact duplicate retransmissions were excluded from timeline counts while retaining line references. "
-            "Findings use non-accusatory wording and remain PENDING human review.",
+            "Section 9 lists the human review decisions recorded at export.",
             styles,
             kind="neutral",
         )
@@ -593,3 +631,17 @@ def build_structured_investigation_pdf(
 
     doc.build(story, canvasmaker=make_numbered_canvas(investigation.id))
     return out_path
+
+
+STRUCTURED_OUTLINE = [
+    'Executive Summary',
+    'Key Findings',
+    'Reconstructed Incident Timeline (Corrected UTC vs Raw)',
+    'Explained by Approved Context / Baseline',
+    'Evidence Quality & Clock-Skew Findings',
+    'Evidence Gaps and Entity Resolution',
+    'Cross-Source Correlations and Hypotheses',
+    'Readiness Score, Methodology & Evidence Integrity',
+    'Human review status',
+    'Appendix - Aggregated Event Series',
+]

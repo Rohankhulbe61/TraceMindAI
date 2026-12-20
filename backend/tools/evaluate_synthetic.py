@@ -15,7 +15,7 @@ def evaluate_results(gt: Dict[str, Any], res: Dict[str, Any]) -> Tuple[bool, Dic
     flagged_mal = set()
     explained = set()
     for f in res.get("findings", []):
-        ids = set(f.get("event_ids") or [])
+        ids = {eid.split("@", 1)[0] for eid in f.get("event_ids") or []}
         if f.get("label") == "malicious":
             flagged_mal |= ids
         if f.get("label") == "explained":
@@ -47,7 +47,14 @@ def evaluate_results(gt: Dict[str, Any], res: Dict[str, Any]) -> Tuple[bool, Dic
     )
     expl_cov = (expl_ok / len(all_findings)) if all_findings else 1.0
 
+    truth = {e["event_id"] for e in mal}
+    hits = len(flagged_mal & truth)
+    precision = hits / max(1, len(flagged_mal))
+    event_recall = hits / max(1, len(truth))
     report = {
+        "precision": precision,
+        "event_recall": event_recall,
+        "bg_false_positives": sorted(flagged_mal - truth),
         "stage_recall": round(recall, 4),
         "stages_found": len(stages_ok),
         "stages_total": len(by_stage),
@@ -60,7 +67,7 @@ def evaluate_results(gt: Dict[str, Any], res: Dict[str, Any]) -> Tuple[bool, Dic
         "quality_extra": extra_q,
         "explainability_coverage": round(expl_cov, 4),
     }
-    ok = (recall >= 0.90) and (not bad_decoys) and (not missing_q) and (not extra_q)
+    ok = precision >= .99 and event_recall >= .995 and (recall >= 0.90) and (not bad_decoys) and (not missing_q) and (not extra_q)
     return ok, report
 
 
@@ -71,6 +78,7 @@ def main() -> int:
     gt = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
     res = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
     ok, report = evaluate_results(gt, res)
+    print(f"seed={gt.get('seed')} precision={report['precision']:.4f} event recall={report['event_recall']:.4f}")
     print(f"stage recall: {report['stage_recall']:.2f}  ({report['stages_found']}/{report['stages_total']})")
     print("missed stages:", report["missed_stages"])
     print("decoys wrongly malicious:", report["decoys_wrongly_malicious"])

@@ -27,7 +27,7 @@ GEN_PATH = FIXTURES_DIR / "gen.py"
 
 def _load_fixture():
     raw_bytes = DATASET_PATH.read_bytes()
-    assert hashlib.sha256(raw_bytes).hexdigest().startswith("941776976c95a6c6df9853889c25b51a")
+    assert hashlib.sha256(raw_bytes).hexdigest().startswith("f559365399ac1f7b0df29b79b43dee89")
     gt = json.loads(GT_PATH.read_text(encoding="utf-8"))
     return raw_bytes, gt
 
@@ -60,9 +60,9 @@ def test_tm_synth_027_end_to_end_acceptance(client):
     sa = res_resp.json()
 
     # AT-01: Structured key=value parsing
-    assert sa["total_event_lines"] == 2169
-    assert sa["distinct_event_count"] == 2165
-    assert sa["distinct_event_id_count"] == 2164
+    assert sa["total_event_lines"] == 2187
+    assert sa["distinct_event_count"] == 2183
+    assert sa["distinct_event_id_count"] == 2182
     assert sa["duplicate_count"] == 4
 
     # AT-02: Data-quality defects — exact 13/13, zero false positives
@@ -77,14 +77,14 @@ def test_tm_synth_027_end_to_end_acceptance(client):
     assert q_kinds.count("UNQUOTED_VALUE") == 1
     assert q_kinds.count("OFFSET_MISSING") == 1
 
-    # AT-03: Timestamp & timezone handling (EVT-01688 must NOT be shifted to 05:44 IST!)
+    # AT-03: Timestamp & timezone handling (EVT-01675 must NOT be shifted to 05:44 IST!)
     tl = client.get("/api/timeline/TM-027").json()
-    assert tl["total_events"] == 2165  # Exact dedupe, zero header/footer undated claims
+    assert tl["total_events"] == 2183  # Exact dedupe, zero header/footer undated claims
     assert tl["missing_timestamp_count"] == 0  # AT-05: 0 undated claims!
-    ev_1688 = [e for e in tl["events"] if "event_id=EVT-01688" in e["description"]][0]
-    assert ev_1688["normalized_timestamp"].startswith("2026-12-03T11:14:27")
-    assert "ASSUMED_TZ" in ev_1688["timezone_info"]
-    assert "EDR" in ev_1688["timezone_info"]
+    ev_1675 = [e for e in tl["events"] if "event_id=EVT-01675" in e["description"]][0]
+    assert ev_1675["normalized_timestamp"].startswith("2026-12-03T10:59:18")
+    assert "ASSUMED_TZ" in ev_1675["timezone_info"]
+    assert "EDR" in ev_1675["timezone_info"]
 
     ev_0390 = [e for e in tl["events"] if "event_id=EVT-00390" in e["description"]][0]
     assert ev_0390["normalized_timestamp"].startswith("2026-12-01T00:18:12")
@@ -94,12 +94,12 @@ def test_tm_synth_027_end_to_end_acceptance(client):
     # AT-04: Clock skew correction (Proxy <= 15s error on ALL malicious Proxy rows) + LATE_INGEST
     clk = sa["clock_analysis"]
     assert any(sf["source"] == "Proxy" and sf["confidence"] == "HIGH" for sf in clk["skew_findings"])
-    assert any(sf["source"] == "EDR" and sf["host"] == "SRV-APP-02" and sf["status"] == "UNVERIFIED_CLOCK" for sf in clk["skew_findings"])
+    assert any(sf["source"] == "EDR" and sf["host"] == "SRV-APP-02" and sf["status"] == "VERIFIED_CORRECTED" for sf in clk["skew_findings"])
     assert any(li["source"] == "EDR" and li["host"] == "SRV-SQL-01" and li["count"] == 6 for li in clk["late_ingest_findings"])
 
     gt_map = {(e["event_id"], e["source"], e["type"]): e for e in gt["labeled_events"]}
     for ev in tl["events"]:
-        if "source=Proxy" in ev["description"]:
+        if "source=Proxy" in ev["description"] or ("source=EDR" in ev["description"] and "host=SRV-APP-02" in ev["description"]):
             # Extract event_id/type cleanly
             toks = dict(t.split("=", 1) for t in ev["description"].split() if "=" in t)
             g = gt_map.get((toks.get("event_id"), toks.get("source"), toks.get("type")))
@@ -113,6 +113,8 @@ def test_tm_synth_027_end_to_end_acceptance(client):
     # AT-05: Zero EvidenceX alerts and zero hypotheses reference lines 1-25 header
     con = client.get("/api/consistency/TM-027").json()
     assert con["total_findings"] >= 15
+    resolved = [f for f in con["findings"] if f["resolution_status"] == "RESOLVED_BY_CORRECTION"]
+    assert len(resolved) == 2 and all(f["skew_finding_id"] for f in resolved)
     for cf in con["findings"]:
         assert "TRACEMIND AI — SYNTHETIC" not in cf["record_a_summary"]
         assert "RFC 5737" not in cf["explanation"]
@@ -131,6 +133,11 @@ def test_tm_synth_027_end_to_end_acceptance(client):
     assert l_leg["user"] == "m.chen" and l_leg["external_ip"] == "203.0.113.55"
 
     # AT-07 & AT-08: Stage recall >= 90%, zero decoy false positives, all decoys explained
+    assert eval_report["precision"] == eval_report["event_recall"] == 1
+    assert tl["discrepancy_count"] <= 10
+    assert tl["corrected_count"] == 503
+    assert sum(e["timestamp_status"] == "CORRECTED" and "source=Proxy" in e["description"]
+               for e in tl["events"]) == 476
     assert ok, f"Evaluation failed: {eval_report}"
     assert eval_report["stage_recall"] >= 0.90
     assert eval_report["stages_found"] >= 20
@@ -167,11 +174,39 @@ def test_tm_synth_027_end_to_end_acceptance(client):
     assert "ticket opened" not in gap_titles
     assert "srv-file-01" in gap_titles and "silence" in gap_titles
 
+    before = client.get("/api/readiness/TM-027").json()
+    print("Readiness", before["readiness_score"], before["uncapped_level"], before["capped_by"],
+          "corrected", tl["corrected_count"], "flagged", tl["discrepancy_count"])
+    refreshed = client.post("/api/gaps/TM-027/refresh").json()
+    assert before["capped_by"] == "4 HIGH gaps" and before["uncapped_level"] == "REVIEW_RECOMMENDED"
+    assert refreshed["total_gaps"] == before["factors_json"]["open_gaps_count"] == 7
+    assert refreshed["gaps"] == gaps_resp["gaps"]
+    assert client.get("/api/readiness/TM-027").json()["readiness_score"] == before["readiness_score"]
+    assert top_hyp["confidence"] == "HIGH" and top_hyp["stage_count"] == 22
+    assert len(set(top_hyp["recommended_actions"])) == 5
+    assert "a.kowalski" in top_hyp["entities"]["targeted_accounts"]
+    assert {"finance.user","svc-sql","admin.ops","r.patel"} <= set(top_hyp["entities"]["compromised_accounts"])
+    explained = [f for f in sa["findings"] if f["label"] == "explained"]
+    assert sum(f["event_count"] for f in explained) == len({i for f in explained for i in f["event_ids"]})
+    assert {"S6-Kerberoast","S10-PassTheHash"} <= {f["stage_hint"] for f in sa["findings"] if f["rule"] == "R27"}
     # AT-12: Entity resolution classifies examp1e as TYPOSQUAT/HOMOGLYPH and binds VPN lease
     er_resp = client.get("/api/entity-resolution/TM-027").json()
     assert any("TYPOSQUAT/HOMOGLYPH" in c["candidate_key"] and "examp1e" in c["entity_a_value"] + c["entity_b_value"] for c in er_resp)
     assert any("198.51.100.23" in c["entity_a_value"] and "10.20.9.77" in c["entity_b_value"] and "finance.user" in c["entity_b_value"] for c in er_resp)
 
+    graph = client.get("/api/analysis/TM-027/graph").json()
+    counts = client.get("/api/analysis/TM-027/results").json()
+    assert graph["stats"]["entity_counts_distinct"] == counts["entity_counts_distinct"]
+    assert sum(counts["entity_counts_distinct"].values()) == len(counts["unique_entities"])
+    labels = {n["label"] for n in graph["nodes"]}
+    assert {"finance.user", "svc-sql", "r.patel", "admin.ops", "10.20.9.77", "SRV-SQL-01",
+            "192.0.2.55", "203.0.113.140"} <= labels and "192.0.2.10" not in labels
+    assert len(graph["edges"]) >= 10 and all(e["data"]["event_ids"] for e in graph["edges"])
+    narrative = client.post("/api/narrative/TM-027/regenerate").json()
+    sections = narrative["sections_json"]
+    assert len(set(sections["chronological_relationships"])) == 22
+    assert {c["event_id"] for c in sections["key_cited_records"]} <= {
+        e["event_id"] for e in gt["labeled_events"] if e["label"] == "MAL"}
     # AT-13: Findings-first PDF report <= 80 pages + companion CSV of collapsed series members
     rep = client.post("/api/reports/TM-027/generate")
     assert rep.status_code == 200
@@ -179,7 +214,17 @@ def test_tm_synth_027_end_to_end_acceptance(client):
     doc = fitz.open(stream=rep.content, filetype="pdf")
     page_count = len(doc)
     full_pdf = "\n".join(p.get_text("text") for p in doc)
+    for page in doc:
+        words = sorted(page.get_text("words"), key=lambda w: w[1])
+        for i, a in enumerate(words):
+            for b in words[i+1:]:
+                if b[1] >= a[3]-1:
+                    break
+                assert min(a[2], b[2])-max(a[0], b[0]) <= 1, (page.number, a, b)
     doc.close()
+    outline = client.get("/api/reports/TM-027/outline").json()["sections"]
+    assert all(title in " ".join(full_pdf.split()) for title in outline)
+    assert "4 HIGH gaps" in " ".join(full_pdf.split())
     assert page_count <= 80, f"PDF report too long: {page_count} pages"
     assert full_pdf.index("Key Findings") < full_pdf.index("Appendix")
     assert "551,469,991" in full_pdf
@@ -219,6 +264,15 @@ def test_tm_synth_027_end_to_end_acceptance(client):
     )
     assert rev_res.status_code == 200
 
+    other = ver["observed_facts"][1]["id"]
+    assert client.post(f"/api/verification/{other}/review", json={
+        "review_status": "REJECTED", "reviewer_notes": "Rejected after lookup", "target_type": "ECVE_FINDING"
+    }).status_code == 200
+    with fitz.open(stream=client.post("/api/reports/TM-027/generate").content, filetype="pdf") as reviewed:
+        text = " ".join(" ".join(page.get_text() for page in reviewed).split())
+        assert "All findings remain PENDING" not in text
+        for phrase in ("ACCEPTED 1", "REJECTED 1", "Confirmed via IdP", "Rejected after lookup", "DRAFT"):
+            assert phrase in text
     run2 = client.post("/api/analysis/TM-027/run")
     assert run2.status_code == 200
     assert run2.json()["ecve_findings_created"] == s1["ecve_findings_created"]
@@ -230,14 +284,7 @@ def test_tm_synth_027_end_to_end_acceptance(client):
 @pytest.mark.parametrize("seed", [998877, 424242])
 def test_generalization_on_fresh_seeds(tmp_path, seed):
     """Verify recall >= 0.85 and zero decoy false positives on fresh random seeds."""
-    gen_src = GEN_PATH.read_text(encoding="utf-8")
-    mod_src = gen_src.replace("random.Random(20261219)", f"random.Random({seed})")
-    seed_script = tmp_path / f"gen_{seed}.py"
-    seed_script.write_text(mod_src, encoding="utf-8")
-
-    env = dict(os.environ)
-    env["OUT_DIR"] = str(tmp_path)
-    proc = subprocess.run([sys.executable, str(seed_script)], capture_output=True, text=True, env=env, check=True)
+    proc = subprocess.run([sys.executable, str(GEN_PATH), "--seed", str(seed), "--out-dir", str(tmp_path)], check=True)
     assert proc.returncode == 0
 
     ds_txt = (tmp_path / "TraceMind_Synthetic_Forensic_Dataset_HARD_TM-SYNTH-2026-027.txt").read_text(encoding="utf-8")

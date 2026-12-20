@@ -231,6 +231,13 @@ def generate_investigation_pdf(db: Session, investigation: Investigation) -> Pat
         else None
     )
     if structured_analysis:
+        if readiness is None:
+            from app.services.readiness_service import compute_readiness_assessment
+            readiness = compute_readiness_assessment(
+                db, investigation.id, evidence_files=incident_files, timeline_events=timeline_events,
+                consistency_findings=consistency_findings, ecve_findings=ecve_findings,
+                entity_candidates=entity_candidates, evidence_gaps=evidence_gaps,
+                structured_inputs=structured_analysis.get("readiness_inputs"))
         from app.services.structured_report_builder import build_structured_investigation_pdf
 
         csv_path = resolve_safe_path(
@@ -242,7 +249,7 @@ def generate_investigation_pdf(db: Session, investigation: Investigation) -> Pat
             investigation=investigation,
             owner=owner,
             evidence_files=incident_files,
-            sa=structured_analysis,
+            sa=structured_analysis, reviews=ecve_findings, audit_logs=audit_logs,
             readiness=readiness,
             generated_at=generated_at,
         )
@@ -362,7 +369,7 @@ def generate_investigation_pdf(db: Session, investigation: Investigation) -> Pat
     # =========================================================================
     # PAGE 2 — EXECUTIVE SUMMARY
     # =========================================================================
-    story.extend(section_heading("", "Executive Summary", styles))
+    story.extend(section_heading("", LEGACY_OUTLINE[0], styles))
 
     archive_note = (
         f"This intelligence dossier summarizes {len(incident_files)} incident evidence artifact(s) "
@@ -487,7 +494,7 @@ def generate_investigation_pdf(db: Session, investigation: Investigation) -> Pat
     # =========================================================================
     # SECTION 1 — INVESTIGATION OVERVIEW
     # =========================================================================
-    story.extend(section_heading("1", "Investigation Overview", styles))
+    story.extend(section_heading("1", LEGACY_OUTLINE[1], styles))
     ov_pairs = [
         ("Investigation ID", investigation.id),
         ("Case Reference", case_ref),
@@ -510,7 +517,7 @@ def generate_investigation_pdf(db: Session, investigation: Investigation) -> Pat
     # =========================================================================
     # SECTION 2 — EVIDENCE INVENTORY AND INTEGRITY
     # =========================================================================
-    story.extend(section_heading("2", "Evidence Inventory and Integrity", styles))
+    story.extend(section_heading("2", LEGACY_OUTLINE[2], styles))
     story.append(
         plain_para(
             "Evidence artifacts are hashed (SHA-256) upon intake, stored as immutable originals, and processed strictly on "
@@ -589,7 +596,7 @@ def generate_investigation_pdf(db: Session, investigation: Investigation) -> Pat
     # =========================================================================
     # SECTION 3 — EXTRACTED OBSERVATIONS (ECVE LEVEL 1)
     # =========================================================================
-    story.extend(section_heading("3", f"Extracted Observations — ECVE Level 1 ({len(observed)} items)", styles))
+    story.extend(section_heading("3", LEGACY_OUTLINE[3], styles))
     story.append(
         plain_para(
             "Level 1 items represent direct factual excerpts from incident artifacts. Quoted source statements are strictly separated "
@@ -642,7 +649,7 @@ def generate_investigation_pdf(db: Session, investigation: Investigation) -> Pat
     # =========================================================================
     # SECTION 4 — AI-ASSISTED CORRELATIONS AND HYPOTHESES (LEVELS 2 & 3)
     # =========================================================================
-    story.extend(section_heading("4", f"AI-Assisted Correlations and Hypotheses (L2: {len(correlated)}, L3: {len(hypotheses)})", styles))
+    story.extend(section_heading("4", LEGACY_OUTLINE[4], styles))
     story.append(
         callout_box(
             "ALGORITHMIC OVERLAP INTERPRETATION NOTICE",
@@ -764,7 +771,7 @@ def generate_investigation_pdf(db: Session, investigation: Investigation) -> Pat
     # =========================================================================
     # SECTION 5 — CHRONOTRACE INCIDENT TIMELINE
     # =========================================================================
-    story.extend(section_heading("5", "ChronoTrace Incident Timeline", styles))
+    story.extend(section_heading("5", LEGACY_OUTLINE[5], styles))
     story.append(
         plain_para(
             f"ChronoTrace distinguishes {len(dated_events)} timestamped incident event(s) from {len(undated_claims)} undated narrative claim(s). "
@@ -842,7 +849,7 @@ def generate_investigation_pdf(db: Session, investigation: Investigation) -> Pat
     # =========================================================================
     # SECTION 6 — EVIDENCEX INCONSISTENCY ANALYSIS
     # =========================================================================
-    story.extend(section_heading("6", f"EvidenceX Inconsistency Analysis ({len(consistency_findings)} items)", styles))
+    story.extend(section_heading("6", LEGACY_OUTLINE[6], styles))
     story.append(
         plain_para(
             "Inconsistencies are grouped by review severity and discrepancy category. Each card pairs conflicting records side-by-side "
@@ -882,7 +889,7 @@ def generate_investigation_pdf(db: Session, investigation: Investigation) -> Pat
     # =========================================================================
     # SECTION 7 — HUMAN VERIFICATION AND AUDIT TRAIL
     # =========================================================================
-    story.extend(section_heading("7", "Human Verification and Audit Trail", styles))
+    story.extend(section_heading("7", LEGACY_OUTLINE[7], styles))
 
     rev_summary_rows = [
         [
@@ -950,7 +957,7 @@ def generate_investigation_pdf(db: Session, investigation: Investigation) -> Pat
     # =========================================================================
     # SECTION 8 — EVIDENCE GAP ANALYSIS
     # =========================================================================
-    story.extend(section_heading("8", f"Evidence Gap Analysis ({len(evidence_gaps)} gaps detected)", styles))
+    story.extend(section_heading("8", LEGACY_OUTLINE[8], styles))
     if evidence_gaps:
         cat_counts = Counter(g.gap_category for g in evidence_gaps)
         sev_counts = Counter((g.severity or "MEDIUM").upper() for g in evidence_gaps)
@@ -994,7 +1001,7 @@ def generate_investigation_pdf(db: Session, investigation: Investigation) -> Pat
     # =========================================================================
     # SECTION 9 — ENTITY RESOLUTION
     # =========================================================================
-    story.extend(section_heading("9", f"Entity Resolution ({len(entity_candidates)} candidate link(s))", styles))
+    story.extend(section_heading("9", LEGACY_OUTLINE[9], styles))
     confirmed_er = [c for c in entity_candidates if c.verification_status == "CONFIRMED"]
     story.append(
         plain_para(
@@ -1037,7 +1044,7 @@ def generate_investigation_pdf(db: Session, investigation: Investigation) -> Pat
     # =========================================================================
     # SECTION 10 — INVESTIGATOR NARRATIVE SUMMARY
     # =========================================================================
-    story.extend(section_heading("10", "Investigator Narrative Summary", styles))
+    story.extend(section_heading("10", LEGACY_OUTLINE[10], styles))
 
     story.append(sub_heading("10.1 Executive Synthesis", styles))
     story.append(
@@ -1131,7 +1138,7 @@ def generate_investigation_pdf(db: Session, investigation: Investigation) -> Pat
     # =========================================================================
     # SECTION 11 — METHODOLOGY AND LIMITATIONS
     # =========================================================================
-    story.extend(section_heading("11", "Methodology and Limitations", styles))
+    story.extend(section_heading("11", LEGACY_OUTLINE[11], styles))
 
     emb_backend = telemetry.get("embedding_backend") or "Runtime TF-IDF / SentenceTransformer embedding fallback"
     nlp_backend = telemetry.get("nlp_backend") or "spaCy / deterministic forensic identifier extraction"
@@ -1163,7 +1170,7 @@ def generate_investigation_pdf(db: Session, investigation: Investigation) -> Pat
     # =========================================================================
     # SECTION 12 — SOURCE REFERENCES AND APPENDIX
     # =========================================================================
-    story.extend(section_heading("12", "Source References and Appendix", styles))
+    story.extend(section_heading("12", LEGACY_OUTLINE[12], styles))
     ref_rows = [
         [
             plain_para("Evidence ID", styles["table_hdr"]),
@@ -1232,3 +1239,20 @@ def generate_investigation_pdf(db: Session, investigation: Investigation) -> Pat
     )
     db.commit()
     return out_path
+
+
+LEGACY_OUTLINE = [
+    'Executive Summary',
+    'Investigation Overview',
+    'Evidence Inventory and Integrity',
+    'Extracted Observations - ECVE Level 1',
+    'AI-Assisted Correlations and Hypotheses',
+    'ChronoTrace Incident Timeline',
+    'EvidenceX Inconsistency Analysis',
+    'Human Verification and Audit Trail',
+    'Evidence Gap Analysis',
+    'Entity Resolution',
+    'Investigator Narrative Summary',
+    'Methodology and Limitations',
+    'Source References and Appendix',
+]

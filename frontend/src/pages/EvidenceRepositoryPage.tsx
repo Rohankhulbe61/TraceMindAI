@@ -308,7 +308,7 @@ export const EvidenceRepositoryPage: React.FC = () => {
         await refreshInvestigations();
         notify(
           'success',
-          `AI analysis complete in ${elapsedSeconds}s: ${job.result.entities_extracted} entities, ${job.result.timeline_events_created} events, ${job.result.consistency_findings_created} flags.`
+          `AI analysis complete in ${elapsedSeconds}s: ${job.result.entities_extracted} entity mentions, ${job.result.timeline_events_created} events, ${job.result.consistency_findings_created} flags.`
         );
       } else if (job?.status === 'QUEUED') {
         notify('info', 'Your investigation has been queued for analysis.');
@@ -465,8 +465,12 @@ export const EvidenceRepositoryPage: React.FC = () => {
           </div>
           <div className="flex flex-wrap gap-2">
             <span className="px-2 py-0.5 rounded tm-elevated tabular-nums">{lastSummary.summary.records_analyzed} records</span>
-            <span className="px-2 py-0.5 rounded tm-elevated tabular-nums">{lastSummary.summary.entities_extracted} entities</span>
+            <span className="px-2 py-0.5 rounded tm-elevated tabular-nums">{lastSummary.summary.entities_extracted} entity mentions</span>
             <span className="px-2 py-0.5 rounded tm-elevated tabular-nums">{lastSummary.summary.timeline_events_created} events</span>
+            {lastSummary.summary.nlp_backend === 'structured_log_schema' &&
+              lastSummary.summary.records_analyzed > lastSummary.summary.timeline_events_created && (
+              <span>{lastSummary.summary.records_analyzed - lastSummary.summary.timeline_events_created} exact duplicates excluded from the timeline</span>
+            )}
             <span className="px-2 py-0.5 rounded tm-elevated tabular-nums">{lastSummary.summary.consistency_findings_created} flags</span>
             <span className="px-2 py-0.5 rounded tm-elevated tabular-nums">{lastSummary.summary.ecve_findings_created} ECVE</span>
             <span className="px-2 py-0.5 rounded tm-elevated tabular-nums">{lastSummary.summary.evidence_gaps_detected} gaps</span>
@@ -540,7 +544,7 @@ export const EvidenceRepositoryPage: React.FC = () => {
       </div>
 
       {/* Mobile & Tablet Card List (< 1024px) */}
-      <div className="lg:hidden space-y-3">
+      <div className="xl:hidden space-y-3">
         {items.slice((page - 1) * pageSize, page * pageSize).map((ev) => {
           const isContainer = Boolean(ev.is_archive_container || ev.file_format === 'ZIP');
           const childCount = archiveLookup.childCounts.get(ev.id) || 0;
@@ -551,7 +555,7 @@ export const EvidenceRepositoryPage: React.FC = () => {
               <div className="min-w-0">
                 <div className="text-sm font-semibold truncate">{ev.original_filename}</div>
                 <div className="font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  {ev.id} • {ev.file_format} • {(ev.file_size / 1024).toFixed(1)} KB
+                  {ev.id} • {ev.file_format} • {(ev.file_size / 1024).toFixed(1)} KiB
                 </div>
                 {isContainer && (
                   <div className="text-[11px] mt-1 flex items-center gap-1" style={{ color: 'var(--accent-primary)' }}>
@@ -576,6 +580,7 @@ export const EvidenceRepositoryPage: React.FC = () => {
               <StatusBadge value={ev.extraction_status} />
               <span className="text-[11px] px-2 py-0.5 rounded tm-elevated tabular-nums">
                 {ev.record_count} records
+                {Number(ev.metadata_json?.duplicate_count) > 0 && ` · ${ev.metadata_json.distinct_event_count} timeline events · ${ev.metadata_json.duplicate_count} exact duplicates`}
               </span>
             </div>
             <div className="grid grid-cols-4 gap-2 pt-1">
@@ -624,7 +629,7 @@ export const EvidenceRepositoryPage: React.FC = () => {
       </div>
 
       {/* Desktop Table (>= 1024px) */}
-      <div className="hidden lg:block rounded-lg overflow-hidden tm-surface">
+      <div className="hidden xl:block rounded-lg overflow-hidden tm-surface">
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
             <thead style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-secondary)', borderBottom: '1px solid var(--border-subtle)' }}>
@@ -649,7 +654,7 @@ export const EvidenceRepositoryPage: React.FC = () => {
                   <td className="px-4 py-3">
                     <div className="font-semibold flex items-center gap-1.5">
                       {isContainer && <Archive className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent-primary)' }} />}
-                      <span>{ev.original_filename}</span>
+                      <span className="[overflow-wrap:anywhere]">{ev.original_filename}</span>
                     </div>
                     <div className="font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
                       {ev.id} • {ev.investigation_id}
@@ -673,13 +678,17 @@ export const EvidenceRepositoryPage: React.FC = () => {
                   <td className="px-3 py-3">
                     <StatusBadge value={ev.storage_mode} />
                   </td>
-                  <td className="px-3 py-3 font-mono text-[11px] max-w-[160px] truncate" style={{ color: 'var(--text-secondary)' }} title={ev.sha256_hash}>
+                  <td className="px-3 py-3 font-mono text-[11px] max-w-[100px] 2xl:max-w-[160px] truncate" style={{ color: 'var(--text-secondary)' }} title={ev.sha256_hash}>
                     {ev.sha256_hash}
                   </td>
                   <td className="px-3 py-3 text-right tabular-nums">
-                    {(ev.file_size / 1024).toFixed(1)} KB
+                    {(ev.file_size / 1024).toFixed(1)} KiB
                   </td>
-                  <td className="px-3 py-3 text-right tabular-nums">{ev.record_count}</td>
+                  <td className="px-3 py-3 text-right tabular-nums">{ev.record_count}
+                    {Number(ev.metadata_json?.duplicate_count) > 0 && <div className="text-[10px] whitespace-nowrap" style={{color:'var(--text-secondary)'}}>
+                      {Number(ev.metadata_json.distinct_event_count)} timeline events<br/>{Number(ev.metadata_json.duplicate_count)} exact duplicates
+                    </div>}
+                  </td>
                   <td className="px-3 py-3 space-x-1">
                     <StatusBadge value={ev.processing_status} />
                     <StatusBadge value={ev.extraction_status} />

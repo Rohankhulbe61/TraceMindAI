@@ -528,6 +528,8 @@ def _run_structured_log_analysis(
         for item in sa[category]:
             old_id = item["id"]
             item["id"] = scoped_ids[old_id] = det_id(old_id.split("-")[0], investigation.id + "|" + old_id)
+            for alt in item.get("alternative_explanations", []):
+                alt["finding_id"] = scoped_ids[alt["finding_id"]]
             for group in item.get("independent_groups", []):
                 group["finding_ids"] = [scoped_ids[key] for key in group["finding_ids"]]
 
@@ -595,12 +597,17 @@ def _run_structured_log_analysis(
     timeline_events: List[TimelineEvent] = []
     for ev in distinct_events:
         status_lbl = "MISSING_TIMESTAMP" if ev["ts_corrected_utc"] is None else (
-            "DISCREPANCY_FLAGGED" if (ev["skew_status"] == "VERIFIED_CORRECTED" or ev["late_ingest"]) else "VALID"
+            "DISCREPANCY_FLAGGED" if (ev["skew_status"] == "UNVERIFIED_CLOCK" or ev["late_ingest"]
+                                      or ev.get("ordering_anomaly")) else
+            "CORRECTED" if ev["skew_status"] == "VERIFIED_CORRECTED" else "VALID"
         )
         notes = []
         if ev["ts_assumed_tz"]:
             notes.append(f"ASSUMED_TZ ({ev['ts_tz_reason']})")
         if ev["skew_status"] == "VERIFIED_CORRECTED":
+            link = f"SK-{ev['source']}-{ev['aliases']['host'] if ev['source'] == 'EDR' else 'all'}"
+            sa.setdefault("corrections", {})[ev["record_id"]] = {
+                "correction_s": ev["skew_applied_seconds"], "skew_finding_id": link}
             notes.append(f"Clock correction {ev['skew_applied_seconds']:+.0f}s (raw={ev['ts_raw']})")
         elif ev["skew_status"] == "UNVERIFIED_CLOCK":
             notes.append("UNVERIFIED_CLOCK")
@@ -704,6 +711,7 @@ def _run_structured_log_analysis(
             ra,
             "Ingestion-order vs event-time comparison (WI-04)",
         )
+    sa["ordering_checks"] = {}
     for oa in sa["clock_analysis"]["ordering_anomalies"]:
         ra = _find_rec(oa["cause_event_id"])
         if ra is None:
@@ -711,14 +719,16 @@ def _run_structured_log_analysis(
         rb = _find_rec(oa["effect_event_id"])
         _add_cf(
             "TIMESTAMP_MISMATCH",
-            f"Effect-before-cause ordering anomaly: {oa['effect_event_id']} before {oa['cause_event_id']}",
+            f"{oa['status']}: ordering check  {oa['effect_event_id']} before {oa['cause_event_id']}",
             oa["description"],
-            "MEDIUM",
+            oa["severity"],
             "LOW_UNCERTAINTY (causal ordering check)",
             ra,
             "Cross-source causal pair check (WI-04)",
             rb=rb,
         )
+        sa["ordering_checks"][consistency_findings[-1].id] = {
+            "resolution_status": oa["status"], "skew_finding_id": oa.get("skew_finding_id")}
     if consistency_findings:
         db.add_all(consistency_findings)
 
@@ -752,7 +762,8 @@ def _run_structured_log_analysis(
                 source_filename=ra.source_filename[:255],
                 source_record_id=ra.id,
                 page_or_timestamp=f"{f['rule']} | {f['stage_hint']} | {f['event_count']} evt(s)"[:128],
-                matching_methodology=f"Deterministic rule {f['rule']} ({f['mitre_attack']})"[:255],
+                matching_methodology=(f"Deterministic rule {f['rule']}" +
+                                      (f" ({f['mitre_attack']})" if f["mitre_attack"] not in ("", "—", "-") else ""))[:255],
                 supporting_records_json=citations(f)[:12],
                 algorithmic_score=1.0 if f["confidence"] == "HIGH" else (0.7 if f["confidence"] == "MEDIUM" else 0.4),
                 score_breakdown_json={
@@ -765,7 +776,7 @@ def _run_structured_log_analysis(
                     "event_ids": f["event_ids"],
                     "thresholds_hit": f["thresholds_hit"],
                     "benign_alternatives": f["benign_alternatives"],
-                    "needs_human_review": True,
+                    "needs_human_review": f["label"] != "explained",
                     "explained_by": f.get("explained_by"),
                     "matched_attributes": f.get("matched_attributes", []),
                 },
@@ -821,6 +832,7 @@ def _run_structured_log_analysis(
                 supporting_records_json=citations(h)[:12],
                 algorithmic_score=None,
                 score_breakdown_json={
+                    "confidence": h["confidence"],
                     "hypothesis_type": h["hypothesis_type"],
                     "stages_covered": h["stages_covered"],
                     "entities": h["entities"],
@@ -867,30 +879,7 @@ def _run_structured_log_analysis(
 
     # Actionable evidence gaps (WI-11)
     emit_stage("DETECTING_GAPS", detached_only=True)
-    evidence_gaps: List[EvidenceGap] = []
-    for g in sa["gaps"]:
-        p_stat, p_notes, p_rev = prior_gap_reviews.get(g["fingerprint"], ("NEW", "", None))
-        evidence_gaps.append(
-            EvidenceGap(
-                id=det_id("GAP", f"{investigation.id}|{g['fingerprint']}"),
-                investigation_id=investigation.id,
-                gap_fingerprint=g["fingerprint"],
-                gap_category=g["gap_category"],
-                title=g["title"][:255],
-                description=g["description"],
-                severity=g["severity"],
-                expected_evidence_type=g["expected_evidence_type"][:128],
-                related_entities_json=g["related_entities"],
-                related_record_ids_json=g["related_event_ids"],
-                supporting_sources_json=[],
-                detection_method=g["detection_method"][:255],
-                confidence_indicator=g["confidence_indicator"],
-                uncertainty_note=g["uncertainty_note"][:255],
-                resolution_status=p_stat,
-                reviewer_notes=p_notes,
-                reviewed_at=p_rev,
-            )
-        )
+    evidence_gaps = structured_gap_rows(investigation.id, sa["gaps"], prior_gap_reviews)
 
     emb_backend = "structured-key-joins (no-embeddings)"
     nlp_backend = "structured_log_schema"
@@ -955,23 +944,36 @@ def _run_structured_log_analysis(
     if docs:
         summary_lines.append("## Document and cross-source findings")
         summary_lines.extend(f"- {f.title}" for f in findings if f.ecve_level != "OBSERVED_FACT")
+    ordered = sorted((f for f in sa["findings"] if f["label"] == "malicious"),
+                     key=lambda f: f["time_start"] or "")
+    summary_lines.append(f"## Timeline of {len(ordered)} findings (UTC)")
+    for f in ordered:
+        summary_lines.append(f"- {f['time_start']} {f['stage_hint']} | {f['title']} [{f['event_ids'][0]}]")
     generated_prose = "\n".join(summary_lines)
 
     existing_nar = db.query(InvestigationNarrative).filter(InvestigationNarrative.investigation_id == investigation.id).first()
     now = datetime.now(timezone.utc)
     sections_payload = {
         "structured_analysis": sa,
+        "has_documents": bool(docs),
+        "generated_summary": generated_prose,
+        "key_cited_records": [citations(f)[0] for f in ordered if f["severity"] == "HIGH" and citations(f)],
         "entities": [],
         "communications": [],
         "transactions": [],
         "system_activities": [],
-        "chronological_relationships": [],
+        "event_totals": {category: sum(te.event_category == category for te in timeline_events)
+                         for category in sorted({te.event_category for te in timeline_events})},
+        "chronological_relationships": [f["stage_hint"] for f in ordered],
+        "stages": list(dict.fromkeys(f["stage_hint"] for f in ordered)),
         "inconsistencies": [c.title for c in consistency_findings],
         "missing_information": [g.title for g in evidence_gaps],
-        "unresolved_questions": [],
+        "unresolved_questions": [{"id": gap.id, "type": gap.severity, "question": gap.title}
+                                 for gap in evidence_gaps if gap.resolution_status in {"NEW", "UNDER_REVIEW", "INCONCLUSIVE"}],
     }
     facts_payload = {
-        "observed_facts": [{"id": f["id"], "title": f["title"], "label": f["label"]} for f in sa["findings"][:20]],
+        "observed_facts": [{"id": f["id"], "title": f["title"], "label": f["label"],
+                            "source": f["rule"], "statement": f["title"]} for f in sa["findings"]],
         "algorithmic_correlations": [{"id": c["id"], "title": c["title"], "score": c["score"]} for c in sa["correlations"]],
         "investigative_hypotheses": [{"id": h["id"], "title": h["title"]} for h in sa["hypotheses"]],
         "unresolved_gaps": [{"title": g["title"], "severity": g["severity"]} for g in sa["gaps"]],
@@ -1061,3 +1063,36 @@ def _run_structured_log_analysis(
         },
         "ran_at": now,
     }
+
+
+def structured_gap_rows(investigation_id, gaps, prior_gap_reviews):
+    def det_id(prefix, key):
+        import hashlib
+        return f"{prefix}-{hashlib.sha256(key.encode()).hexdigest()[:10].upper()}"
+
+    evidence_gaps: List[EvidenceGap] = []
+    for g in gaps:
+        p_stat, p_notes, p_rev = prior_gap_reviews.get(g["fingerprint"], ("NEW", "", None))
+        evidence_gaps.append(
+            EvidenceGap(
+                id=det_id("GAP", f"{investigation_id}|{g['fingerprint']}"),
+                investigation_id=investigation_id,
+                gap_fingerprint=g["fingerprint"],
+                gap_category=g["gap_category"],
+                title=g["title"][:255],
+                description=g["description"],
+                severity=g["severity"],
+                expected_evidence_type=g["expected_evidence_type"][:128],
+                related_entities_json=g["related_entities"],
+                related_record_ids_json=g["related_event_ids"],
+                supporting_sources_json=[],
+                detection_method=g["detection_method"][:255],
+                confidence_indicator=g["confidence_indicator"],
+                uncertainty_note=g["uncertainty_note"][:255],
+                resolution_status=p_stat,
+                reviewer_notes=p_notes,
+                reviewed_at=p_rev,
+            )
+        )
+
+    return evidence_gaps

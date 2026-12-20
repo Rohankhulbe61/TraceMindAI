@@ -343,6 +343,7 @@ def build_incident_hypotheses(
     detection_findings: List[Dict[str, Any]],
     correlations: List[Dict[str, Any]],
     summary_metrics: Dict[str, Any],
+    leases=(),
 ) -> List[Dict[str, Any]]:
     """Build ECVE Level 3 incident chain & secondary hypotheses (WI-10)."""
     mal_findings = sorted(
@@ -357,10 +358,47 @@ def build_incident_hypotheses(
     for index, finding in enumerate(mal_findings):
         graph.add_node(index)
         graph.add_edges_from((index, ("event", eid)) for eid in finding["event_ids"])
-        for kind in ("users", "hosts", "domains"):
+        for ref in finding.get("event_refs", []):
+            for field, kind in (("user", "users"), ("host", "hosts"), ("device_id", "devices"),
+                                ("src_addr", "ips"), ("dst", "ips")):
+                value = ref.get(field)
+                if not value or value in ("SYSTEM", "UNKNOWN", "-"):
+                    continue
+                if kind == "ips" and any(l["assigned_ip"] == value for l in leases):
+                    for lease in leases:
+                        t = ref.get("ts_corrected_utc")
+                        if (value == lease["assigned_ip"] and t and lease["start"].isoformat() <= t
+                                and (not lease["end"] or t <= lease["end"].isoformat())):
+                            graph.add_edge(index, ("users", lease["user"]))
+                            graph.add_edge(index, ("ips", lease["external_ip"]))
+                    continue
+                graph.add_edge(index, (kind, value))
+        for kind in ("users", "hosts", "domains", "devices", "ips", "artifacts", "msgids"):
             for value in (finding.get("entities") or {}).get(kind, []):
+                if kind == "ips" and any(l["assigned_ip"] == value for l in leases):
+                    continue
                 if value and value not in {"-", "UNKNOWN"}:
                     graph.add_edge(index, (kind, value))
+    # Link a requested service principal to a later login on the named server.
+    # A credential dump can support a subsequent pivot only via that same session.
+    sessions = {}
+    for idx, f in enumerate(mal_findings):
+        ent = f["entities"]
+        if f["rule"] == "R09":
+            for spn in ent.get("spns", []):
+                server = spn.partition("/")[2].split(".")[0].split(":")[0]
+                if server:
+                    sessions[server.casefold()] = idx
+        if f["rule"] == "R10":
+            for host in ent.get("hosts", []):
+                prior = sessions.get(host.casefold())
+                if prior is not None:
+                    graph.add_edge(prior, idx, relation="possible_service_credential_reuse")
+        if f["rule"] in {"R13", "R14"}:
+            for prior, earlier in enumerate(mal_findings[:idx]):
+                if earlier["rule"] == "R11" and nx.has_path(graph, prior, idx):
+                    graph.add_edge(prior, idx, relation="possible_privileged_credential_reuse")
+
     for link in correlations:
         if not link.get("join_keys"):
             continue
@@ -369,13 +407,29 @@ def build_incident_hypotheses(
     clusters = [sorted(i for i in group if isinstance(i, int)) for group in nx.connected_components(graph)]
     clusters.sort(key=len, reverse=True)
 
-    # Collect core chain entities & IOCs dynamically from findings
-    all_stages = sorted({f["stage_hint"] for f in mal_findings if f.get("stage_hint")})
+    return [_component([mal_findings[i] for i in group], correlations, rank, summary_metrics)
+            for rank, group in enumerate(clusters)]
+
+
+def _component(mal_findings, correlations, rank, summary_metrics):
+    from app.services.session_context_service import is_private_ip
+    flagged = set(summary_metrics.get("flagged_external_ips", [])) | set(summary_metrics.get("flagged_spray_ips", []))
+    all_stages = list(dict.fromkeys(f["stage_hint"] for f in mal_findings if f.get("stage_hint")))
     all_event_ids = sorted({eid for f in mal_findings for eid in f["event_ids"]})
-    all_users: Set[str] = set(summary_metrics.get("flagged_users", []))
-    all_hosts: Set[str] = set()
-    all_ips: Set[str] = set(summary_metrics.get("flagged_external_ips", [])) | set(summary_metrics.get("flagged_spray_ips", []))
-    all_domains: Set[str] = set((summary_metrics.get("flagged_lookalike_domains") or {}).keys())
+    sources = {source for c in correlations if set(c["event_ids"]).intersection(all_event_ids)
+               for source in c["sources"]}
+    support = min(len(sources), len(all_stages))
+    all_users, all_hosts, all_ips, all_domains = set(), set(), set(), set()
+    compromised, targeted = set(), set()
+    for f in mal_findings:
+        if f["rule"] in {"R03","R05","R07","R09","R10","R13","R14"}:
+            compromised.update(f["entities"].get("users", []))
+        if f["rule"] == "R01":
+            targeted.update(f["entities"].get("users", []))
+        if f["rule"] == "R26":
+            for ref in f["event_refs"]:
+                if ref.get("user"):
+                    (compromised if ref["type"] == "AUTH_SUCCESS" else targeted).add(ref["user"])
     for f in mal_findings:
         ents = f.get("entities") or {}
         for u in ents.get("users") or []:
@@ -385,7 +439,7 @@ def build_incident_hypotheses(
             if h:
                 all_hosts.add(h)
         for ip in ents.get("ips") or []:
-            if ip:
+            if ip and (ip in flagged or not is_private_ip(ip)):
                 all_ips.add(ip)
         for d in ents.get("domains") or []:
             if d:
@@ -397,16 +451,18 @@ def build_incident_hypotheses(
     span_end = max(t_ends) if t_ends else ""
 
     primary_chain = {
-        "id": _det_id("HYP", f"PRIMARY|{span_start}|{span_end}|{len(all_stages)}"),
+        "id": _det_id("HYP", f"{rank}|{all_event_ids[0]}|{span_start}|{span_end}|{len(all_stages)}"),
         "title": f"Review possible linked activity across {len(all_stages)} observed stages",
-        "hypothesis_type": "PRIMARY_INCIDENT_CHAIN",
-        "confidence": "MEDIUM" if correlations and len(all_stages) >= 2 else "LOW",
+        "hypothesis_type": "SECONDARY_HYPOTHESIS" if rank else "PRIMARY_INCIDENT_CHAIN",
+        "confidence": "HIGH" if support >= 3 else "MEDIUM" if support >= 2 else "LOW",
         "time_start": span_start,
         "time_end": span_end,
         "stages_covered": all_stages,
         "stage_count": len(all_stages),
         "entities": {
             "accounts": sorted(all_users),
+            "compromised_accounts": sorted(compromised),
+            "targeted_accounts": sorted(targeted - compromised),
             "hosts": sorted(all_hosts),
             "iocs_ips": sorted(all_ips),
             "iocs_domains": sorted(all_domains),
@@ -430,21 +486,12 @@ def build_incident_hypotheses(
             f"Associated indicators: {', '.join(sorted(all_users | all_hosts | all_ips | all_domains))}. "
             "These signals may represent independent activities. Common control is unverified."
         ),
-        "alternative_explanations": sorted({str(f["benign_alternatives"]) for f in mal_findings
-                                            if f.get("benign_alternatives")}),
+        "alternative_explanations": [{"finding_id": f["id"], "text": f["benign_alternatives"]}
+                                     for f in mal_findings if f.get("benign_alternatives")],
         "unverified_assumptions": ["Actor identity and authorization require independent evidence."],
-        "recommended_actions": ["Verify the cited activity against account owner and change records.",
-                                "Check source clock reliability before inferring event order."],
+        "recommended_actions": list(dict.fromkeys(f["recommended_action"] for f in mal_findings
+                                                  if f["severity"] == "HIGH" and f.get("recommended_action")))[:5],
         "guilt_probability_assigned": False,
         "needs_human_review": True,
     }
-    primary_chain["independent_groups"] = [
-        {"finding_ids": [mal_findings[i]["id"] for i in cluster],
-         "event_ids": sorted({eid for i in cluster for eid in mal_findings[i]["event_ids"]})}
-        for cluster in clusters
-    ]
-    if len(clusters) > 1:
-        primary_chain["title"] = f"Review {len(clusters)} separate groups of rule hits"
-        primary_chain["confidence"] = "LOW"
-        primary_chain["hypothesis_type"] = "INDEPENDENT_ACTIVITY_REVIEW"
-    return [primary_chain]
+    return primary_chain

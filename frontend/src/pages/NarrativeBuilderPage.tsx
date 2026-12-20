@@ -1,3 +1,4 @@
+import { apiTime } from '../lib/apiTime';
 import React, { useCallback, useEffect, useState } from 'react';
 import { BookOpen, RefreshCw, Save, ShieldCheck, AlertTriangle } from 'lucide-react';
 import { api } from '../api/client';
@@ -73,6 +74,10 @@ export const NarrativeBuilderPage: React.FC = () => {
     }
   };
 
+  const questions = narrative?.sections_json.key_cited_records
+    ? (narrative.facts_vs_correlations_json.unresolved_gaps ?? []).map(gap => ({ type: String(gap.severity), question: String(gap.title) }))
+    : narrative?.sections_json.unresolved_questions ?? [];
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -118,9 +123,10 @@ export const NarrativeBuilderPage: React.FC = () => {
               <StatusBadge value={readiness.readiness_level} />
             </div>
           </div>
+          {readiness.capped_by && <p className="text-xs">Capped by {readiness.capped_by}. Uncapped rating — {readiness.uncapped_level?.toLowerCase().replaceAll('_', ' ')}.</p>}
           <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>{readiness.explanation}</p>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
-            {Object.entries(readiness.factors_json).map(([k, v]) => (
+            {Object.entries(readiness.factors_json).filter(([k]) => k !== 'uncapped_level_index').map(([k, v]) => (
               <div key={k} className="p-2.5 rounded tm-elevated">
                 <div className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>{k.replace(/_/g, ' ')}</div>
                 <div className="font-bold text-sm tabular-nums mt-0.5">{v}</div>
@@ -149,9 +155,17 @@ export const NarrativeBuilderPage: React.FC = () => {
                   Editable Investigative Narrative (Original Evidence Unaltered)
                 </h2>
                 <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  Updated: {new Date(narrative.updated_at).toLocaleString()}
+                  Updated: {apiTime(narrative.updated_at).toLocaleString(undefined, { timeZoneName: 'short' })}
                 </span>
               </div>
+              {narrative.sections_json.event_totals && (
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <strong>{narrative.sections_json.stages?.length ?? 0} stages</strong>
+                  {Object.entries(narrative.sections_json.event_totals).map(([category, count]) => (
+                    <span className="tm-elevated px-2 rounded" key={category}>{count} {category.toLowerCase().replaceAll('_', ' ')} events</span>
+                  ))}
+                </div>
+              )}
               <textarea
                 rows={16}
                 value={editedSummary}
@@ -161,6 +175,14 @@ export const NarrativeBuilderPage: React.FC = () => {
               />
             </div>
 
+            {narrative.sections_json.key_cited_records?.length ? (
+              <details className="rounded-lg p-4 tm-surface text-xs">
+                <summary className="cursor-pointer">Key cited records ({narrative.sections_json.key_cited_records.length})</summary>
+                {narrative.sections_json.key_cited_records.map((record, index) => (
+                  <p key={index} className="mt-2 break-words"><strong>{record.event_id}</strong> {record.excerpt}</p>
+                ))}
+              </details>
+            ) : null}
             <div className="rounded-lg p-4 space-y-2 tm-surface">
               <h3 className="text-xs font-semibold">Investigator Review Notes & Open Caveats</h3>
               <textarea
@@ -185,10 +207,10 @@ export const NarrativeBuilderPage: React.FC = () => {
                 <div className="text-xs font-semibold" style={{ color: 'var(--status-verified)' }}>
                   1. Observed Facts ({narrative.facts_vs_correlations_json.observed_facts?.length || 0})
                 </div>
-                {(narrative.facts_vs_correlations_json.observed_facts || []).slice(0, 5).map((item, i) => (
+                {(narrative.facts_vs_correlations_json.observed_facts || []).map((item, i) => (
                   <div key={i} className="p-2 rounded tm-elevated text-[11px]">
-                    <div className="font-semibold">{String(item.source || '')}</div>
-                    <p style={{ color: 'var(--text-secondary)' }}>{String(item.statement || '')}</p>
+                    <div className="font-semibold">{String(item.source || item.title || '')}</div>
+                    <p style={{ color: 'var(--text-secondary)' }}>{String(item.statement || item.label || item.id || '')}</p>
                   </div>
                 ))}
               </div>
@@ -197,10 +219,10 @@ export const NarrativeBuilderPage: React.FC = () => {
                 <div className="text-xs font-semibold" style={{ color: 'var(--accent-primary)' }}>
                   2. Algorithmic Correlations ({narrative.facts_vs_correlations_json.algorithmic_correlations?.length || 0})
                 </div>
-                {(narrative.facts_vs_correlations_json.algorithmic_correlations || []).slice(0, 5).map((item, i) => (
+                {(narrative.facts_vs_correlations_json.algorithmic_correlations || []).map((item, i) => (
                   <div key={i} className="p-2 rounded tm-elevated text-[11px]">
                     <div className="font-semibold">{String(item.title || '')}</div>
-                    <p style={{ color: 'var(--text-secondary)' }}>{String(item.statement || '')}</p>
+                    <p style={{ color: 'var(--text-secondary)' }}>{String(item.statement || item.label || item.id || '')}</p>
                   </div>
                 ))}
               </div>
@@ -208,9 +230,9 @@ export const NarrativeBuilderPage: React.FC = () => {
               <div className="space-y-1.5">
                 <div className="text-xs font-semibold flex items-center gap-1" style={{ color: 'var(--status-warning)' }}>
                   <AlertTriangle className="w-3.5 h-3.5" />
-                  3. Unresolved Gaps & Open Questions ({narrative.sections_json.unresolved_questions?.length || 0})
+                  3. Unresolved Gaps & Open Questions ({questions.length})
                 </div>
-                {(narrative.sections_json.unresolved_questions || []).slice(0, 6).map((q, i) => (
+                {questions.map((q, i) => (
                   <div key={i} className="p-2 rounded tm-elevated text-[11px]">
                     <span className="font-mono opacity-75">[{q.type}]</span> {q.question}
                   </div>

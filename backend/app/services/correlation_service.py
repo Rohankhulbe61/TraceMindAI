@@ -322,8 +322,11 @@ def build_evidence_graph(
     ecve_findings: List[ECVEFinding],
     entity_candidates: Optional[List[Any]] = None,
     evidence_gaps: Optional[List[Any]] = None,
+    structured_analysis=None,
 ) -> Dict[str, Any]:
     """Construct a structured, deduplicated forensic graph with clusters and gap placeholders."""
+    if structured_analysis:
+        return structured_graph(investigation_id, structured_analysis)
     G = nx.MultiGraph()
     rec_map = {r.id: r for r in records}
     ev_map = {e.id: e for e in evidence_files}
@@ -716,3 +719,88 @@ def build_evidence_graph(
         "clusters": clusters,
         "stats": stats,
     }
+
+def distinct_counts(entities):
+    from collections import Counter
+    return dict(Counter(kind for kind, _ in {(e.entity_type, e.normalized_value) for e in entities}))
+
+
+def structured_graph(investigation_id, sa):
+    """Aggregate directed observations by relation and finding, preserving citations."""
+    import re
+    from ipaddress import ip_network
+    nodes, edges = {}, {}
+    hosts = sa["header_metadata"].get("ip_to_host", {})
+    leases = sa["leases"]
+
+    def endpoint(value, time):
+        if value in hosts:
+            return "Host", hosts[value]
+        if any(l["assigned_ip"] == value and l["start"] <= time and
+               (not l["end"] or time <= l["end"]) for l in leases):
+            return "VPN lease", value
+        return "IP address", value
+
+    def connect(left, relation, right, finding, event):
+        if not left[1] or not right[1] or left == right:
+            return
+        match = re.match(r"S(\d+)", finding["stage_hint"])
+        stage = int(match[1]) if match else 0
+        ids = []
+        for category, value in (left, right):
+            key = f"{category}:{value.casefold()}"
+            ids.append(key)
+            data = nodes.setdefault(key, dict(id=key, label=value, category=category,
+                                    data=dict(stage=stage, rank=0, attack_chain=True)))["data"]
+            data["stage"] = min(stage, data["stage"])
+            if category == "IP address":
+                try:
+                    data["subnet"] = str(ip_network(value + ("/64" if ":" in value else "/24"), strict=False))
+                except ValueError:
+                    pass
+        key = (*ids, relation, finding["id"])
+        if key not in edges:
+            time = event["ts_corrected_utc"] or ""
+            edges[key] = dict(id=f"link-{len(edges)}", source=ids[0], target=ids[1],
+                category=relation, label=f"{relation.replace('_', ' ')} {time[5:16].replace('T', ' ')} UTC",
+                data=dict(relationship_type=relation, timestamp=time, directional=True, stage=stage,
+                          finding_id=finding["id"], event_ids=[], severity=finding["severity"]))
+            for node in ids:
+                nodes[node]["data"]["rank"] += 1 + int(finding["severity"] == "HIGH")
+        edges[key]["data"]["event_ids"].append(event["event_id"])
+
+    for f in sa["findings"]:
+        if f["label"] != "malicious":
+            continue
+        for e in sorted(f["event_refs"], key=lambda x: x["ts_corrected_utc"] or ""):
+            user, host = ("Account", e["user"]), ("Host", e["host"])
+            src = endpoint(e["src_addr"], e["ts_corrected_utc"])
+            dst = endpoint(e.get("dst"), e["ts_corrected_utc"])
+            if e["type"] in {"AUTH_SUCCESS", "VPN_CONNECT"}:
+                connect(user, "logged_in_from", src, f, e)
+                connect(user, "accessed", host, f, e)
+            for lease in leases:
+                if lease["connect_event_id"] == e["event_id"]:
+                    connect(("VPN lease", lease["assigned_ip"]), "lease_assigned_to", user, f, e)
+            if f["rule"] in {"R10", "R13"} and src[0] == "VPN lease":
+                connect(src, "escalated_to", user, f, e)
+            if e.get("path"):
+                connect(host, "accessed", ("File", e["path"].replace(chr(92), "/").split("/")[-1]), f, e)
+            if f["stage_hint"].startswith("S14") and e["source"] == "NetFlow":
+                connect(src, "copied_to", dst, f, e)
+            if f["rule"] in {"R21", "R22"}:
+                connect(src, "beacons_to" if f["rule"] == "R21" else "exfiltrated_to", dst, f, e)
+            if f["rule"] == "R23":
+                for domain in f["entities"].get("domains", []):
+                    connect(host, "queried", ("Domain", domain), f, e)
+            if f["rule"] == "R02":
+                for domain in f["entities"].get("domains", []):
+                    connect(user, "accessed", ("Domain", domain), f, e)
+            if e["type"] == "PAYMENT_APPROVE":
+                connect(user, "approved", ("Invoice", f["entities"].get("invoice")), f, e)
+
+    ranked = sorted(nodes.values(), key=lambda n: -n["data"]["rank"])
+    for i, node in enumerate(ranked):
+        node["data"]["is_core"] = i < 30
+    return dict(investigation_id=investigation_id, nodes=ranked, edges=list(edges.values()),
+                stats=dict(total_nodes=len(nodes), total_edges=len(edges), core_nodes=min(30,len(nodes)), gap_nodes=0))

@@ -475,6 +475,7 @@ export const api = {
     request<{
       investigation_id: string;
       last_analyzed_at: string | null;
+      entity_counts_distinct?: Record<string, number>;
       entity_counts: Record<string, number>;
       unique_entities: Array<{
         entity_type: string;
@@ -528,6 +529,8 @@ export const api = {
   },
 
   // Verification Centre
+  getReportOutline: (id: string) =>
+    request<{ sections: string[] }>(`/api/reports/${encodeURIComponent(id)}/outline`),
   getVerification: (investigationId: string, reviewStatus?: string) =>
     request<VerificationOverview>(
       `/api/verification/${encodeURIComponent(investigationId)}${reviewStatus ? `?review_status=${encodeURIComponent(reviewStatus)}` : ''}`

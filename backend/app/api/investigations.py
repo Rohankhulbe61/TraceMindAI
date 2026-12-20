@@ -56,8 +56,9 @@ def _investigation_counts(db: Session):
         Investigation,
         count_for(EvidenceFile),
         count_for(EvidenceRecord),
-        count_for(ECVEFinding),
-        count_for(ECVEFinding, ECVEFinding.review_status == "PENDING"),
+        count_for(ECVEFinding, func.coalesce(ECVEFinding.score_breakdown_json["label"].as_string(), "") != "explained"),
+        count_for(ECVEFinding, ECVEFinding.review_status == "PENDING",
+                  func.coalesce(ECVEFinding.score_breakdown_json["label"].as_string(), "") != "explained"),
     )
 
 

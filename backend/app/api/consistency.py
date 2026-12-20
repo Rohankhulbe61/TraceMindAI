@@ -33,11 +33,14 @@ def _fetch_consistency(
     for f in findings:
         by_type[f.inconsistency_type] = by_type.get(f.inconsistency_type, 0) + 1
 
+    from app.models.entities import InvestigationNarrative
+    narrative = db.query(InvestigationNarrative).filter_by(investigation_id=investigation_id).first()
+    checks = (narrative.sections_json or {}).get("structured_analysis", {}).get("ordering_checks", {}) if narrative else {}
     return ConsistencyResponse(
         investigation_id=investigation_id,
         total_findings=len(findings),
         by_type=by_type,
-        findings=[ConsistencyFindingResponse.model_validate(f) for f in findings],
+        findings=[ConsistencyFindingResponse.model_validate(f).model_copy(update=checks.get(f.id, {})) for f in findings],
     )
 
 
