@@ -481,8 +481,18 @@ def styled_table(
     zebra: bool = True,
 ) -> Table:
     """Create a legible A4 forensic table with repeated headers, padding, and subtle borders."""
+    from copy import copy
+    def wrap_cell(cell):
+        if isinstance(cell, str):
+            cell = plain_para(cell, styles["table_cell"])
+        if isinstance(cell, Paragraph):
+            cell.style = copy(cell.style)
+            cell.style.wordWrap = "CJK"
+            cell.style.splitLongWords = 1
+        return cell
+
     tbl = Table(
-        rows,
+        [[wrap_cell(cell) for cell in row] for row in rows],
         colWidths=[w * mm for w in col_widths_mm],
         repeatRows=repeat_rows if header_row and len(rows) > 1 else 0,
         splitByRow=1,

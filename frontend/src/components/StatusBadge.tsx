@@ -13,6 +13,8 @@ const VALUE_TONES: Record<string, Tone> = {
   EXTRACTED: 'verified',
   LOCAL: 'verified',
   VERIFIED: 'verified',
+  CORRECTED: 'verified',
+  RESOLVED_BY_CORRECTION: 'verified',
   CONFIRMED: 'verified',
   RESOLVED: 'verified',
   READY_FOR_REVIEW: 'verified',

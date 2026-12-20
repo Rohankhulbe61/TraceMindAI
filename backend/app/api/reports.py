@@ -92,3 +92,13 @@ def export_series_members_csv(
     csv_path = resolve_safe_path(settings.reports_dir, f"TraceMind_Series_{investigation_id}.csv")
     export_series_csv(csv_path, sa.get("series_aggregations", []))
     return FileResponse(path=str(csv_path), media_type="text/csv", filename=csv_path.name)
+
+@router.get("/{investigation_id}/outline")
+def report_outline(investigation_id: str, db: Session = Depends(get_db),
+                   current_user: WorkspaceUser = Depends(get_current_user)):
+    from app.services.structured_report_builder import STRUCTURED_OUTLINE
+    from app.services.report_service import LEGACY_OUTLINE
+    get_owned_investigation(db, investigation_id, current_user.uid)
+    narrative = db.query(InvestigationNarrative).filter_by(investigation_id=investigation_id).first()
+    structured = narrative and (narrative.sections_json or {}).get("structured_analysis")
+    return {"sections": STRUCTURED_OUTLINE if structured else LEGACY_OUTLINE}

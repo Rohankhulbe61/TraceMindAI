@@ -79,7 +79,7 @@ export const EvidenceIntelligencePage: React.FC = () => {
       setGraphClusters(g.clusters || []);
       setSyntheticNotice(g.synthetic_notice || '');
       setCorrelatedFindings(res.correlated_findings);
-      setEntityCounts(res.entity_counts);
+      setEntityCounts(res.entity_counts_distinct ?? res.entity_counts);
       setEntityCandidates(cands);
       const draft: Record<string, string> = {};
       cands.forEach((c) => {
@@ -200,7 +200,7 @@ export const EvidenceIntelligencePage: React.FC = () => {
       </div>
 
       {/* Unified Multi-mode + Natural Language Search Bar */}
-      <form onSubmit={handleSearch} className="rounded-lg p-3.5 sm:p-4 space-y-2.5 tm-surface">
+      {activeTab !== 'graph' && <form onSubmit={handleSearch} className="rounded-lg p-3.5 sm:p-4 space-y-2.5 tm-surface">
         <div className="flex flex-col sm:flex-row flex-wrap sm:items-center gap-2.5 sm:gap-3">
           <div className="relative flex-1 min-w-0 sm:min-w-[240px]">
             <Search className="w-4 h-4 absolute left-3 top-3 sm:top-2.5" style={{ color: 'var(--text-muted)' }} />
@@ -267,7 +267,7 @@ export const EvidenceIntelligencePage: React.FC = () => {
             </button>
           ))}
         </div>
-      </form>
+      </form>}
 
       {/* Hybrid / Structured Search Results */}
       {searchResults !== null && (
@@ -320,9 +320,9 @@ export const EvidenceIntelligencePage: React.FC = () => {
 
       {/* Extracted Entity Summary Pills */}
       {Object.keys(entityCounts).length > 0 && (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex sm:flex-wrap gap-2 overflow-x-auto">
           {Object.entries(entityCounts).map(([etype, count]) => (
-            <div key={etype} className="rounded-md px-3 py-1.5 text-xs flex items-center gap-2 tm-surface">
+            <div key={etype} className="rounded-md px-3 py-1.5 text-xs flex items-center gap-2 tm-surface shrink-0">
               <span className="font-medium" style={{ color: 'var(--text-secondary)' }}>{etype.replace(/_/g, ' ')}:</span>
               <span className="font-bold tabular-nums">{count}</span>
             </div>
@@ -334,6 +334,7 @@ export const EvidenceIntelligencePage: React.FC = () => {
       {activeTab === 'graph' && (
         <EvidenceGraphCanvas
           investigationId={activeInvestigationId || ''}
+          entityCounts={entityCounts}
           rawNodes={graphNodes}
           rawEdges={graphEdges}
           clusters={graphClusters}
@@ -564,7 +565,9 @@ export const EvidenceIntelligencePage: React.FC = () => {
               <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>{f.extracted_information}</p>
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
                 <span>Methodology: {f.matching_methodology}</span>
-                <div className="flex flex-wrap gap-3">
+                <details className="min-w-0">
+                  <summary className="cursor-pointer">{f.supporting_records_json.length} supporting events</summary>
+                  <div className="flex flex-wrap gap-3 mt-2 [overflow-wrap:anywhere]">
                   {f.supporting_records_json.map((sr, i) => (
                     <button
                       key={i}
@@ -575,7 +578,8 @@ export const EvidenceIntelligencePage: React.FC = () => {
                       Inspect {sr.source_filename} ({sr.location})
                     </button>
                   ))}
-                </div>
+                  </div>
+                </details>
               </div>
             </div>
           ))}

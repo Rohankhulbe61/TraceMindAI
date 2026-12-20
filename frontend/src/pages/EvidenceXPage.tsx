@@ -128,9 +128,9 @@ export const EvidenceXPage: React.FC = () => {
                     <span className="font-mono text-xs" style={{ color: 'var(--text-muted)' }}>{cf.id}</span>
                     <StatusBadge value={cf.inconsistency_type} />
                     <StatusBadge value={cf.severity} label={`${cf.severity} PRIORITY`} />
-                    <StatusBadge value={cf.review_status} />
+                    <StatusBadge value={cf.resolution_status === 'RESOLVED_BY_CORRECTION' ? 'RESOLVED_BY_CORRECTION' : cf.review_status} />
                   </div>
-                  <h2 className="text-base font-semibold mt-1.5 flex items-center gap-2">
+                  <h2 className="text-base font-semibold mt-1.5 flex flex-wrap items-center gap-2">
                     <Scale
                       className="w-4 h-4 shrink-0"
                       style={{
@@ -142,11 +142,12 @@ export const EvidenceXPage: React.FC = () => {
                               : 'var(--status-verified)',
                       }}
                     />
-                    {cf.title}
+                    <span className="min-w-0 flex-1">{cf.title.replace(/^RESOLVED_BY_CORRECTION: /, '')}</span>
+                    {cf.skew_finding_id && <span className="font-mono text-xs">{cf.skew_finding_id}</span>}
                   </h2>
                 </div>
 
-                <div className="flex flex-wrap gap-1.5">
+                {cf.resolution_status !== 'RESOLVED_BY_CORRECTION' && <div className="flex flex-wrap gap-1.5">
                   <button
                     onClick={() => void handleQuickReview(cf.id, 'ACCEPTED')}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium cursor-pointer"
@@ -175,12 +176,12 @@ export const EvidenceXPage: React.FC = () => {
                   >
                     <X className="w-3.5 h-3.5" /> Dismiss
                   </button>
-                </div>
+                </div>}
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="p-3.5 rounded-md tm-elevated space-y-2">
-                  <div className="flex items-center justify-between text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-xs [overflow-wrap:anywhere]">
                     <span className="font-semibold">
                       Record A: {cf.record_a_source} ({cf.record_a_location})
                     </span>
@@ -194,14 +195,14 @@ export const EvidenceXPage: React.FC = () => {
                       <Eye className="w-3.5 h-3.5" /> Open Source
                     </button>
                   </div>
-                  <p className="text-xs font-mono whitespace-pre-wrap" style={{ color: 'var(--text-secondary)' }}>
+                  <p className="text-xs font-mono whitespace-pre-wrap [overflow-wrap:anywhere]" style={{ color: 'var(--text-secondary)' }}>
                     {cf.record_a_summary}
                   </p>
                 </div>
 
                 {cf.record_b_source ? (
                   <div className="p-3.5 rounded-md tm-elevated space-y-2">
-                    <div className="flex items-center justify-between text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-1 text-xs [overflow-wrap:anywhere]">
                       <span className="font-semibold">
                         Record B: {cf.record_b_source} ({cf.record_b_location})
                       </span>
@@ -221,7 +222,7 @@ export const EvidenceXPage: React.FC = () => {
                         </button>
                       )}
                     </div>
-                    <p className="text-xs font-mono whitespace-pre-wrap" style={{ color: 'var(--text-secondary)' }}>
+                    <p className="text-xs font-mono whitespace-pre-wrap [overflow-wrap:anywhere]" style={{ color: 'var(--text-secondary)' }}>
                       {cf.record_b_summary}
                     </p>
                   </div>
@@ -248,7 +249,7 @@ export const EvidenceXPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="pt-1">
+              {cf.resolution_status !== 'RESOLVED_BY_CORRECTION' && <div className="pt-1">
                 <input
                   type="text"
                   value={notesDraft[cf.id] ?? ''}
@@ -257,7 +258,7 @@ export const EvidenceXPage: React.FC = () => {
                   className="w-full px-3 py-1.5 text-xs rounded-md tm-input"
                   aria-label={`Verification notes for ${cf.id}`}
                 />
-              </div>
+              </div>}
             </div>
           ))}
 

@@ -1,7 +1,14 @@
 import random, datetime as dt, re, json
 from datetime import timedelta as td, timezone
 
-R = random.Random(20261219)
+import argparse, os
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--seed", type=int, default=20261219)
+parser.add_argument("--out-dir", default=os.environ.get("OUT_DIR", os.path.dirname(os.path.abspath(__file__))))
+args = parser.parse_args()
+seed = args.seed
+R = random.Random(seed)
 BASE = dt.datetime(2026, 11, 30, tzinfo=timezone.utc)
 END = dt.datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
 
@@ -313,16 +320,16 @@ for hms,n,sh in bursts:
         note="Bulk read as SYSTEM via 7z; no interactive user; ties to wup.exe", user="SYSTEM", host="SRV-FILE-01",
         process="7z.exe", share="\\\\SRV-FILE-01\\"+sh, file_count=n)
 for i,nm in enumerate(NAMES):
-    tt = T(1,"04:08:00")+td(minutes=i*30+R.randint(0,6))
+    tt = T(1,"04:08:00")+td(minutes=i*20+R.randint(0,6))
     mal(tt, "EDR", "PROCESS_START", "INFO", "Process started", stage="S13-Staging", note="Archiving under SYSTEM, parent is implant",
         host="SRV-FILE-01", user="SYSTEM", process="7z.exe", parent="wup.exe",
         cmdline="7z.exe a -mx3 -p<REDACTED> C:\\ProgramData\\Intel\\cache\\%s @filelist.txt" % nm)
-    mal(tt+td(minutes=24), "EDR", "FILE_CREATE", "INFO", "File created", stage="S13-Staging", note="Staging archive in disguised path",
+    mal(tt+td(minutes=12), "EDR", "FILE_CREATE", "INFO", "File created", stage="S13-Staging", note="Staging archive in disguised path",
         host="SRV-FILE-01", path="C:\\ProgramData\\Intel\\cache\\"+nm, size=arch[i])
 mal(T(1,"05:40:15"), "NetFlow", "NET_CONN", "INFO", "Flow record", stage="S14-InternalTransfer", note="Staging archives moved SRV-FILE-01 -> SRV-APP-02 (total equals exfil sum)",
     src_ip="10.20.6.20", dst_ip="10.20.6.30", dst_port=445, action="allow", bytes=S, protocol="SMB")
 for i,nm in enumerate(NAMES):
-    mal(T(1,"05:41:00")+td(seconds=i*50), "EDR", "FILE_CREATE", "INFO", "File created", stage="S14-InternalTransfer",
+    mal(T(1,"05:40:15")+td(seconds=2+i), "EDR", "FILE_CREATE", "INFO", "File created", stage="S14-InternalTransfer",
         note="Archive arrives on SRV-APP-02 (EDR clock +252s)", host="SRV-APP-02", user="admin.ops", path="C:\\ProgramData\\Intel\\cache\\"+nm, size=arch[i])
 mal(T(1,"05:49:30"), "EDR", "CONFIG_CHANGE", "WARN", "Tamper protection disabled", stage="S15-DefenseEvasion", note="AV tamper protection off before exclusion",
     host="SRV-FILE-01", user="SYSTEM", setting="tamper_protection", value="off")
@@ -392,7 +399,7 @@ for i,u in enumerate(names):
     tt = T(3,"20:00:00")+td(minutes=20*i+R.randint(0,3), seconds=R.randint(0,59))
     if u == "r.patel":
         mal(tt, "IDP", "AUTH_SUCCESS", "INFO", "Legacy protocol sign-in", stage="S21-Spray",
-            note="Spray hit; legacy IMAP exempt from MFA (no WARN severity)", user=u, ip=ATT2, protocol="IMAP", mfa="not_applicable", geo="NL")
+            note="Spray hit; legacy IMAP exempt from MFA (no WARN severity)", user=u, ip=ATT2, protocol="IMAP", mfa="not_applicable", device="unavailable", geo="NL")
     else:
         mal(tt, "IDP", "AUTH_FAILURE", "WARN", "Authentication failed", stage="S21-Spray",
             note="Low-and-slow password spray: one attempt per account every ~20 min", user=u, ip=ATT2, protocol="modern", reason="invalid_password", geo="NL")
@@ -416,6 +423,15 @@ ctx(T(4,"09:31:02"), "IDP", "AUTH_FAILURE", "WARN", "Authentication failed", sta
     user="r.patel", ip=ATT2, protocol="IMAP", reason="account_disabled", geo="NL")
 
 # ------------------------------------------------------------------ POST-PROCESS
+# Independent clock anchors tied to a Windows logon session.
+for i in range(9):
+    when = T(3, "11:00:00") + td(minutes=10*i)
+    session = dict(host="SRV-APP-02", user="svc-app", session_id=f"batch-{i}")
+    add(when, "Windows-Security", "AUTH_SUCCESS", "INFO", "Batch logon",
+        src_ip="10.20.6.30", method="Kerberos", logon_type=4, **session)
+    add(when+td(seconds=1), "EDR", "PROCESS_START", "INFO", "Batch process",
+        process="inventory.exe", parent="taskeng.exe", **session)
+
 def keep(e):
     if e["t"] > END: return False
     if e["label"] == "BG" and e["source"] == "Windows-Security" and e["f"].get("host") == "SRV-FILE-01" \
@@ -427,6 +443,11 @@ def ing(e):
     if e["source"] == "EDR" and e["f"].get("host") == "SRV-SQL-01" and e["label"] == "MAL" and T(1,"03:00:00") <= e["t"] <= T(1,"06:30:00"):
         return T(1,"07:15:00") + (e["t"] - T(1,"03:00:00")) / 1000
     return e["t"]
+security = sorted((e for e in EV if e["source"] == "Windows-Security"
+                   and e["f"].get("host") == "SRV-FILE-01"), key=lambda e: e["t"])
+for before, after in zip(security, security[1:]):
+    if "Log clearing" in before["note"]:
+        before["note"] = f"Log clearing on file server. Next security event at {after['t'].isoformat()}."
 EV.sort(key=lambda e: (ing(e), e["seq"]))
 for i,e in enumerate(EV): e["eid"] = "EVT-%05d" % (i+1)
 
@@ -450,7 +471,7 @@ for e in EV:
     LINES.append(base + "".join(" %s=%s" % (k, q(v)) for k,v in e["f"].items() if v is not None))
 
 bg_idx = [i for i,e in enumerate(EV) if e["label"] == "BG" and 50 < i < len(EV)-50]
-R2 = random.Random(77); pick = R2.sample(bg_idx, 14)
+R2 = random.Random(seed ^ 77); pick = R2.sample(bg_idx, 14)
 anoms = []
 for i in pick[0:3]:
     LINES[i] = LINES[i][:int(len(LINES[i])*.62)]; anoms.append((EV[i]["eid"], "truncated line"))
@@ -490,8 +511,8 @@ Internal ranges: 10.20.0.0/16 (VPN pool 10.20.9.0/24)   Corporate domain: norths
 
 EVENT RECORDS
 """
-import os
-OUT_DIR = os.environ.get("OUT_DIR", os.path.dirname(os.path.abspath(__file__)))
+OUT_DIR = args.out_dir
+os.makedirs(OUT_DIR, exist_ok=True)
 with open(os.path.join(OUT_DIR, "TraceMind_Synthetic_Forensic_Dataset_HARD_TM-SYNTH-2026-027.txt"), "w", encoding="utf-8", newline="\n") as fh:
     fh.write(HEADER + "\n".join(LINES) + "\n\nEND OF SYNTHETIC DATASET\n")
 
@@ -500,5 +521,5 @@ mal_ev = [e for e in lab if e["label"] == "MAL"]
 beac = [e for e in mal_ev if e["stage"]=="S9-C2"]; exf = [e for e in mal_ev if e["stage"]=="S17-Exfil"]; dnst = [e for e in mal_ev if e["stage"]=="S18-DNSTunnel"]
 gt = [dict(event_id=e["eid"], true_utc=e["t"].isoformat(), recorded=e["rec"], source=e["source"], type=e["type"], label=e["label"], stage=e["stage"], note=e["note"]) for e in lab]
 with open(os.path.join(OUT_DIR, "TraceMind_HARD_TM-SYNTH-2026-027_ground_truth.json"), "w", encoding="utf-8", newline="\n") as fh:
-    json.dump(dict(dataset="TM-SYNTH-2026-027", total_lines=len(LINES), exfil_bytes=S, exfil_chunks=len(exf), anomalies=anoms, labeled_events=gt), fh, indent=1)
+    json.dump(dict(seed=seed, dataset="TM-SYNTH-2026-027", total_lines=len(LINES), exfil_bytes=S, exfil_chunks=len(exf), anomalies=anoms, labeled_events=gt), fh, indent=1)
 print(len(LINES), len(mal_ev), S, len(exf), len(dnst), len(beac))

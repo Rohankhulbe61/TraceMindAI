@@ -20,68 +20,90 @@ context:
 
 rules:
   R01:
+    recommended_action: "Check sender authentication and quarantine matching messages from {domain} ({time} UTC, {event})"
     enabled: true
     max_edit_distance: 2
   R02:
+    recommended_action: "Check proxy submissions to {domain} and contact {user} ({time} UTC, {event})"
     enabled: true
     click_window_seconds: 900
   R03:
+    recommended_action: "Confirm the MFA push sequence with {user} and the identity provider ({time} UTC, {event})"
     enabled: true
     min_pushes: 5
     window_seconds: 1800
   R04:
+    recommended_action: "Verify device ownership with {user} ({time} UTC, {event})"
     enabled: true
     business_hour_start: 7
     business_hour_end: 20
   R05:
+    recommended_action: "Review new MFA methods and revoke unauthorized sessions for {user} ({time} UTC, {event})"
     enabled: true
     window_seconds: 1800
   R06:
+    recommended_action: "Match VPN lease records to the sign-in from {ip} ({time} UTC, {event})"
     enabled: true
   R07:
+    recommended_action: "Retrieve mailbox rule {rule} and disable it if unauthorized ({time} UTC, {event})"
     enabled: true
     suspicious_rule_keywords: ["invoice", "payment", "wire", "remittance", "bank"]
   R08:
+    recommended_action: "Check whether the scan from {ip} was approved ({time} UTC, {event})"
     enabled: true
     min_distinct_dst_ports: 15
     window_seconds: 300
   R09:
+    recommended_action: "Review service ticket requests by {user} ({time} UTC, {event})"
     enabled: true
     min_spns: 2
     window_seconds: 60
   R10:
+    recommended_action: "Verify the service logon for {user} with the server owner ({time} UTC, {event})"
     enabled: true
   R11:
+    recommended_action: "Inspect endpoint telemetry for credential access on {host} ({time} UTC, {event})"
     enabled: true
     dump_window_seconds: 300
   R12:
+    recommended_action: "Decode and review the script on {host} ({time} UTC, {event})"
     enabled: true
   R13:
+    recommended_action: "Validate the privileged NTLM session for {user} ({time} UTC, {event})"
     enabled: true
   R14:
+    recommended_action: "Verify replication rights for {user} ({time} UTC, {event})"
     enabled: true
   R15:
+    recommended_action: "Check the service installation ticket for {host} ({time} UTC, {event})"
     enabled: true
   R16:
+    recommended_action: "Compare file timestamps against backups on {host} ({time} UTC, {event})"
     enabled: true
     min_diff_days: 1.0
   R17:
+    recommended_action: "Reconcile archive sizes and transfer logs on {host} ({time} UTC, {event})"
     enabled: true
   R18:
+    recommended_action: "Check endpoint protection changes on {host} ({time} UTC, {event})"
     enabled: true
   R19:
+    recommended_action: "Recover missing security logs from {host} ({time} UTC, {event})"
     enabled: true
     min_silence_seconds: 1800
     median_multiplier: 10.0
   R20:
+    recommended_action: "Inspect scheduled tasks and startup files on {host} ({time} UTC, {event})"
     enabled: true
   R21:
+    recommended_action: "Check other clients contacting {dst} and validate destination ownership ({time} UTC, {event})"
     enabled: true
     min_events: 10
     jitter_cv_min: 0.03
     jitter_cv_max: 0.30
     exact_cv_max: 0.01
   R22:
+    recommended_action: "Review proxy uploads and block {dst} if unauthorized ({time} UTC, {event})"
     enabled: true
     min_chunks: 10
     min_chunk_bytes: 1000000
@@ -89,22 +111,29 @@ rules:
     off_hours_start: 17
     off_hours_end: 8
   R23:
+    recommended_action: "Inspect DNS payloads for {domain} ({time} UTC, {event})"
     enabled: true
     min_distinct_labels: 20
     min_label_length: 30
     min_entropy: 3.5
     min_resp_len: 100
   R24:
+    recommended_action: "Verify the payment instructions with the vendor by phone ({time} UTC, {event})"
     enabled: true
     min_internal_rcpts: 5
     macro_extensions: [".xlsm", ".docm", ".pptm", ".xlsb"]
   R25:
+    recommended_action: "Reconcile invoice {invoice} with the bank release record ({time} UTC, {event})"
     enabled: true
     max_days: 7
   R26:
+    recommended_action: "Review failed logins from {ip} and reset affected credentials if confirmed ({time} UTC, {event})"
     enabled: true
     min_distinct_accounts: 8
     max_attempts_per_account: 2
     min_span_seconds: 3600
   R27:
+    recommended_action: "Check alert disposition against the approved change scope ({time} UTC, {event})"
     enabled: true
+
+admin_account_patterns: ["admin*", "adm-*", "*.admin"]

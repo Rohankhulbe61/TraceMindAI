@@ -122,7 +122,7 @@ export const GraphNodeDetailPanel: React.FC<GraphNodeDetailPanelProps> = ({
               {typeof d.file_size === 'number' && (
                 <div className="flex justify-between gap-2">
                   <span style={{ color: 'var(--text-muted)' }}>File Size</span>
-                  <span className="tabular-nums">{(d.file_size / 1024).toFixed(1)} KB</span>
+                  <span className="tabular-nums">{(d.file_size / 1024).toFixed(1)} KiB</span>
                 </div>
               )}
               {typeof d.sha256_hash === 'string' && (
@@ -412,6 +412,12 @@ export const GraphNodeDetailPanel: React.FC<GraphNodeDetailPanelProps> = ({
                 </button>
               )}
             </div>
+            {edge.data?.event_ids?.length ? (
+              <div className="break-words">
+                <strong>{edge.data.finding_id} · {edge.data.event_ids.length} supporting events</strong>
+                <div className="mt-1 font-mono">{edge.data.event_ids.join(', ')}</div>
+              </div>
+            ) : null}
             {edge.data?.matching_method && (
               <div className="pt-1">
                 <span style={{ color: 'var(--text-muted)' }}>Methodology: </span>

@@ -172,6 +172,7 @@ def get_analysis_results(
         .all()
     )
 
+    from app.services.correlation_service import distinct_counts
     entity_counts = {}
     unique_entities = {}
     for ent in entities:
@@ -190,7 +191,9 @@ def get_analysis_results(
     return {
         "investigation_id": investigation_id,
         "last_analyzed_at": inv.last_analyzed_at,
-        "entity_counts": entity_counts,
+        "entity_counts": distinct_counts(entities),
+        "entity_counts_distinct": distinct_counts(entities),
+        "entity_counts_occurrences": entity_counts,
         "unique_entities": list(unique_entities.values()),
         "correlated_findings": [
             ECVEFindingResponse.model_validate(f)
@@ -231,7 +234,11 @@ def get_analysis_graph(
         .all()
     )
 
+    from app.models.entities import InvestigationNarrative
+    from app.services.correlation_service import distinct_counts
+    narrative = db.query(InvestigationNarrative).filter_by(investigation_id=investigation_id).first()
     graph_data = build_evidence_graph(
+        structured_analysis=(narrative.sections_json or {}).get("structured_analysis") if narrative else None,
         investigation_id=investigation_id,
         evidence_files=evidence_files,
         records=records,
@@ -241,6 +248,7 @@ def get_analysis_graph(
         entity_candidates=entity_candidates,
         evidence_gaps=evidence_gaps,
     )
+    graph_data["stats"]["entity_counts_distinct"] = distinct_counts(entities)
     return GraphResponse(**graph_data)
 
 

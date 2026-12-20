@@ -40,6 +40,8 @@ def compute_readiness_assessment(
     """Evaluate and persist an explainable readiness assessment with strict methodological transparency."""
     incident_files = [ev for ev in evidence_files if classify_evidence_role(ev) == "INCIDENT_EVIDENCE"]
     total_files = len(incident_files)
+    ecve_findings = [f for f in ecve_findings if f.review_status != "PENDING" or
+                     (getattr(f, "score_breakdown_json", None) or {}).get("label") != "explained"]
     total_findings = len(ecve_findings)
     reviewed_findings = sum(1 for f in ecve_findings if f.review_status != "PENDING")
     verified_ratio = (reviewed_findings / total_findings) if total_findings else 0.0
@@ -47,7 +49,8 @@ def compute_readiness_assessment(
     open_gaps = [g for g in evidence_gaps if g.resolution_status in {"NEW", "UNDER_REVIEW", "INCONCLUSIVE"}]
     high_gaps = [g for g in open_gaps if g.severity == "HIGH"]
     pending_entities = [c for c in entity_candidates if c.verification_status == "PENDING"]
-    open_inconsistencies = [cf for cf in consistency_findings if cf.review_status == "PENDING"]
+    open_inconsistencies = [cf for cf in consistency_findings if cf.review_status == "PENDING"
+                            and not (getattr(cf, "title", "") or "").startswith("RESOLVED_BY_CORRECTION")]
 
     total_events = len(timeline_events)
     missing_ts_events = sum(1 for te in timeline_events if te.timestamp_status == "MISSING_TIMESTAMP")
@@ -106,6 +109,7 @@ def compute_readiness_assessment(
 
     # Apply strict forensic guardrails on top of ML readiness prediction
     level = ml_out["level"]
+    uncapped = level
     if total_files == 0 or len(high_gaps) >= 2 or len(open_gaps) >= 5 or score < 55.0:
         level = "SIGNIFICANT_EVIDENCE_GAPS"
     elif (
@@ -136,7 +140,6 @@ def compute_readiness_assessment(
         3,
     )
 
-    # Keep factors_json strictly numeric (Record<string, number>) for full frontend compatibility
     factors: Dict[str, Any] = {
         "evidence_files_count": total_files,
         "findings_total": total_findings,
@@ -162,7 +165,7 @@ def compute_readiness_assessment(
         factors["entity_resolution_coverage"] = round(float(structured_inputs.get("entity_resolution_coverage", 0.0)), 4)
         factors["clock_sync_confidence"] = round(float(structured_inputs.get("clock_sync_confidence", 0.0)), 4)
         factors["independent_sources_count"] = int(structured_inputs.get("independent_sources_count", 0))
-        factors["meaningful_open_gaps"] = int(structured_inputs.get("meaningful_open_gaps", len(open_gaps)))
+        factors["meaningful_open_gaps"] = len(open_gaps)
         factors["explainability_coverage"] = round(float(structured_inputs.get("explainability_coverage", 1.0)), 4)
 
     backend_id = str(ml_out.get("model_backend") or "linear-scoring-fallback")
@@ -189,6 +192,8 @@ def compute_readiness_assessment(
     ]
     if missing_ts_events:
         explanation_parts.append(f"{missing_ts_events}/{total_events} incident timeline item(s) lack complete timestamps.")
+    # Persist the prediction as a numeric factor for existing dashboard consumers.
+    factors["uncapped_level_index"] = list(label_map).index(uncapped) if uncapped in label_map else 1
     explanation = " ".join(explanation_parts)
 
     existing = (

@@ -67,6 +67,12 @@ def build_investigation_narrative(
     overwrite_user_summary: bool = False,
 ) -> InvestigationNarrative:
     """Synthesize or refresh an evidence-linked narrative without altering source records."""
+    stored = db.query(InvestigationNarrative).filter_by(investigation_id=investigation.id).first()
+    if stored and (stored.sections_json or {}).get("structured_analysis"):
+        if overwrite_user_summary and stored.sections_json.get("generated_summary"):
+            stored.edited_summary = stored.sections_json["generated_summary"]
+            stored.updated_at = stored.generated_at = datetime.now(timezone.utc)
+        return stored
     incident_files = [e for e in evidence_files if classify_evidence_role(e) == "INCIDENT_EVIDENCE"]
     ev_map = {e.id: e for e in incident_files}
 

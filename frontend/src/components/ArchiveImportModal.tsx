@@ -111,7 +111,7 @@ export const ArchiveImportModal: React.FC<ArchiveImportModalProps> = ({
               <div className="flex flex-wrap items-center gap-3 mt-1 text-xs" style={{ color: 'var(--text-secondary)' }}>
                 <span>
                   Compressed Size:{' '}
-                  {(((preview?.archive_size ?? archiveFile?.size) || 0) / 1024).toFixed(1)} KB
+                  {(((preview?.archive_size ?? archiveFile?.size) || 0) / 1024).toFixed(1)} KiB
                 </span>
                 {preview && (
                   <span className="font-mono truncate max-w-[280px]" title={preview.archive_sha256}>
@@ -380,7 +380,7 @@ export const ArchiveImportModal: React.FC<ArchiveImportModalProps> = ({
                             <div className="font-semibold truncate">{entry.filename}</div>
                             <div className="font-mono text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
                               {entry.archive_path} • {entry.detected_format || 'UNKNOWN'} •{' '}
-                              {(entry.file_size / 1024).toFixed(1)} KB
+                              {(entry.file_size / 1024).toFixed(1)} KiB
                             </div>
                             <div className="mt-1" style={{ color: 'var(--text-secondary)' }}>
                               {entry.reason}

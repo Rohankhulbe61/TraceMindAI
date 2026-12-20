@@ -41,7 +41,7 @@ jobs:
       - run: pip install -r backend/requirements-full.txt
       - run: python -m spacy download en_core_web_sm
       - run: python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2')"
-      - run: python -m pytest -q
+      - run: python -m pytest -q -m "not slow"
         working-directory: backend
         env:
           HF_HUB_OFFLINE: "1"
@@ -53,3 +53,18 @@ jobs:
         working-directory: frontend
       - run: npx vitest run
         working-directory: frontend
+
+  multiseed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r backend/requirements.txt pytest httpx
+      - run: python -m pytest -q -m slow tests/test_synthetic_multiseed.py
+        working-directory: backend
+        env:
+          TRACEMIND_PRELOAD_MODELS: "false"
+          HF_HUB_OFFLINE: "1"

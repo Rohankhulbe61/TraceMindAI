@@ -338,13 +338,48 @@ def analyze_clock_and_ingestion(
             }
         )
 
-    # Check host-level EDR skew (e.g., SRV-APP-02 +252s) — honest UNVERIFIED_CLOCK when MAD is too wide or n < min
-    for host, deltas in host_edr_skew_candidates.items():
+    # Match independent events by session or file, never by host alone.
+    anchors = defaultdict(list)
+    paired = defaultdict(list)
+    host_corrections = {}
+
+    def anchor_key(row):
+        fields = row["fields"]
+        host = fields.get("host")
+        if host and row["type"] in {"AUTH_SUCCESS", "PROCESS_START"} and fields.get("session_id"):
+            return host, fields["session_id"], fields.get("user")
+        if host and row["type"] == "FILE_CREATE" and fields.get("path"):
+            return host, fields["path"]
+
+    for row in distinct_events:
+        key = anchor_key(row)
+        if key and row["source"] in {"Windows-Security", "File-Audit"} and row["ts_recorded_utc"]:
+            anchors[key].append(row)
+    for row in distinct_events:
+        key = anchor_key(row)
+        if key and row["source"] == "EDR" and row["ts_recorded_utc"] and len(anchors[key]) == 1:
+            other = anchors[key].pop()
+            delta = (row["ts_recorded_utc"] - other["ts_recorded_utc"]).total_seconds()
+            if abs(delta) <= 900:
+                paired[key[0]].append((delta, row["event_id"], other["event_id"]))
+
+    for host in sorted(set(host_edr_skew_candidates) | set(paired)):
+        flow = host_edr_skew_candidates[host]
+        matched = [p[0] for p in paired[host]]
+        use_pairs = len(matched) >= 3 and _median_mad(matched)[1] < 10
+        deltas = matched if use_pairs else flow or matched
+        bound = min(flow) if flow else None
+        bound_text = f" Offset <= {bound:+.0f} s." if flow else ""
+        ids = [eid for pair in paired[host] for eid in pair[1:]] or [
+            e["event_id"] for e in edr_file_create_by_host.get(host, [])[:4]]
         med, mad = _median_mad(deltas)
-        if len(deltas) >= min_anchors and mad < max_mad and abs(med) > min_abs_med:
+        if abs(med) <= min_abs_med and mad < max_mad:
+            continue
+        if len(deltas) >= 3 and mad < 10 and abs(med) > min_abs_med:
             # Sufficient low-variance anchors (e.g., future dataset v2 with tighter anchors)
             conf = _confidence_label(len(deltas), skew_cfg)
-            corr = -round(med, 0)
+            corr = -round(min(med, bound) if flow else med)
+            host_corrections[host] = corr
             skew_findings.append(
                 {
                     "kind": "CLOCK_SKEW",
@@ -357,12 +392,13 @@ def analyze_clock_and_ingestion(
                     "confidence": conf,
                     "status": "PROPOSED_CORRECTION",
                     "severity": "MEDIUM",
-                    "basis": "NetFlow SMB -> EDR FILE_CREATE anchor",
+                    "basis": "Matched session/file anchors" if use_pairs else "NetFlow SMB -> EDR FILE_CREATE anchor",
+                    "upper_bound_seconds": bound,
                     "description": (
                         f"EDR clock on {host} appears ≈{abs(med):.0f}s {'ahead of' if med > 0 else 'behind'} "
-                        f"NetFlow reference ({conf} confidence, MAD={mad:.1f}s, n={len(deltas)})."
+                        f"reference ({conf} confidence, MAD={mad:.1f}s, n={len(deltas)}).{bound_text}"
                     ),
-                    "event_ids": [],
+                    "event_ids": ids,
                 }
             )
             unverified_host_sources.add(("EDR", host)) if conf == "LOW" else None
@@ -381,6 +417,7 @@ def analyze_clock_and_ingestion(
                     "source": "EDR",
                     "host": host,
                     "estimated_skew_seconds": round(med, 1) if deltas else None,
+                    "upper_bound_seconds": bound,
                     "recommended_correction_seconds": 0.0,
                     "mad_seconds": round(mad, 2) if deltas else None,
                     "anchor_count": len(deltas),
@@ -390,7 +427,7 @@ def analyze_clock_and_ingestion(
                     "basis": "Insufficient low-variance cross-source anchors",
                     "description": (
                         f"EDR clock offset on {host} cannot be verified — insufficient anchors. "
-                        f"{hint_msg} Events for EDR/{host} are tagged UNVERIFIED_CLOCK."
+                        f"{hint_msg}{bound_text} Events for EDR/{host} are tagged UNVERIFIED_CLOCK."
                     ),
                     "event_ids": [e["event_id"] for e in edr_file_create_by_host.get(host, [])[:4]],
                 }
@@ -403,8 +440,8 @@ def analyze_clock_and_ingestion(
         rec_dt = ev["ts_recorded_utc"]
         if rec_dt is None:
             continue
-        if src in source_corrections:
-            corr = source_corrections[src]
+        if src in source_corrections or (src == "EDR" and host in host_corrections):
+            corr = source_corrections[src] if src in source_corrections else host_corrections[host]
             ev["ts_corrected_utc"] = rec_dt + timedelta(seconds=corr)
             ev["skew_applied_seconds"] = corr
             ev["skew_status"] = "VERIFIED_CORRECTED"
@@ -412,6 +449,22 @@ def analyze_clock_and_ingestion(
             ev["skew_status"] = "UNVERIFIED_CLOCK"
 
     # ------------------------------------------------------------------
+    for sf in skew_findings:
+        sf["id"] = f"SK-{sf['source']}-{sf['host'] or 'all'}"
+        if sf["status"] == "PROPOSED_CORRECTION" and sf["recommended_correction_seconds"]:
+            sf["status"] = "VERIFIED_CORRECTED"
+    by_id = {e["event_id"]: e for e in distinct_events}
+    for anomaly in ordering_anomalies:
+        cause, effect = (by_id[anomaly[k]] for k in ("cause_event_id", "effect_event_id"))
+        delta = (effect["ts_corrected_utc"] - cause["ts_corrected_utc"]).total_seconds()
+        anomaly.update(corrected_delta_seconds=delta, status="OPEN", severity="MEDIUM")
+        if delta >= 0:
+            link = f"SK-{effect['source']}-all"
+            anomaly.update(status="RESOLVED_BY_CORRECTION", severity="LOW", skew_finding_id=link)
+            anomaly["description"] += f" Resolved by {link} (corrected interval {delta:+g}s)."
+        else:
+            effect["ordering_anomaly"] = True
+
     # 3. Ingestion-Order Check (LATE_INGEST)
     # ------------------------------------------------------------------
     late_ingest_findings: List[Dict[str, Any]] = []

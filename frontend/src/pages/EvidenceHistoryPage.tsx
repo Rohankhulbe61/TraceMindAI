@@ -1,3 +1,4 @@
+import { apiTime } from '../lib/apiTime';
 import React, { useCallback, useEffect, useState } from 'react';
 import { ShieldCheck, RefreshCw, History, Info } from 'lucide-react';
 import { api } from '../api/client';
@@ -175,11 +176,11 @@ export const EvidenceHistoryPage: React.FC = () => {
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>{ev.id}</span>
-                    <StatusBadge value={ev.action_type} />
+                    <StatusBadge value={ev.action_type === 'FINDING_VERIFIED' ? String(ev.details_json?.new_status || 'FINDING_REVIEWED') : ev.action_type} />
                     {ev.evidence_id && <span className="font-mono text-[11px]">{ev.evidence_id}</span>}
-                    {ev.integrity_status !== 'N/A' && <StatusBadge value={ev.integrity_status} />}
+                    {ev.action_type !== 'REPORT_GENERATED' && ev.integrity_status !== 'N/A' && <StatusBadge value={ev.integrity_status} />}
                   </div>
-                  <div className="font-medium">{ev.title}</div>
+                  <div className="font-medium [overflow-wrap:anywhere]">{ev.title}</div>
                   {ev.sha256_hash && (
                     <div className="font-mono text-[10px]" style={{ color: 'var(--text-muted)' }}>
                       SHA-256: {ev.sha256_hash}
@@ -188,7 +189,7 @@ export const EvidenceHistoryPage: React.FC = () => {
                 </div>
                 <div className="text-[11px] text-right" style={{ color: 'var(--text-muted)' }}>
                   <div>{ev.actor}</div>
-                  <div>{new Date(ev.created_at).toLocaleString()}</div>
+                  <div>{apiTime(ev.created_at).toLocaleString(undefined, { timeZoneName: 'short' })}</div>
                 </div>
               </div>
             ))}

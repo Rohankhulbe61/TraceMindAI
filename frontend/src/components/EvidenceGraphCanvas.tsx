@@ -1,3 +1,4 @@
+import { AttackChain } from './graph/AttackChain';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import dagre from '@dagrejs/dagre';
@@ -7,6 +8,7 @@ import {
   Controls,
   MiniMap,
   MarkerType,
+  Position,
   useReactFlow,
   ReactFlowProvider,
   type Node,
@@ -45,6 +47,7 @@ import { GraphNodeDetailPanel, type ConnectedRelationship } from './graph/GraphN
 interface EvidenceGraphCanvasProps {
   investigationId: string;
   rawNodes: GraphNodeData[];
+  entityCounts?: Record<string, number>;
   rawEdges: GraphEdgeData[];
   clusters?: GraphClusterInfo[];
   syntheticNotice?: string;
@@ -163,20 +166,21 @@ function computeDagrePositions(
   rankdir: 'LR' | 'TB',
   clusterSummaryNodes: Set<string>
 ): Array<{ id: string; raw: GraphNodeData; x: number; y: number; width: number; isCluster: boolean; isPlaceholder: boolean }> {
+  const chain = nodesToLayout.some(n => n.data?.attack_chain);
   const g = new dagre.graphlib.Graph();
   g.setDefaultEdgeLabel(() => ({}));
   g.setGraph({
     rankdir,
-    nodesep: 48,
-    ranksep: 105,
-    edgesep: 28,
+    nodesep: chain ? 18 : 48,
+    ranksep: chain ? 68 : 105,
+    edgesep: chain ? 12 : 28,
     marginx: 32,
     marginy: 32,
   });
 
   nodesToLayout.forEach((n) => {
     const isWide = n.category === 'Evidence file' || n.category === 'Missing evidence' || clusterSummaryNodes.has(n.id);
-    g.setNode(n.id, { width: isWide ? 232 : 202, height: 62 });
+    g.setNode(n.id, { width: isWide ? 232 : 202, height: chain ? 48 : 62 });
   });
 
   edgesToLayout.forEach((e) => {
@@ -307,6 +311,7 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
   investigationId,
   rawNodes,
   rawEdges,
+  entityCounts,
   syntheticNotice,
   loading,
   compact = false,
@@ -348,7 +353,9 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
   const [edgeHoverAnchor, setEdgeHoverAnchor] = useState<{ x: number; y: number }>({ x: 160, y: 120 });
   const [containerBounds, setContainerBounds] = useState<{ width: number; height: number }>({ width: 560, height: 280 });
 
-  const [viewMode, setViewMode] = useState<'focused' | 'clustered' | 'full'>('focused');
+  const structured = rawNodes.some(node => node.data?.attack_chain);
+  const [mode, setViewMode] = useState<'chain' | 'focused' | 'clustered' | 'full'>('chain');
+  const viewMode = mode === 'chain' && !structured ? 'focused' : mode;
   const [rankdir, setRankdir] = useState<'LR' | 'TB'>('LR');
   const [graphSearch, setGraphSearch] = useState('');
   const [showEdges, setShowEdges] = useState(true);
@@ -468,8 +475,8 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
     let workingEdges = filteredEdges;
     const clusterNodeIds = new Set<string>();
 
-    if (!compact) {
-      if (viewMode === 'focused') {
+    if (!compact || structured) {
+      if (viewMode === 'focused' || viewMode === 'chain') {
         const coreIds = new Set(
           workingNodes
             .filter(
@@ -495,9 +502,9 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
 
         workingNodes.forEach((n) => {
           if (n.category !== 'Evidence file' && n.category !== 'Missing evidence' && collapsedClusters[n.category]) {
-            countsByCat[n.category] = countsByCat[n.category] || [];
-            countsByCat[n.category].push(n);
-            collapsedNodeMap.set(n.id, `cluster-node:${n.category}`);
+            const group = String(n.data?.subnet || n.category);
+            (countsByCat[group] ??= []).push(n);
+            collapsedNodeMap.set(n.id, `cluster-node:${group}`);
           }
         });
 
@@ -509,7 +516,7 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
             category: cat,
             label: `${cat} Cluster (${items.length})`,
             data: {
-              cluster_category: cat,
+              cluster_category: items[0].category,
               cluster_count: items.length,
               member_labels: items.slice(0, 10).map((i) => i.label),
             },
@@ -549,6 +556,7 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
     statusFilter,
     relTypeFilter,
     minConfidence,
+    structured,
     viewMode,
     collapsedClusters,
     expandedNeighbors,
@@ -556,13 +564,13 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
   ]);
 
   const radialBase = useMemo(
-    () => (compact ? computeRadialPositions(filteredNodesAndEdges.workingNodes, filteredNodesAndEdges.workingEdges) : null),
-    [compact, filteredNodesAndEdges]
+    () => (compact && !structured ? computeRadialPositions(filteredNodesAndEdges.workingNodes, filteredNodesAndEdges.workingEdges) : null),
+    [compact, structured, filteredNodesAndEdges]
   );
 
   const dagreBase = useMemo(
     () =>
-      !compact
+      !compact && viewMode !== 'chain'
         ? computeDagrePositions(
             filteredNodesAndEdges.workingNodes,
             filteredNodesAndEdges.workingEdges,
@@ -570,7 +578,7 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
             filteredNodesAndEdges.clusterNodeIds
           )
         : null,
-    [compact, filteredNodesAndEdges, rankdir]
+    [compact, filteredNodesAndEdges, rankdir, viewMode]
   );
 
   const visibleEdges = useMemo(
@@ -721,12 +729,14 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
       return {
         id: n.id,
         position: { x: item.x, y: item.y },
+        sourcePosition: rankdir === 'LR' ? Position.Right : Position.Bottom,
+        targetPosition: rankdir === 'LR' ? Position.Left : Position.Top,
         data: {
           label: item.isPlaceholder
             ? `[GAP] ${n.label}`
             : item.isCluster
               ? `[CLUSTER] ${n.label}`
-              : `${n.category}: ${n.label}`,
+              : n.data.attack_chain ? n.label : `${n.category}: ${n.label}`,
           rawNode: n,
         },
         style: {
@@ -738,7 +748,8 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
           color: cfg.text,
           borderRadius: item.isCluster ? '12px' : '10px',
           padding: '8px 10px',
-          fontSize: '11px',
+          fontSize: n.data.attack_chain ? '15px' : '11px',
+          overflowWrap: 'anywhere',
           fontWeight: 600,
           width: item.width,
           opacity: isDimmed ? 0.34 : 1,
@@ -749,7 +760,7 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
         },
       };
     });
-  }, [compact, radialBase, dagreBase, focusedHighlightIds, activeNeighborSet, hoverFocusSet, effectiveSelectedNodeId, hoveredNode, shortestPathIds]);
+  }, [rankdir, viewMode, compact, radialBase, dagreBase, focusedHighlightIds, activeNeighborSet, hoverFocusSet, effectiveSelectedNodeId, hoveredNode, shortestPathIds]);
 
   const flowEdges: Edge[] = useMemo(() => {
     if (!showEdges) return [];
@@ -791,7 +802,7 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
         source: e.source,
         target: e.target,
         type: compact ? 'straight' : 'smoothstep',
-        label: !compact && isHighPriority ? e.label : undefined,
+        label: !compact && (isHighPriority || viewMode === 'chain') ? e.label : undefined,
         animated: isPathEdge || isCandidate,
         markerEnd: e.data?.directional ? { type: MarkerType.ArrowClosed, width: 14, height: 14, color: stroke } : undefined,
         style: {
@@ -808,6 +819,7 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
     });
   }, [
     showEdges,
+    viewMode,
     hoveredEdge,
     hoveredNode,
     visibleEdges,
@@ -820,10 +832,10 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
 
   useEffect(() => {
     const t = setTimeout(() => {
-      fitView({ padding: compact ? 0.24 : 0.18, duration: 240 });
+      fitView({ padding: structured ? 0.23 : compact ? 0.24 : 0.18, duration: 240 });
     }, 60);
     return () => clearTimeout(t);
-  }, [rankdir, viewMode, fitView, investigationId, compact]);
+  }, [rankdir, viewMode, fitView, investigationId, compact, structured]);
 
   const getRelativePointerPos = useCallback((evt: React.MouseEvent) => {
     const rect = canvasWrapRef.current?.getBoundingClientRect();
@@ -930,29 +942,10 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
     return items;
   }, [activeSelectedNode, nodeById, visibleEdges]);
 
-  const categoryLegend = useMemo(() => {
-    const counts: Record<string, number> = {
-      Person: 0,
-      Account: 0,
-      'Evidence file': 0,
-      System: 0,
-      Event: 0,
-    };
-    rawNodes.forEach((n) => {
-      if (n.category === 'Person') counts.Person += 1;
-      else if (n.category === 'Account' || n.category === 'Transaction') counts.Account += 1;
-      else if (n.category === 'Evidence file' || n.category === 'Email') counts['Evidence file'] += 1;
-      else if (n.category === 'IP address') counts.System += 1;
-      else if (n.category === 'Event' || n.category === 'Missing evidence') counts.Event += 1;
-    });
-    return [
-      { label: 'Person', catKey: 'Person', count: counts.Person, color: 'var(--accent-primary)' },
-      { label: 'Account / Org', catKey: 'Account', count: counts.Account, color: 'var(--text-secondary)' },
-      { label: 'Document', catKey: 'Evidence file', count: counts['Evidence file'], color: 'var(--text-secondary)' },
-      { label: 'System', catKey: 'IP address', count: counts.System, color: 'var(--text-muted)' },
-      { label: 'Event', catKey: 'Event', count: counts.Event, color: 'var(--text-muted)' },
-    ];
-  }, [rawNodes]);
+  const categoryLegend = Object.entries(entityCounts ?? {}).map(([label, count]) => ({
+    label, count, color: 'var(--accent-primary)',
+    catKey: ({ PERSON: structured ? 'Account' : 'Person', HOST: 'Host', IP: 'IP address', IP_ADDRESS: 'IP address', DOMAIN: 'Domain', FILE_PATH: 'File' } as Record<string, string>)[label] ?? label,
+  }));
 
   const resetAll = () => {
     setHiddenCategories({});
@@ -963,12 +956,12 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
     setGraphSearch('');
     setShowEdges(true);
     setExpandedNeighbors(new Set());
-    setViewMode('focused');
+    setViewMode('chain');
     clearSelection();
     setTimeout(() => fitView({ padding: compact ? 0.24 : 0.18, duration: 240 }), 50);
   };
 
-  const exportGraphJson = () => {
+  const exportGraphJson = (nodes = filteredNodesAndEdges.workingNodes, edges = visibleEdges) => {
     const payload = {
       investigation_id: investigationId,
       view_mode: viewMode,
@@ -976,8 +969,8 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
       disclaimer:
         syntheticNotice ||
         'Investigative visualization export; algorithmic links and gap placeholders require human verification.',
-      nodes: filteredNodesAndEdges.workingNodes,
-      edges: visibleEdges,
+      nodes,
+      edges,
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -992,13 +985,17 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
 
   const isDetailOpen = Boolean(activeSelectedNode || activeSelectedEdge);
 
+  if (viewMode === 'chain') {
+    return <AttackChain key={investigationId} nodes={rawNodes} edges={rawEdges} counts={entityCounts}
+      compact={compact} expand={onExpand} changeMode={setViewMode} exportGraph={exportGraphJson} />;
+  }
   if (compact) {
     return (
       <div className="rounded-2xl overflow-hidden flex flex-col glass-surface h-full">
         {/* Compact Header with Useful Graph Quick Controls */}
         <div className="px-5 pt-4 pb-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <h2 className="text-[15px] font-semibold tracking-tight truncate">Evidence Relationship Graph</h2>
+            <h2 className="text-[15px] font-semibold tracking-tight truncate">{structured ? 'Attack chain' : 'Evidence Relationship Graph'}</h2>
             {activeSelectedNode && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] tm-pill-warm max-w-[160px]">
                 <span className="truncate">{activeSelectedNode.label}</span>
@@ -1103,6 +1100,7 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
                   onEdgeMouseLeave={handleEdgeMouseLeave}
                   onPaneClick={clearSelection}
                   fitView
+                  minZoom={0.05}
                   fitViewOptions={{ padding: 0.24 }}
                   nodesDraggable={false}
                   zoomOnScroll={false}
@@ -1210,7 +1208,7 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            {(['focused', 'clustered', 'full'] as const).map((m) => (
+            {(['chain', 'focused', 'clustered', 'full'] as const).filter(m => structured ? m !== 'focused' : m !== 'chain').map((m) => (
               <button
                 key={m}
                 type="button"
@@ -1222,7 +1220,7 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
                     : { backgroundColor: 'var(--bg-input)', color: 'var(--text-secondary)', border: '1px solid var(--border-subtle)' }
                 }
               >
-                {m === 'focused' ? 'Focused Core' : m === 'clustered' ? 'Clustered' : 'All Nodes'}
+                {m === 'chain' ? 'Attack chain' : m === 'focused' ? 'Focused Core' : m === 'clustered' ? 'Clustered' : 'All Nodes'}
               </button>
             ))}
 
@@ -1301,7 +1299,7 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
             </button>
             <button
               type="button"
-              onClick={exportGraphJson}
+              onClick={() => exportGraphJson()}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] tm-btn-glass cursor-pointer"
               title="Export visible graph JSON with legend & disclaimer"
             >
@@ -1411,7 +1409,7 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
       </div>
 
       {/* Main Split Area: Interactive Graph (58% when detail open / 100% otherwise) + Contextual 42% Side Panel */}
-      <div className="flex h-[420px] sm:h-[490px] lg:h-[540px] w-full overflow-hidden">
+      <div className="flex h-[440px] sm:h-[520px] lg:h-[640px] w-full overflow-hidden">
         <div
           ref={canvasWrapRef}
           className="flex-1 h-full relative min-w-0 touch-pan-y"
@@ -1442,13 +1440,14 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
               panOnDrag
               zoomOnPinch
               fitView
-              minZoom={0.2}
+              fitViewOptions={{ padding: structured ? 0.22 : 0.1 }}
+              minZoom={0.08}
               maxZoom={2}
               attributionPosition="bottom-left"
             >
               <Background gap={20} size={1} color="var(--graph-dot-color)" />
               <Controls />
-              <MiniMap zoomable pannable className="hidden sm:block" />
+              {!structured && <MiniMap zoomable pannable className="hidden sm:block" />}
             </ReactFlow>
           )}
 
@@ -1504,7 +1503,7 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
         style={{ backgroundColor: 'var(--graph-toolbar-bg)', borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}
       >
         <div className="flex flex-wrap items-center gap-3">
-          <span style={{ color: 'var(--text-secondary)' }}>Solid Glass Node: Observed Entity / File</span>
+          <span>Distinct entities · {categoryLegend.map(item => `${item.label} ${item.count}`).join(' · ')}</span>
           <span style={{ color: 'var(--accent-primary)' }}>Champagne Border/Edge: Selected, Path, or Correlation</span>
           <span style={{ color: 'var(--status-critical)' }}>Dashed Red: Missing Evidence Gap Placeholder</span>
         </div>

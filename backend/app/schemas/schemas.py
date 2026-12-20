@@ -421,6 +421,8 @@ class GlobalSearchResponse(BaseModel):
 # --- Timeline ---
 
 class TimelineEventResponse(BaseModel):
+    correction_s: Optional[float] = None
+    skew_finding_id: Optional[str] = None
     id: str
     investigation_id: str
     evidence_id: str
@@ -442,6 +444,7 @@ class TimelineEventResponse(BaseModel):
 
 
 class TimelineResponse(BaseModel):
+    corrected_count: int = 0
     investigation_id: str
     total_events: int
     valid_count: int
@@ -454,6 +457,8 @@ class TimelineResponse(BaseModel):
 # --- Consistency (EvidenceX) ---
 
 class ConsistencyFindingResponse(BaseModel):
+    resolution_status: Optional[str] = None
+    skew_finding_id: Optional[str] = None
     id: str
     investigation_id: str
     inconsistency_type: str
@@ -744,6 +749,8 @@ class NLSearchResponse(BaseModel):
 # --- Investigation Readiness ---
 
 class ReadinessAssessmentResponse(BaseModel):
+    capped_by: Optional[str] = None
+    uncapped_level: Optional[str] = None
     id: str
     investigation_id: str
     readiness_level: str

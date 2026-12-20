@@ -227,6 +227,8 @@ export interface ECVEFinding {
 }
 
 export interface TimelineEvent {
+  correction_s?: number;
+  skew_finding_id?: string;
   id: string;
   investigation_id: string;
   evidence_id: string;
@@ -238,7 +240,7 @@ export interface TimelineEvent {
   original_timestamp: string | null;
   normalized_timestamp: string | null;
   timezone_info: string;
-  timestamp_status: 'VALID' | 'MISSING_TIMESTAMP' | 'DISCREPANCY_FLAGGED';
+  timestamp_status: 'VALID' | 'CORRECTED' | 'MISSING_TIMESTAMP' | 'DISCREPANCY_FLAGGED';
   discrepancy_note: string | null;
   uncertainty_note: string;
   confidence_indicator: number;
@@ -249,6 +251,7 @@ export interface TimelineResponse {
   investigation_id: string;
   total_events: number;
   valid_count: number;
+  corrected_count?: number;
   missing_timestamp_count: number;
   discrepancy_count: number;
   events: TimelineEvent[];
@@ -296,6 +299,8 @@ export interface TimelineResponse {
 }
 
 export interface ConsistencyFinding {
+  resolution_status?: string;
+  skew_finding_id?: string;
   id: string;
   investigation_id: string;
   inconsistency_type:
@@ -347,6 +352,9 @@ export interface GraphEdgeData {
   label: string;
   data: {
     finding_id?: string;
+    event_ids?: string[];
+    stage?: number;
+    timestamp?: string;
     candidate_id?: string;
     gap_id?: string;
     relationship_type?: string;
@@ -378,6 +386,7 @@ export interface GraphResponse {
   clusters?: GraphClusterInfo[];
   stats?: {
     total_nodes: number;
+    entity_counts_distinct?: Record<string, number>;
     total_edges: number;
     core_nodes: number;
     gap_nodes: number;
@@ -576,6 +585,9 @@ export interface InvestigationNarrative {
   id: string;
   investigation_id: string;
   sections_json: {
+    event_totals?: Record<string, number>;
+    stages?: string[];
+    key_cited_records?: Array<{ event_id: string; excerpt: string }>;
     communications?: Array<Record<string, string>>;
     entities?: Array<{ entity_type: string; value: string; occurrences: number; evidence_ids: string[] }>;
     system_activities?: Array<Record<string, string>>;
@@ -620,6 +632,8 @@ export interface NLSearchResponse {
 }
 
 export interface ReadinessAssessment {
+  capped_by?: string;
+  uncapped_level?: string;
   id: string;
   investigation_id: string;
   readiness_level: 'READY_FOR_REVIEW' | 'REVIEW_RECOMMENDED' | 'SIGNIFICANT_EVIDENCE_GAPS';

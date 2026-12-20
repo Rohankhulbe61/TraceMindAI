@@ -159,6 +159,7 @@ def resolve_ip_at_time(
 def build_entity_baselines(
     events: List[Dict[str, Any]],
     header_metadata: Dict[str, Any],
+    admin_patterns=(),
 ) -> Dict[str, Any]:
     """Build robust per-user, per-service-account, per-flow, and per-source baselines."""
     distinct = [e for e in events if not e.get("is_duplicate")]
@@ -287,10 +288,21 @@ def build_entity_baselines(
 
     # Identify dominant admin workstation IP (for non-DC remote service install comparison)
     admin_ips: Set[str] = set()
-    if "admin.ops" in user_ips:
-        most_common_ip, cnt = user_ips["admin.ops"].most_common(1)[0]
-        if cnt >= 5:
-            admin_ips.add(most_common_ip)
+    from fnmatch import fnmatchcase
+    servers = defaultdict(set)
+    for row in distinct:
+        fields = row["fields"]
+        host = fields.get("host", "")
+        if (row["type"] == "AUTH_SUCCESS" and fields.get("method") == "Kerberos"
+                and host and not host.upper().startswith(("WS-", "LAPTOP", "DESKTOP"))):
+            servers[fields.get("user"), fields.get("src_ip")].add(host)
+    for user, ips in user_ips.items():
+        if not ips or user.lower().startswith("svc-"):
+            continue
+        ip, count = ips.most_common(1)[0]
+        if count > sum(ips.values()) / 2 and (len(servers[user, ip]) >= 3 or
+                any(fnmatchcase(user.lower(), pattern.lower()) for pattern in admin_patterns)):
+            admin_ips.add(ip)
 
     return {
         "observed_users": observed_users,

@@ -494,7 +494,23 @@ class InvestigationNarrative(Base):
 
 
 class ReadinessAssessment(Base):
-    """Quantitative investigation completeness and readiness summary."""
+    @property
+    def capped_by(self):
+        if self.uncapped_level == self.readiness_level:
+            return None
+        factors = self.factors_json or {}
+        if not factors.get("evidence_files_count"):
+            return "no evidence files"
+        if factors.get("high_severity_open_gaps", 0) >= 2:
+            return f"{factors['high_severity_open_gaps']} HIGH gaps"
+        if factors.get("open_gaps_count", 0) >= 5:
+            return f"{factors['open_gaps_count']} open gaps"
+        return "score below 55" if self.readiness_score < 55 else "outstanding review requirements"
+
+    @property
+    def uncapped_level(self):
+        index = (self.factors_json or {}).get("uncapped_level_index")
+        return ("READY_FOR_REVIEW", "REVIEW_RECOMMENDED", "SIGNIFICANT_EVIDENCE_GAPS")[index] if index is not None else self.readiness_level
 
     __tablename__ = "readiness_assessments"
 

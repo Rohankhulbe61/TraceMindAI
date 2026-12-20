@@ -148,7 +148,7 @@ export const EvidenceViewerModal: React.FC = () => {
               <div className="flex flex-wrap items-center gap-3 mt-1 text-xs" style={{ color: 'var(--text-secondary)' }}>
                 <span className="font-mono">{preview.evidence.id}</span>
                 <span>Format: {preview.evidence.file_format}</span>
-                <span>Size: {(preview.evidence.file_size / 1024).toFixed(1)} KB</span>
+                <span>Size: {(preview.evidence.file_size / 1024).toFixed(1)} KiB</span>
                 <span>Mode: {preview.evidence.storage_mode}</span>
                 {preview.evidence.parent_archive_id && (
                   <span

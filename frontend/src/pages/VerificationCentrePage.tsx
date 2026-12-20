@@ -1,3 +1,4 @@
+import { apiTime } from '../lib/apiTime';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CheckCircle2, XCircle, HelpCircle, Eye, History, ShieldCheck, Layers } from 'lucide-react';
@@ -13,7 +14,7 @@ export const VerificationCentrePage: React.FC = () => {
   const [data, setData] = useState<VerificationOverview | null>(null);
   const [groups, setGroups] = useState<FindingGroup[]>([]);
   const [loading, setLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<'OBSERVED_FACT' | 'CORRELATED_FINDING' | 'INVESTIGATIVE_HYPOTHESIS' | 'GROUPS' | 'AUDIT'>('CORRELATED_FINDING');
+  const [activeTab, setActiveTab] = useState<'EXPLAINED' | 'OBSERVED_FACT' | 'CORRELATED_FINDING' | 'INVESTIGATIVE_HYPOTHESIS' | 'GROUPS' | 'AUDIT'>('CORRELATED_FINDING');
   const [statusFilter, setStatusFilter] = useState(() => (searchParams.get('status') || '').toUpperCase());
   const [notesDraft, setNotesDraft] = useState<Record<string, string>>({});
   const defaultReviewerIdentity =
@@ -108,11 +109,13 @@ export const VerificationCentrePage: React.FC = () => {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-mono text-xs" style={{ color: 'var(--text-muted)' }}>{f.id}</span>
                   <StatusBadge value={f.ecve_level} />
-                  <StatusBadge value={f.review_status} />
+                  {f.score_breakdown_json?.label === 'explained' && f.review_status === 'PENDING'
+                    ? <span className="text-xs">Explained by context · Optional review</span>
+                    : <StatusBadge value={f.review_status} />}
                   <span className="text-[11px] px-2 py-0.5 rounded tm-elevated">
                     {f.uncertainty_indicator.replace(/_/g, ' ')}
                   </span>
-                  {f.algorithmic_score !== null && (
+                  {f.score_breakdown_json?.rule ? <span className="text-xs font-semibold">Rule {String(f.score_breakdown_json.rule)}</span> : f.algorithmic_score !== null && (
                     <span
                       className="text-[11px] font-mono px-2 py-0.5 rounded"
                       style={{
@@ -152,11 +155,13 @@ export const VerificationCentrePage: React.FC = () => {
             <div className="text-xs flex flex-wrap items-center gap-3" style={{ color: 'var(--text-secondary)' }}>
               <span><strong>Methodology:</strong> {f.matching_methodology}</span>
               {f.reviewed_at && (
-                <span><strong>Last Reviewed:</strong> {new Date(f.reviewed_at).toLocaleString()}</span>
+                <span><strong>Last Reviewed:</strong> {apiTime(f.reviewed_at).toLocaleString(undefined, { timeZoneName: 'short' })}</span>
               )}
             </div>
 
-            <div className="flex flex-wrap gap-2">
+            <details>
+              <summary className="cursor-pointer text-xs">{f.supporting_records_json.length} supporting {f.supporting_records_json.length === 1 ? 'event' : 'events'}</summary>
+              <div className="flex flex-wrap gap-2 mt-2">
               {f.supporting_records_json.map((sr, idx) => (
                 <button
                   key={idx}
@@ -168,6 +173,7 @@ export const VerificationCentrePage: React.FC = () => {
                 </button>
               ))}
             </div>
+            </details>
 
             <div className="pt-3 border-t flex flex-col sm:flex-row gap-3" style={{ borderColor: 'var(--border-subtle)' }}>
               <input
@@ -210,6 +216,8 @@ export const VerificationCentrePage: React.FC = () => {
     );
   };
 
+  const explained = data?.observed_facts.filter(f => f.score_breakdown_json?.label === 'explained') ?? [];
+  const facts = data?.observed_facts.filter(f => f.score_breakdown_json?.label !== 'explained') ?? [];
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -250,7 +258,8 @@ export const VerificationCentrePage: React.FC = () => {
 
       <div className="flex flex-wrap gap-2 border-b pb-2.5" style={{ borderColor: 'var(--border-subtle)' }}>
         {[
-          { key: 'OBSERVED_FACT' as const, label: `Level 1: Observed Facts (${data?.observed_facts.length ?? 0})` },
+          { key: 'OBSERVED_FACT' as const, label: `Level 1: Observed Facts (${facts.length})` },
+          ...(explained.length ? [{ key: 'EXPLAINED' as const, label: `Explained by context (${explained.length})` }] : []),
           { key: 'CORRELATED_FINDING' as const, label: `Level 2: Correlated Findings (${data?.correlated_findings.length ?? 0})` },
           { key: 'INVESTIGATIVE_HYPOTHESIS' as const, label: `Level 3: Investigative Hypotheses (${data?.investigative_hypotheses.length ?? 0})` },
           { key: 'GROUPS' as const, label: `Deduplicated Groups (${groups.length})` },
@@ -276,7 +285,8 @@ export const VerificationCentrePage: React.FC = () => {
 
       {loading && <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>Loading verification queue...</p>}
 
-      {!loading && data && activeTab === 'OBSERVED_FACT' && renderFindingList(data.observed_facts)}
+      {!loading && data && activeTab === 'OBSERVED_FACT' && renderFindingList(facts)}
+      {!loading && data && activeTab === 'EXPLAINED' && renderFindingList(explained)}
       {!loading && data && activeTab === 'CORRELATED_FINDING' && renderFindingList(data.correlated_findings)}
       {!loading && data && activeTab === 'INVESTIGATIVE_HYPOTHESIS' && renderFindingList(data.investigative_hypotheses)}
 
@@ -356,7 +366,7 @@ export const VerificationCentrePage: React.FC = () => {
             {data.audit_logs.map((log) => (
               <div key={log.id} className="p-3 rounded-md tm-elevated space-y-1.5 text-xs">
                 <div className="font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                  {new Date(log.created_at).toISOString().replace('T', ' ').slice(0, 19)}
+                  {apiTime(log.created_at).toISOString().replace('T', ' ').slice(0, 19)} UTC
                 </div>
                 <div className="font-mono font-semibold">{log.target_id} ({log.target_type})</div>
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -387,7 +397,7 @@ export const VerificationCentrePage: React.FC = () => {
                 {data.audit_logs.map((log) => (
                   <tr key={log.id}>
                     <td className="px-4 py-2.5 font-mono" style={{ color: 'var(--text-secondary)' }}>
-                      {new Date(log.created_at).toISOString().replace('T', ' ').slice(0, 19)}
+                      {apiTime(log.created_at).toISOString().replace('T', ' ').slice(0, 19)} UTC
                     </td>
                     <td className="px-3 py-2.5 font-mono">
                       {log.target_id} ({log.target_type})
