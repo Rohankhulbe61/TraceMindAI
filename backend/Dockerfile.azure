@@ -36,6 +36,7 @@ RUN python -m spacy download en_core_web_sm
 RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2')"
 
 COPY backend/app/ ./app/
+RUN HF_HUB_OFFLINE=1 python -m app.model_check
 COPY backend/scripts/cleanup_expired_guests.py ./scripts/cleanup_expired_guests.py
 COPY backend/sample_data/ ./sample_data/
 

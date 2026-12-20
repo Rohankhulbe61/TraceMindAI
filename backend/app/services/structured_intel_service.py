@@ -242,7 +242,7 @@ def build_structured_gaps(
             title=f"Payment/bank-change events lack corroborating authorisation record ({fraud.get('vendor','')}, invoice {fraud.get('invoice','')})",
             description=(
                 f"ERP bank-change ({fraud.get('bank_change_event_id')}), approval ({fraud.get('approval_event_id')}), "
-                f"and payment events ({', '.join(fraud.get('payment_event_ids', []))}) for {fraud.get('currency','USD')} "
+                f"and payment events ({', '.join(fraud.get('payment_event_ids', []))}) for {fraud.get('currency','')} "
                 f"{fraud.get('amount','')} lack independent out-of-band vendor callback verification and bank SWIFT/ACH settlement receipt."
             ),
             severity="HIGH",
@@ -562,11 +562,11 @@ def build_structured_entity_resolution(
         if ip in mon_ips:
             roles.append("benign-monitoring")
         if ip in scan_ips:
-            roles.append("approved-vuln-scan (CHG-4471)")
+            roles.append("approved-vuln-scan")
         if ip in patch_ips:
-            roles.append("approved-patch-admin (CHG-4480)")
+            roles.append("approved-patch-admin")
         if ip in travel_ips:
-            roles.append("benign-travel (HR-2209)")
+            roles.append("benign-travel")
         if ip in wfh_ips:
             roles.append("benign-WFH")
 
@@ -658,7 +658,7 @@ def run_structured_log_pipeline(
     header_meta = parsed_log["header_metadata"]
 
     clock = analyze_clock_and_ingestion(events, header_meta, eff_cfg)
-    leases, unclosed_leases = build_vpn_lease_table(events, header_meta.get("vpn_pool_cidrs", ["10.20.9.0/24"]))
+    leases, unclosed_leases = build_vpn_lease_table(events, header_meta.get("vpn_pool_cidrs", []))
     baselines = build_entity_baselines(events, header_meta)
     contexts = parse_approved_contexts(events, baselines["observed_users"])
 

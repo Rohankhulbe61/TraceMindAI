@@ -13,6 +13,7 @@ STRICT FORENSIC GUARDRAILS:
 """
 
 from app.services.performance import timed
+from app.services.text_features import unresolved_authorization
 import hashlib
 import re
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -596,7 +597,7 @@ def detect_evidence_gaps(
             nlp_sig = nlp_by_rec[rec.id]
             st_lbl, _, st_probs, st_backend = stance_by_rec.get(rec.id, ("NEUTRAL", 0.0, {}, "none"))
             denial_prob = float(st_probs.get("DENIAL_DISPUTE", 0.0))
-            is_critical_claim = (
+            is_critical_claim = not unresolved_authorization(low) and (
                 nlp_sig.get("is_negated_auth")
                 or (st_lbl == "DENIAL_DISPUTE" and denial_prob >= 0.48)
                 or any(w in low for w in ("unauthorized", "never requested", "did not initiate", "compromised", "breach"))

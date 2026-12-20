@@ -76,6 +76,8 @@ def _blend_category_decision(
     evidence: Optional[EvidenceFile],
     probs: Dict[str, float],
 ) -> Tuple[str, float]:
+    if probs.get("GENERAL", 0.) >= .5:
+        return "GENERAL", probs["GENERAL"]
     priors = _source_prior_category(record, evidence)
     combined = {
         cat: 0.68 * probs.get(cat, 0.0) + 0.32 * priors.get(cat, 0.0)
@@ -399,7 +401,8 @@ def _flag_timestamp_discrepancies(events: List[TimelineEvent], records: List[Evi
                 ts_a_utc = _as_utc(a.normalized_timestamp)
                 ts_b_utc = _as_utc(b.normalized_timestamp)
                 ai_stage_inversion = (
-                    conf_a >= 0.42
+                    stage_a in _STAGE_ORDER and stage_b in _STAGE_ORDER
+                    and conf_a >= 0.42
                     and conf_b >= 0.42
                     and (
                         (ord_a < ord_b and ts_b_utc < ts_a_utc)

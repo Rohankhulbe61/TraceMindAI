@@ -1,0 +1,2793 @@
+{
+  "type": "synthetic local evaluation",
+  "model_sha256": "d83c08810dcb2dad1490938e1d42ac4f5a27e9d80b7c3155344c9a7420178e40",
+  "manifest_sha256": "9bf01f30e7452d759eea3218f14d2ac11b4205ce7dca986cbc00889dd7add106",
+  "selective_score_order": [
+    "macro F1",
+    "legacy category macro F1"
+  ],
+  "authorization_matrix_order": [
+    "AFFIRMATIVE",
+    "DENIAL",
+    "NEUTRAL"
+  ],
+  "perfect-audit": {
+    "event": {
+      "test": 1.0,
+      "rows": 500,
+      "unique_inputs": 285,
+      "overlap": [],
+      "labels": [
+        "AUTHENTICATION",
+        "COMMUNICATION",
+        "GENERAL",
+        "INCIDENT_REPORT",
+        "SYSTEM_LOG",
+        "TRANSACTION"
+      ],
+      "clauses": {
+        "n": 18,
+        "macro_f1": 1.0,
+        "matrix": [
+          [
+            3,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            3,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            3,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            3,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            3,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            3
+          ]
+        ],
+        "errors": []
+      },
+      "fresh": {
+        "n": 14,
+        "macro_f1": 0.9111111111111111,
+        "matrix": [
+          [
+            1,
+            0,
+            1,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            3,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            2,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            2,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            2,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            3
+          ]
+        ],
+        "errors": [
+          0
+        ]
+      }
+    },
+    "stance": {
+      "test": 1.0,
+      "rows": 300,
+      "unique_inputs": 151,
+      "overlap": [],
+      "labels": [
+        "AFFIRMATIVE",
+        "DENIAL_DISPUTE",
+        "NEUTRAL"
+      ],
+      "clauses": {
+        "n": 9,
+        "macro_f1": 1.0,
+        "matrix": [
+          [
+            3,
+            0,
+            0
+          ],
+          [
+            0,
+            3,
+            0
+          ],
+          [
+            0,
+            0,
+            3
+          ]
+        ],
+        "errors": []
+      },
+      "fresh": {
+        "n": 14,
+        "macro_f1": 0.85,
+        "matrix": [
+          [
+            4,
+            0,
+            0
+          ],
+          [
+            0,
+            5,
+            0
+          ],
+          [
+            2,
+            0,
+            3
+          ]
+        ],
+        "errors": [
+          3,
+          11
+        ]
+      }
+    }
+  },
+  "selective-report": {
+    "event": {
+      "report": {
+        "validation": {
+          "legacy": [
+            0.6288863112740418,
+            0.8078487477127231
+          ],
+          "candidate": [
+            0.7505494310037787,
+            0.8253426555777619
+          ],
+          "n": 500,
+          "matrix": [
+            [
+              43,
+              0,
+              14,
+              4,
+              22,
+              0
+            ],
+            [
+              0,
+              86,
+              0,
+              3,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              72,
+              12,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              72,
+              14,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              77,
+              0
+            ],
+            [
+              0,
+              0,
+              17,
+              4,
+              27,
+              32
+            ]
+          ],
+          "labels": [
+            "AUTHENTICATION",
+            "TRANSACTION",
+            "COMMUNICATION",
+            "SYSTEM_LOG",
+            "INCIDENT_REPORT",
+            "GENERAL"
+          ],
+          "errors": [
+            3,
+            6,
+            9,
+            11,
+            21,
+            33,
+            38,
+            46,
+            49,
+            56,
+            64,
+            66,
+            67,
+            73,
+            79,
+            80,
+            83,
+            84,
+            89,
+            91,
+            103,
+            107,
+            108,
+            111,
+            127,
+            131,
+            132,
+            140,
+            141,
+            145,
+            147,
+            151,
+            158,
+            169,
+            175,
+            188,
+            195,
+            196,
+            199,
+            200,
+            201,
+            212,
+            214,
+            216,
+            217,
+            223,
+            225,
+            229,
+            230,
+            233,
+            235,
+            237,
+            239,
+            245,
+            249,
+            251,
+            255,
+            257,
+            258,
+            261,
+            263,
+            264,
+            286,
+            288,
+            294,
+            298,
+            299,
+            302,
+            304,
+            306,
+            311,
+            313,
+            319,
+            321,
+            333,
+            335,
+            348,
+            362,
+            365,
+            366,
+            367,
+            368,
+            369,
+            372,
+            373,
+            386,
+            388,
+            392,
+            394,
+            403,
+            404,
+            408,
+            414,
+            416,
+            417,
+            420,
+            428,
+            431,
+            435,
+            436,
+            437,
+            441,
+            442,
+            443,
+            451,
+            452,
+            455,
+            458,
+            459,
+            465,
+            467,
+            475,
+            482,
+            484,
+            486,
+            487,
+            489,
+            492
+          ]
+        },
+        "test": {
+          "legacy": [
+            0.6575063693741082,
+            0.8492203532351038
+          ],
+          "candidate": [
+            0.9562094338410129,
+            0.9947718947718946
+          ],
+          "n": 500,
+          "matrix": [
+            [
+              84,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              79,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              95,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              90,
+              2,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              65,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              18,
+              67
+            ]
+          ],
+          "labels": [
+            "AUTHENTICATION",
+            "TRANSACTION",
+            "COMMUNICATION",
+            "SYSTEM_LOG",
+            "INCIDENT_REPORT",
+            "GENERAL"
+          ],
+          "errors": [
+            29,
+            38,
+            45,
+            68,
+            101,
+            130,
+            162,
+            164,
+            174,
+            183,
+            231,
+            238,
+            251,
+            283,
+            319,
+            347,
+            354,
+            406,
+            436,
+            466
+          ]
+        },
+        "challenge": {
+          "legacy": [
+            0.7999999999999999,
+            1.0
+          ],
+          "candidate": [
+            1.0,
+            1.0
+          ],
+          "n": 8,
+          "matrix": [
+            [
+              1,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              2,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              2,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              1
+            ]
+          ],
+          "labels": [
+            "AUTHENTICATION",
+            "TRANSACTION",
+            "COMMUNICATION",
+            "SYSTEM_LOG",
+            "INCIDENT_REPORT",
+            "GENERAL"
+          ],
+          "errors": []
+        },
+        "fresh": {
+          "legacy": [
+            0.619047619047619,
+            0.7980952380952381
+          ],
+          "candidate": [
+            0.9111111111111111,
+            0.9333333333333332
+          ],
+          "n": 14,
+          "matrix": [
+            [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1
+            ],
+            [
+              0,
+              3,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              3,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              2,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              2,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              2
+            ]
+          ],
+          "labels": [
+            "AUTHENTICATION",
+            "TRANSACTION",
+            "COMMUNICATION",
+            "SYSTEM_LOG",
+            "INCIDENT_REPORT",
+            "GENERAL"
+          ],
+          "errors": [
+            0
+          ]
+        }
+      },
+      "passed": true,
+      "settings": {
+        "switch": 0.45,
+        "abstain": 0.55,
+        "temperature": 0.25
+      }
+    },
+    "workflow": {
+      "report": {
+        "validation": {
+          "legacy": [
+            0.6993425894456823,
+            0.9579124579124579
+          ],
+          "candidate": [
+            0.9962984384037016,
+            1.0
+          ],
+          "n": 300,
+          "matrix": [
+            [
+              59,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              45,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              68,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              61,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0,
+              66
+            ]
+          ],
+          "labels": [
+            "AUTHENTICATION",
+            "INITIATION",
+            "EXECUTION",
+            "CONFIRMATION",
+            "UNKNOWN"
+          ],
+          "errors": [
+            71
+          ]
+        },
+        "test": {
+          "legacy": [
+            0.6291384096926903,
+            0.8532944790520549
+          ],
+          "candidate": [
+            0.9104368004858479,
+            0.8943485216157133
+          ],
+          "n": 300,
+          "matrix": [
+            [
+              62,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              42,
+              20,
+              1,
+              3
+            ],
+            [
+              0,
+              1,
+              46,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              67,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              58
+            ]
+          ],
+          "labels": [
+            "AUTHENTICATION",
+            "INITIATION",
+            "EXECUTION",
+            "CONFIRMATION",
+            "UNKNOWN"
+          ],
+          "errors": [
+            9,
+            32,
+            51,
+            55,
+            67,
+            84,
+            89,
+            98,
+            99,
+            106,
+            134,
+            137,
+            140,
+            141,
+            145,
+            146,
+            197,
+            223,
+            229,
+            231,
+            243,
+            250,
+            272,
+            280,
+            295
+          ]
+        },
+        "challenge": {
+          "legacy": [
+            0.22666666666666666,
+            0.375
+          ],
+          "candidate": [
+            0.7333333333333333,
+            0.6666666666666666
+          ],
+          "n": 8,
+          "matrix": [
+            [
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              2,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              3
+            ]
+          ],
+          "labels": [
+            "AUTHENTICATION",
+            "INITIATION",
+            "EXECUTION",
+            "CONFIRMATION",
+            "UNKNOWN"
+          ],
+          "errors": [
+            5
+          ]
+        },
+        "fresh": {
+          "legacy": [
+            0.6166666666666666,
+            0.8809523809523809
+          ],
+          "candidate": [
+            0.9111111111111111,
+            0.9166666666666666
+          ],
+          "n": 14,
+          "matrix": [
+            [
+              1,
+              0,
+              0,
+              0,
+              1
+            ],
+            [
+              0,
+              3,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              2,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              3,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              4
+            ]
+          ],
+          "labels": [
+            "AUTHENTICATION",
+            "INITIATION",
+            "EXECUTION",
+            "CONFIRMATION",
+            "UNKNOWN"
+          ],
+          "errors": [
+            9
+          ]
+        }
+      },
+      "passed": true,
+      "settings": {
+        "switch": 0.45,
+        "abstain": 0.55,
+        "temperature": 0.25
+      }
+    },
+    "intent": {
+      "report": {
+        "validation": {
+          "legacy": [
+            0.7535880659168329,
+            0.9360377973281199
+          ],
+          "candidate": [
+            0.8615654615654617,
+            0.9360377973281199
+          ],
+          "n": 200,
+          "matrix": [
+            [
+              28,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              1,
+              30,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              26,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              25,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              34,
+              0,
+              0
+            ],
+            [
+              9,
+              1,
+              0,
+              0,
+              0,
+              20,
+              0
+            ],
+            [
+              11,
+              4,
+              0,
+              0,
+              0,
+              0,
+              11
+            ]
+          ],
+          "labels": [
+            "EVIDENCE_GAPS",
+            "CONSISTENCY_FINDINGS",
+            "ENTITY_RESOLUTION",
+            "COMMUNICATIONS",
+            "TRANSACTIONS",
+            "TIMELINE_EVENTS",
+            "UNKNOWN"
+          ],
+          "errors": [
+            0,
+            19,
+            47,
+            77,
+            83,
+            97,
+            103,
+            108,
+            110,
+            113,
+            114,
+            125,
+            126,
+            128,
+            141,
+            147,
+            148,
+            153,
+            156,
+            160,
+            173,
+            175,
+            177,
+            184,
+            191,
+            199
+          ]
+        },
+        "test": {
+          "legacy": [
+            0.7289782492748944,
+            0.9198019185750024
+          ],
+          "candidate": [
+            0.8597700608570173,
+            0.9198019185750024
+          ],
+          "n": 200,
+          "matrix": [
+            [
+              33,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              26,
+              0,
+              0,
+              6,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              21,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              27,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              22,
+              6,
+              0
+            ],
+            [
+              1,
+              1,
+              0,
+              0,
+              0,
+              26,
+              0
+            ],
+            [
+              2,
+              4,
+              2,
+              0,
+              0,
+              6,
+              17
+            ]
+          ],
+          "labels": [
+            "EVIDENCE_GAPS",
+            "CONSISTENCY_FINDINGS",
+            "ENTITY_RESOLUTION",
+            "COMMUNICATIONS",
+            "TRANSACTIONS",
+            "TIMELINE_EVENTS",
+            "UNKNOWN"
+          ],
+          "errors": [
+            1,
+            4,
+            17,
+            23,
+            40,
+            61,
+            67,
+            70,
+            75,
+            88,
+            98,
+            102,
+            110,
+            112,
+            123,
+            132,
+            133,
+            139,
+            141,
+            144,
+            151,
+            166,
+            169,
+            176,
+            191,
+            192,
+            193,
+            194
+          ]
+        },
+        "challenge": {
+          "legacy": [
+            0.619047619047619,
+            0.7777777777777778
+          ],
+          "candidate": [
+            0.8095238095238095,
+            0.7777777777777778
+          ],
+          "n": 8,
+          "matrix": [
+            [
+              1,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              2,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              1
+            ]
+          ],
+          "labels": [
+            "EVIDENCE_GAPS",
+            "CONSISTENCY_FINDINGS",
+            "ENTITY_RESOLUTION",
+            "COMMUNICATIONS",
+            "TRANSACTIONS",
+            "TIMELINE_EVENTS",
+            "UNKNOWN"
+          ],
+          "errors": [
+            5
+          ]
+        },
+        "fresh": {
+          "legacy": [
+            0.661904761904762,
+            0.8222222222222223
+          ],
+          "candidate": [
+            0.8476190476190476,
+            0.8222222222222223
+          ],
+          "n": 14,
+          "matrix": [
+            [
+              2,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              2,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              2,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              1,
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              2,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              0,
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              2
+            ]
+          ],
+          "labels": [
+            "EVIDENCE_GAPS",
+            "CONSISTENCY_FINDINGS",
+            "ENTITY_RESOLUTION",
+            "COMMUNICATIONS",
+            "TRANSACTIONS",
+            "TIMELINE_EVENTS",
+            "UNKNOWN"
+          ],
+          "errors": [
+            8,
+            12
+          ]
+        },
+        "queries": {
+          "legacy": [
+            0.7605442176870749,
+            0.942857142857143
+          ],
+          "candidate": [
+            0.9510204081632653,
+            0.942857142857143
+          ],
+          "n": 21,
+          "matrix": [
+            [
+              3,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              3,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              3,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              2,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              3,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              3,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              3
+            ]
+          ],
+          "labels": [
+            "EVIDENCE_GAPS",
+            "CONSISTENCY_FINDINGS",
+            "ENTITY_RESOLUTION",
+            "COMMUNICATIONS",
+            "TRANSACTIONS",
+            "TIMELINE_EVENTS",
+            "UNKNOWN"
+          ],
+          "errors": [
+            9
+          ]
+        },
+        "final": {
+          "legacy": [
+            0.7999999999999999,
+            1.0
+          ],
+          "candidate": [
+            1.0,
+            1.0
+          ],
+          "n": 14,
+          "matrix": [
+            [
+              2,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              2,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              2,
+              0,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              2,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              2,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              2,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              2
+            ]
+          ],
+          "labels": [
+            "EVIDENCE_GAPS",
+            "CONSISTENCY_FINDINGS",
+            "ENTITY_RESOLUTION",
+            "COMMUNICATIONS",
+            "TRANSACTIONS",
+            "TIMELINE_EVENTS",
+            "UNKNOWN"
+          ],
+          "errors": []
+        }
+      },
+      "passed": true,
+      "settings": {
+        "switch": 0.0,
+        "abstain": 0.75,
+        "temperature": 0.25
+      }
+    }
+  },
+  "stance-audit": {
+    "validation": {
+      "metrics": {
+        "AFFIRMATIVE": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 91.0
+        },
+        "DENIAL": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 101.0
+        },
+        "NEUTRAL": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 108.0
+        },
+        "accuracy": 1.0,
+        "macro avg": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 300.0
+        },
+        "weighted avg": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 300.0
+        }
+      },
+      "matrix": [
+        [
+          91,
+          0,
+          0
+        ],
+        [
+          0,
+          101,
+          0
+        ],
+        [
+          0,
+          0,
+          108
+        ]
+      ],
+      "false_approvals": 0
+    },
+    "test": {
+      "metrics": {
+        "AFFIRMATIVE": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 88.0
+        },
+        "DENIAL": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 115.0
+        },
+        "NEUTRAL": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 97.0
+        },
+        "accuracy": 1.0,
+        "macro avg": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 300.0
+        },
+        "weighted avg": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 300.0
+        }
+      },
+      "matrix": [
+        [
+          88,
+          0,
+          0
+        ],
+        [
+          0,
+          115,
+          0
+        ],
+        [
+          0,
+          0,
+          97
+        ]
+      ],
+      "false_approvals": 0
+    },
+    "fresh": {
+      "metrics": {
+        "AFFIRMATIVE": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 4.0
+        },
+        "DENIAL": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 4.0
+        },
+        "NEUTRAL": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 8.0
+        },
+        "accuracy": 1.0,
+        "macro avg": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 16.0
+        },
+        "weighted avg": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 16.0
+        }
+      },
+      "matrix": [
+        [
+          4,
+          0,
+          0
+        ],
+        [
+          0,
+          4,
+          0
+        ],
+        [
+          0,
+          0,
+          8
+        ]
+      ],
+      "false_approvals": 0
+    },
+    "independent": {
+      "metrics": {
+        "AFFIRMATIVE": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 4.0
+        },
+        "DENIAL": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 5.0
+        },
+        "NEUTRAL": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 5.0
+        },
+        "accuracy": 1.0,
+        "macro avg": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 14.0
+        },
+        "weighted avg": {
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1-score": 1.0,
+          "support": 14.0
+        }
+      },
+      "matrix": [
+        [
+          4,
+          0,
+          0
+        ],
+        [
+          0,
+          5,
+          0
+        ],
+        [
+          0,
+          0,
+          5
+        ]
+      ],
+      "false_approvals": 0
+    }
+  },
+  "before-contrasts": {
+    "metrics": {
+      "AFFIRMATIVE": {
+        "precision": 0.4444444444444444,
+        "recall": 0.6666666666666666,
+        "f1-score": 0.5333333333333333,
+        "support": 6.0
+      },
+      "DENIAL": {
+        "precision": 0.75,
+        "recall": 0.5,
+        "f1-score": 0.6,
+        "support": 6.0
+      },
+      "NEUTRAL": {
+        "precision": 0.2,
+        "recall": 0.16666666666666666,
+        "f1-score": 0.18181818181818182,
+        "support": 6.0
+      },
+      "accuracy": 0.4444444444444444,
+      "macro avg": {
+        "precision": 0.4648148148148148,
+        "recall": 0.4444444444444444,
+        "f1-score": 0.4383838383838384,
+        "support": 18.0
+      },
+      "weighted avg": {
+        "precision": 0.46481481481481485,
+        "recall": 0.4444444444444444,
+        "f1-score": 0.4383838383838384,
+        "support": 18.0
+      }
+    },
+    "matrix": [
+      [
+        4,
+        0,
+        2
+      ],
+      [
+        1,
+        3,
+        2
+      ],
+      [
+        4,
+        1,
+        1
+      ]
+    ],
+    "false_approvals": 5
+  },
+  "contrasts": {
+    "metrics": {
+      "AFFIRMATIVE": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1-score": 1.0,
+        "support": 6.0
+      },
+      "DENIAL": {
+        "precision": 1.0,
+        "recall": 0.8333333333333334,
+        "f1-score": 0.9090909090909091,
+        "support": 6.0
+      },
+      "NEUTRAL": {
+        "precision": 0.8571428571428571,
+        "recall": 1.0,
+        "f1-score": 0.9230769230769231,
+        "support": 6.0
+      },
+      "accuracy": 0.9444444444444444,
+      "macro avg": {
+        "precision": 0.9523809523809524,
+        "recall": 0.9444444444444445,
+        "f1-score": 0.9440559440559442,
+        "support": 18.0
+      },
+      "weighted avg": {
+        "precision": 0.9523809523809523,
+        "recall": 0.9444444444444444,
+        "f1-score": 0.9440559440559441,
+        "support": 18.0
+      }
+    },
+    "matrix": [
+      [
+        6,
+        0,
+        0
+      ],
+      [
+        0,
+        5,
+        1
+      ],
+      [
+        0,
+        0,
+        6
+      ]
+    ],
+    "false_approvals": 0
+  },
+  "contrast-second": {
+    "metrics": {
+      "AFFIRMATIVE": {
+        "precision": 1.0,
+        "recall": 0.6,
+        "f1-score": 0.75,
+        "support": 5.0
+      },
+      "DENIAL": {
+        "precision": 0.6666666666666666,
+        "recall": 0.8,
+        "f1-score": 0.7272727272727273,
+        "support": 5.0
+      },
+      "NEUTRAL": {
+        "precision": 0.6666666666666666,
+        "recall": 0.8,
+        "f1-score": 0.7272727272727273,
+        "support": 5.0
+      },
+      "accuracy": 0.7333333333333333,
+      "macro avg": {
+        "precision": 0.7777777777777777,
+        "recall": 0.7333333333333334,
+        "f1-score": 0.7348484848484849,
+        "support": 15.0
+      },
+      "weighted avg": {
+        "precision": 0.7777777777777776,
+        "recall": 0.7333333333333333,
+        "f1-score": 0.7348484848484849,
+        "support": 15.0
+      }
+    },
+    "matrix": [
+      [
+        3,
+        1,
+        1
+      ],
+      [
+        0,
+        4,
+        1
+      ],
+      [
+        0,
+        1,
+        4
+      ]
+    ],
+    "false_approvals": 0
+  },
+  "first-pass": {
+    "report": {
+      "validation": {
+        "legacy": [
+          0.7535880659168329,
+          0.9360377973281199
+        ],
+        "candidate": [
+          0.8834796817990096,
+          0.9659872121532618
+        ],
+        "n": 200,
+        "matrix": [
+          [
+            28,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            30,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            26,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            25,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            34,
+            0,
+            0
+          ],
+          [
+            5,
+            0,
+            0,
+            0,
+            0,
+            25,
+            0
+          ],
+          [
+            6,
+            9,
+            0,
+            0,
+            0,
+            0,
+            11
+          ]
+        ],
+        "labels": [
+          "EVIDENCE_GAPS",
+          "CONSISTENCY_FINDINGS",
+          "ENTITY_RESOLUTION",
+          "COMMUNICATIONS",
+          "TRANSACTIONS",
+          "TIMELINE_EVENTS",
+          "UNKNOWN"
+        ],
+        "errors": [
+          19,
+          47,
+          83,
+          97,
+          103,
+          108,
+          113,
+          114,
+          125,
+          126,
+          128,
+          141,
+          147,
+          148,
+          153,
+          156,
+          160,
+          173,
+          177,
+          191,
+          199
+        ]
+      },
+      "test": {
+        "legacy": [
+          0.7289782492748944,
+          0.9198019185750024
+        ],
+        "candidate": [
+          0.944726909034154,
+          0.9791418458085124
+        ],
+        "n": 200,
+        "matrix": [
+          [
+            33,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            32,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            21,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            26,
+            0,
+            0,
+            1
+          ],
+          [
+            0,
+            0,
+            0,
+            2,
+            26,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            0,
+            0,
+            0,
+            27,
+            0
+          ],
+          [
+            1,
+            2,
+            1,
+            1,
+            0,
+            2,
+            24
+          ]
+        ],
+        "labels": [
+          "EVIDENCE_GAPS",
+          "CONSISTENCY_FINDINGS",
+          "ENTITY_RESOLUTION",
+          "COMMUNICATIONS",
+          "TRANSACTIONS",
+          "TIMELINE_EVENTS",
+          "UNKNOWN"
+        ],
+        "errors": [
+          2,
+          88,
+          98,
+          132,
+          133,
+          141,
+          144,
+          151,
+          166,
+          176,
+          193
+        ]
+      },
+      "challenge": {
+        "legacy": [
+          0.619047619047619,
+          0.7777777777777778
+        ],
+        "candidate": [
+          0.8095238095238095,
+          0.7777777777777778
+        ],
+        "n": 8,
+        "matrix": [
+          [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            2,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1
+          ]
+        ],
+        "labels": [
+          "EVIDENCE_GAPS",
+          "CONSISTENCY_FINDINGS",
+          "ENTITY_RESOLUTION",
+          "COMMUNICATIONS",
+          "TRANSACTIONS",
+          "TIMELINE_EVENTS",
+          "UNKNOWN"
+        ],
+        "errors": [
+          5
+        ]
+      },
+      "fresh": {
+        "legacy": [
+          0.661904761904762,
+          0.8222222222222223
+        ],
+        "candidate": [
+          0.7333333333333334,
+          0.6888888888888888
+        ],
+        "n": 14,
+        "matrix": [
+          [
+            2,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            2,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            2,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            1,
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            2,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            2
+          ]
+        ],
+        "labels": [
+          "EVIDENCE_GAPS",
+          "CONSISTENCY_FINDINGS",
+          "ENTITY_RESOLUTION",
+          "COMMUNICATIONS",
+          "TRANSACTIONS",
+          "TIMELINE_EVENTS",
+          "UNKNOWN"
+        ],
+        "errors": [
+          6,
+          8,
+          12
+        ]
+      }
+    },
+    "passed": false,
+    "settings": {
+      "switch": 0.45,
+      "abstain": 0.75,
+      "temperature": 0.25
+    }
+  },
+  "second-pass": {
+    "report": {
+      "validation": {
+        "legacy": [
+          0.7535880659168329,
+          0.9360377973281199
+        ],
+        "candidate": [
+          0.8615654615654617,
+          0.9360377973281199
+        ],
+        "n": 200,
+        "matrix": [
+          [
+            28,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            1,
+            30,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            26,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            25,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            34,
+            0,
+            0
+          ],
+          [
+            9,
+            1,
+            0,
+            0,
+            0,
+            20,
+            0
+          ],
+          [
+            11,
+            4,
+            0,
+            0,
+            0,
+            0,
+            11
+          ]
+        ],
+        "labels": [
+          "EVIDENCE_GAPS",
+          "CONSISTENCY_FINDINGS",
+          "ENTITY_RESOLUTION",
+          "COMMUNICATIONS",
+          "TRANSACTIONS",
+          "TIMELINE_EVENTS",
+          "UNKNOWN"
+        ],
+        "errors": [
+          0,
+          19,
+          47,
+          77,
+          83,
+          97,
+          103,
+          108,
+          110,
+          113,
+          114,
+          125,
+          126,
+          128,
+          141,
+          147,
+          148,
+          153,
+          156,
+          160,
+          173,
+          175,
+          177,
+          184,
+          191,
+          199
+        ]
+      },
+      "test": {
+        "legacy": [
+          0.7289782492748944,
+          0.9198019185750024
+        ],
+        "candidate": [
+          0.8914702288544586,
+          0.9166572644869518
+        ],
+        "n": 200,
+        "matrix": [
+          [
+            33,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            26,
+            0,
+            0,
+            6,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            21,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            26,
+            0,
+            0,
+            1
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            22,
+            6,
+            0
+          ],
+          [
+            1,
+            1,
+            0,
+            0,
+            0,
+            26,
+            0
+          ],
+          [
+            1,
+            2,
+            2,
+            0,
+            0,
+            2,
+            24
+          ]
+        ],
+        "labels": [
+          "EVIDENCE_GAPS",
+          "CONSISTENCY_FINDINGS",
+          "ENTITY_RESOLUTION",
+          "COMMUNICATIONS",
+          "TRANSACTIONS",
+          "TIMELINE_EVENTS",
+          "UNKNOWN"
+        ],
+        "errors": [
+          2,
+          4,
+          23,
+          40,
+          61,
+          67,
+          70,
+          75,
+          88,
+          98,
+          110,
+          112,
+          123,
+          132,
+          133,
+          141,
+          144,
+          151,
+          166,
+          176,
+          193,
+          194
+        ]
+      },
+      "challenge": {
+        "legacy": [
+          0.619047619047619,
+          0.7777777777777778
+        ],
+        "candidate": [
+          0.8095238095238095,
+          0.7777777777777778
+        ],
+        "n": 8,
+        "matrix": [
+          [
+            1,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            2,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1
+          ]
+        ],
+        "labels": [
+          "EVIDENCE_GAPS",
+          "CONSISTENCY_FINDINGS",
+          "ENTITY_RESOLUTION",
+          "COMMUNICATIONS",
+          "TRANSACTIONS",
+          "TIMELINE_EVENTS",
+          "UNKNOWN"
+        ],
+        "errors": [
+          5
+        ]
+      },
+      "fresh": {
+        "legacy": [
+          0.661904761904762,
+          0.8222222222222223
+        ],
+        "candidate": [
+          0.8476190476190476,
+          0.8222222222222223
+        ],
+        "n": 14,
+        "matrix": [
+          [
+            2,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            2,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            2,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            1,
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            2,
+            0,
+            0
+          ],
+          [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            2
+          ]
+        ],
+        "labels": [
+          "EVIDENCE_GAPS",
+          "CONSISTENCY_FINDINGS",
+          "ENTITY_RESOLUTION",
+          "COMMUNICATIONS",
+          "TRANSACTIONS",
+          "TIMELINE_EVENTS",
+          "UNKNOWN"
+        ],
+        "errors": [
+          8,
+          12
+        ]
+      },
+      "queries": {
+        "legacy": [
+          0.7605442176870749,
+          0.942857142857143
+        ],
+        "candidate": [
+          0.9510204081632653,
+          0.942857142857143
+        ],
+        "n": 21,
+        "matrix": [
+          [
+            3,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            3,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            3,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            0,
+            2,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            3,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            3,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            3
+          ]
+        ],
+        "labels": [
+          "EVIDENCE_GAPS",
+          "CONSISTENCY_FINDINGS",
+          "ENTITY_RESOLUTION",
+          "COMMUNICATIONS",
+          "TRANSACTIONS",
+          "TIMELINE_EVENTS",
+          "UNKNOWN"
+        ],
+        "errors": [
+          9
+        ]
+      }
+    },
+    "passed": false,
+    "settings": {
+      "switch": 0.0,
+      "abstain": 0.75,
+      "temperature": 0.25
+    }
+  },
+  "stress": [
+    {
+      "extra": 10000,
+      "records": 12165,
+      "upload": 3.9280686999991303,
+      "analysis": 14.182561000000533,
+      "peak_bytes": 674238464,
+      "flagged_background": 0,
+      "findings": 43
+    },
+    {
+      "extra": 30000,
+      "records": 32165,
+      "upload": 8.10961109999971,
+      "analysis": 28.813365500000145,
+      "peak_bytes": 1002065920,
+      "flagged_background": 0,
+      "findings": 43
+    },
+    {
+      "extra": 10000,
+      "mixed": true,
+      "records": 12165,
+      "upload": 5.868511000000581,
+      "analysis": 28.24096069999996,
+      "peak_bytes": 931770368,
+      "flagged_background": 0,
+      "findings": 43
+    },
+    {
+      "records": 10000,
+      "expected": 4000,
+      "found": 4000,
+      "missed": 0,
+      "extra": 0,
+      "seconds": 16.24455979999948,
+      "peak_bytes": 635080704,
+      "backend": "sentence-transformers:all-MiniLM-L6-v2"
+    }
+  ]
+}

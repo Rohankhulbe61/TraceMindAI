@@ -1,6 +1,7 @@
 """Engine 3: EvidenceX - Explainable cross-source consistency and discrepancy analysis."""
 
 from app.services.performance import timed
+from app.services.text_features import unresolved_authorization
 from datetime import datetime, timezone
 import ipaddress
 import re
@@ -13,13 +14,13 @@ from app.services.ai_models import (
     detect_temporal_outliers,
     extract_nlp_signals,
 )
-from app.services.embedding_service import ensure_record_embeddings, pairwise_cosine_matrix
+from app.services.embedding_service import ensure_record_embeddings
 from app.utils.security import generate_id
 
 
 AMOUNT_NUM_RE = re.compile(r"(?:₹|INR|Rs\.?|USD|\$)\s?([\d,]+(?:\.\d{1,2})?)", re.IGNORECASE)
 AFFIRM_WORDS = ("authorized", "approved", "confirmed", "valid", "verified", "initiated by user")
-DENIAL_WORDS = ("unauthorized", "not authorized", "never requested", "did not initiate", "denied", "disputed", "unknown")
+DENIAL_WORDS = ("unauthorized", "not authorized", "never requested", "did not initiate", "denied", "disputed")
 
 
 def _as_utc(dt: Optional[datetime]) -> Optional[datetime]:
@@ -89,6 +90,16 @@ def _determine_auth_polarity(
     p_aff = float(stance_probs.get("AFFIRMATIVE", 0.0))
     p_den = float(stance_probs.get("DENIAL_DISPUTE", 0.0))
 
+    if unresolved_authorization(content):
+        return "NEUTRAL", 0.5, "authorization unresolved or queried"
+
+    if re.search(
+        r"\b(?:neither|nobody|no one|wasn['’]t me|was not me)\b[^.;!?]{0,55}"
+        r"\b(?:agreed|approved|consented|authori[sz]ed)\b"
+        r"|\b(?:refused|withheld|declined) (?:my |their |the )?(?:permission|approval|consent)\b",
+        low,
+    ):
+        return "DENIAL", max(p_den, .7), "explicit refusal or denied attribution"
     if nlp_sig.get("is_negated_auth"):
         cues = ", ".join(nlp_sig.get("negation_cues", [])[:2]) or "negated_predicate"
         return "DENIAL", max(p_den, 0.78), f"spaCy negation ({cues})"
@@ -99,10 +110,21 @@ def _determine_auth_polarity(
     if any(w in low for w in DENIAL_WORDS) and "not unauthorized" not in low:
         return "DENIAL", max(p_den, 0.70), "lexical denial cue"
 
+    if re.search(r"\b(?:checksum|digest|certificate|file hash|signature validation)\b", low) and not re.search(
+        r"\b(?:approv\w*|consent\w*|authori[sz]\w*)\b", low
+    ):
+        return "NEUTRAL", .5, "technical verification alone does not establish authorization"
     if nlp_sig.get("is_affirmed_auth") and p_aff >= 0.32:
         return "AFFIRMATIVE", max(p_aff, 0.72), f"spaCy predicate + ML stance (p={p_aff:.2f})"
 
-    if stance_label == "AFFIRMATIVE" and p_aff >= 0.48:
+    # A model score alone cannot turn routine record metadata into consent.
+    assertion = re.search(
+        r"\b(?:authori[sz]ed|approved|consented|granted|agreed|sanctioned|signed off|"
+        r"(?:authori[sz]ation|consent|approval|permission) (?:was |is |has been )?(?:given|granted|provided)|"
+        r"(?:gave|given) (?:written |explicit |my |the )?(?:consent|permission|go-ahead)|(?:received|had) (?:my |their )?(?:full |explicit )?approval|with my (?:express )?(?:permission|consent))\b",
+        low,
+    )
+    if stance_label == "AFFIRMATIVE" and p_aff >= 0.48 and assertion:
         return "AFFIRMATIVE", p_aff, f"ML stance AFFIRMATIVE (p={p_aff:.2f})"
 
     if any(w in low for w in AFFIRM_WORDS):
@@ -173,13 +195,6 @@ def analyze_consistency(
     for rec, (lbl, _, probs, st_backend) in zip(records, stance_preds):
         pol, p_score, pol_reason = _determine_auth_polarity(rec.content or "", lbl, probs, nlp_by_rec[rec.id])
         polarity_by_rec[rec.id] = (pol, p_score, pol_reason, st_backend)
-
-    # Precompute cross-record semantic similarity matrix for semantic pairing beyond exact IDs
-    sem_matrix = None
-    emb_backend = "none"
-    if len({rec.evidence_id for rec in records}) >= 2:
-        emb_vecs, emb_backend = ensure_record_embeddings(records)
-        sem_matrix = pairwise_cosine_matrix(emb_vecs)
 
     # Index records by Transaction ID and Account ID
     by_txn: Dict[str, List[EvidenceRecord]] = {}
@@ -259,8 +274,22 @@ def analyze_consistency(
                     )
 
     if ts_candidate_pairs:
-        outlier_flags, outlier_backend = detect_temporal_outliers([p[3] for p in ts_candidate_pairs])
-        for (txn_id, ra, rb, diff_mins), is_outlier in zip(ts_candidate_pairs, outlier_flags):
+        # Compare like source pairs. A slow batch feed should not set the baseline
+        # for unrelated interactive evidence. Small groups use only the review rule.
+        groups = {}
+        for i, (_, left, right, _) in enumerate(ts_candidate_pairs):
+            key = tuple(sorted((left.evidence_id, right.evidence_id)))
+            groups.setdefault(key, []).append(i)
+        decisions = [(False, "45 minute review threshold")] * len(ts_candidate_pairs)
+        for indices in groups.values():
+            if len({ts_candidate_pairs[i][0] for i in indices}) < 6:
+                continue
+            flags, method = detect_temporal_outliers([ts_candidate_pairs[i][3] for i in indices])
+            for i, flag in zip(indices, flags, strict=True):
+                decisions[i] = flag, f"source pair {method} (n={len(indices)})"
+        for (txn_id, ra, rb, diff_mins), (is_outlier, outlier_backend) in zip(
+            ts_candidate_pairs, decisions, strict=True
+        ):
             if diff_mins >= 45 or is_outlier:
                 pair = tuple(sorted([ra.id, rb.id]))
                 add_finding(
@@ -281,12 +310,13 @@ def analyze_consistency(
                 )
 
     # 1b. Cross-source semantic conflict detection (even when explicit TXN ID is omitted in one source)
-    if sem_matrix is not None and len(records) >= 2:
+    if len({r.evidence_id for r in records}) >= 2:
+        emb_vecs, emb_backend = ensure_record_embeddings(records)
         ents_by_rec = {
             r.id: {
                 (e.get("entity_type"), e.get("normalized_value"))
                 for e in (r.entities_json or [])
-                if e.get("entity_type") in {"ACCOUNT_ID", "PERSON", "EMAIL", "TRANSACTION_ID"}
+                if e.get("normalized_value") and e.get("entity_type") in {"ACCOUNT_ID", "PERSON", "EMAIL", "TRANSACTION_ID"}
             }
             for r in records
         }
@@ -294,11 +324,16 @@ def analyze_consistency(
             idx for idx, r in enumerate(records)
             if polarity_by_rec[r.id][0] != "NEUTRAL"
         ]
-        for pos_a, i in enumerate(non_neutral_indices):
+        postings = {}
+        for i in non_neutral_indices:
+            for key in ents_by_rec[records[i].id]:
+                postings.setdefault(key, []).append(i)
+        for i in non_neutral_indices:
             ra = records[i]
             pol_a, score_a, reason_a, st_backend = polarity_by_rec[ra.id]
             ents_a = ents_by_rec[ra.id]
-            for j in non_neutral_indices[pos_a + 1:]:
+            candidates = {j for key in ents_a for j in postings[key] if j > i}
+            for j in sorted(candidates):
                 rb = records[j]
                 if ra.evidence_id == rb.evidence_id:
                     continue
@@ -308,9 +343,19 @@ def analyze_consistency(
                 pol_b, score_b, reason_b, _ = polarity_by_rec[rb.id]
                 if {pol_a, pol_b} != {"AFFIRMATIVE", "DENIAL"}:
                     continue
-                sem_sim = float(sem_matrix[i][j])
-                shared_ents = ents_a & ents_by_rec[rb.id]
-                if sem_sim >= 0.52 or (shared_ents and sem_sim >= 0.30):
+                ents_b = ents_by_rec[rb.id]
+                shared_ents = ents_a & ents_b
+                tx_a = {v for k, v in ents_a if k == "TRANSACTION_ID"}
+                tx_b = {v for k, v in ents_b if k == "TRANSACTION_ID"}
+                if tx_a and tx_b and tx_a.isdisjoint(tx_b):
+                    continue
+                a, b = emb_vecs[i], emb_vecs[j]
+                if isinstance(a, dict):
+                    sem_sim = sum(v*b.get(k, 0) for k, v in a.items())
+                else:
+                    import numpy as np
+                    sem_sim = float(np.dot(a, b) / max(1e-12, np.linalg.norm(a)*np.linalg.norm(b)))
+                if sem_sim >= 0.30:
                     flagged_conflict_pairs.add(pair)
                     contrast_conf = round((score_a + score_b) / 2.0, 2)
                     shared_label = ", ".join(v for _, v in sorted(shared_ents)[:2]) or "semantic context"

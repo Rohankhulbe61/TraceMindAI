@@ -379,7 +379,7 @@ def run_detection_rules(
                             rationale=(
                                 f"User '{user}' resolved lookalike domain '{dom}' (answer {', '.join(phish_ips) or 'unknown'}), "
                                 f"clicked through (URL_ALLOW), and submitted HTTP POST ({matched_post[0]['fields'].get('bytes_out')} bytes) "
-                                "within 15 min — credential submission likely."
+                                f"within the {win:g} second window. POST contents are unverified."
                             ),
                             thresholds_hit=["lookalike_domain_dns_query", "url_allow", "http_post_bytes_out>0"],
                             benign_alternatives="POST payload body not captured; verify whether actual credentials were submitted.",
@@ -779,9 +779,9 @@ def run_detection_rules(
                     rule_id="R07",
                     stage_hint="S4-Mailbox",
                     title=f"Suspicious mailbox hiding rule & legacy IMAP access for {user}",
-                    label="malicious",
+                    label="malicious" if s4_imap else "context",
                     mitre_attack="T1114.003",
-                    confidence="HIGH",
+                    confidence="HIGH" if s4_imap and rule_evts else "LOW",
                     severity="HIGH",
                     events=rule_evts + s4_imap,
                     rationale=(
@@ -791,7 +791,7 @@ def run_detection_rules(
                             f"'{rule_evts[0]['fields'].get('conditions')}'. "
                             if rule_evts else ""
                         )
-                        + f"{len(s4_imap)} legacy IMAP basic-auth mailbox read(s) ({total_items} items) bypassed MFA."
+                        + f"{len(s4_imap)} legacy IMAP basic-auth mailbox read(s) ({total_items} items). Verify authentication policy."
                     ),
                     thresholds_hit=["mail_rule_hide_financial_keywords", "imap_basic_auth_from_flagged_external_ip"],
                     benign_alternatives="User could have configured a legitimate mail sorting rule; confirm with mailbox owner.",
@@ -1149,7 +1149,7 @@ def run_detection_rules(
                             rationale=(
                                 f"Account '{user}' used NTLM from VPN pool {ev['aliases'].get('src_addr')} "
                                 f"to {ev['aliases'].get('host')} (baseline: Kerberos from {', '.join(sorted(admin_ips)) or 'admin subnet'}). "
-                                "Not explained by CHG-4471 (time-window-only overlap)."
+                                "Not explained by the change window (time-window-only overlap)."
                             ),
                             thresholds_hit=["ntlm_for_kerberos_baseline_admin", "source_in_flagged_vpn_lease"],
                             benign_alternatives="Could indicate an unapproved admin VPN troubleshooting session; verify with admin.ops.",
@@ -1933,7 +1933,7 @@ def run_detection_rules(
                     events=suppressed_evts,
                     rationale=(
                         f"{len(suppressed_evts)} SIEM alert(s) ({', '.join(str(e['fields'].get('rule') or '') for e in suppressed_evts)}) "
-                        "were auto-closed/suppressed citing CHG-4471 despite failing source-IP/account match (>=3 attributes required)."
+                        "were auto-closed/suppressed citing the change window despite failing source-IP/account match (>=3 attributes required)."
                     ),
                     thresholds_hit=["time_only_suppression"],
                     benign_alternatives="Reflects SIEM suppression rule misconfiguration, not attacker action.",

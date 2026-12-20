@@ -34,10 +34,10 @@ ISO_TIME_FIELDS = frozenset({"created_si", "created_fn"})
 
 # Header metadata extractors (assets only — never used as incident entities/findings)
 _HEADER_HOST_IP_RE = re.compile(
-    r"\b((?:SRV|WS|VPN|GW|FW|DC|ERP|SQL|APP)-[A-Z0-9-]+)\s*\((\d{1,3}(?:\.\d{1,3}){3})\)",
+    r"\b([A-Z0-9][A-Z0-9.-]{0,252})\s*\((\d{1,3}(?:\.\d{1,3}){3})\)",
     re.IGNORECASE,
 )
-_HEADER_HOST_RE = re.compile(r"\b((?:SRV|WS|VPN|GW)-[A-Z0-9-]+)\b", re.IGNORECASE)
+_HEADER_HOST_RE = re.compile(r"\b([A-Z0-9-]*DC-?[0-9]+)\b", re.IGNORECASE)
 _HEADER_CORP_DOMAIN_RE = re.compile(r"Corporate domain:\s*([A-Za-z0-9.-]+\.[A-Za-z]{2,})", re.IGNORECASE)
 _HEADER_VPN_POOL_RE = re.compile(r"VPN pool\s+(\d{1,3}(?:\.\d{1,3}){3}/\d{1,2})", re.IGNORECASE)
 _HEADER_INTERNAL_RANGE_RE = re.compile(r"Internal ranges?:\s*(\d{1,3}(?:\.\d{1,3}){3}/\d{1,2})", re.IGNORECASE)
@@ -227,12 +227,12 @@ def extract_header_asset_metadata(header_lines: List[str]) -> Dict[str, Any]:
         host = m.group(1).upper()
         ip = m.group(2)
         assets[host] = ip
-        if host.startswith("SRV-DC-"):
+        if re.search(r"(?:^|-)DC(?:-|[0-9]|$)", host):
             dc_hosts.append(host)
     if not dc_hosts:
         for m in _HEADER_HOST_RE.finditer(text):
             h = m.group(1).upper()
-            if h.startswith("SRV-DC-") and h not in dc_hosts:
+            if re.search(r"(?:^|-)DC(?:-|[0-9]|$)", h) and h not in dc_hosts:
                 dc_hosts.append(h)
 
     corp_domains = [m.group(1).lower() for m in _HEADER_CORP_DOMAIN_RE.finditer(text)]
