@@ -43,3 +43,5 @@ frontend/
 **/*.log
 **/*.zip
 **/.DS_Store
+
+backend/training/

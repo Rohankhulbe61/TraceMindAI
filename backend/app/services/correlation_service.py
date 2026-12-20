@@ -101,7 +101,7 @@ def discover_cross_source_correlations(
     emb_matrix, emb_backend = ensure_record_embeddings(records)
     if len({rec.evidence_id for rec in records}) < 2:
         return [], emb_backend
-    sim_matrix = pairwise_cosine_matrix(emb_matrix)
+    sim_matrix = pairwise_cosine_matrix(emb_matrix) if len(records) <= 256 else None
 
     correlations: List[Dict[str, Any]] = []
     # Precompute lightweight entity-key sets per record to skip O(N^2) dict builds on unrelated pairs
@@ -113,13 +113,54 @@ def discover_cross_source_correlations(
         any(e.get("entity_type") in {"PERSON", "ORGANISATION"} for e in (r.entities_json or []))
         for r in records
     ]
+    from collections import defaultdict
+    postings = defaultdict(list)
+    for index, record in enumerate(records):
+        data = record.structured_json or {}
+        for field in ("transaction_id", "session_id", "device_id", "reference"):
+            if data.get(field):
+                rec_exact_keys[index].add((field, str(data[field]).casefold()))
+        for key in rec_exact_keys[index]:
+            if key[1]:
+                postings[key].append(index)
+
+    # Bounded temporal and approximate semantic neighborhoods for larger cases.
+    neighbors = defaultdict(set)
+    if sim_matrix is None:
+        dated = sorted((_as_utc(r.timestamp_normalized), i) for i, r in enumerate(records)
+                       if r.timestamp_normalized)
+        for pos, (stamp, i) in enumerate(dated):
+            for other, j in dated[pos+1:pos+13]:
+                if (other-stamp).total_seconds() <= 6*3600:
+                    neighbors[min(i, j)].add(max(i, j))
+        if not isinstance(emb_matrix[0], dict):
+            import numpy as np
+            matrix = np.asarray(emb_matrix)
+            rng = np.random.default_rng(73)
+            for direction in rng.normal(size=(4, matrix.shape[1])):
+                order = np.argsort(matrix @ direction)
+                for pos, i in enumerate(order):
+                    for j in order[pos+1:pos+5]:
+                        neighbors[min(i, j)].add(max(i, j))
+
+    def candidates(index):
+        if sim_matrix is not None:
+            return range(index + 1, len(records))
+        from bisect import bisect_right
+        hits = neighbors[index]
+        for key in rec_exact_keys[index]:
+            ids = postings[key]
+            start = bisect_right(ids, index)
+            hits.update(ids[start:start + 64])
+        return sorted(hits)
+
     for i in range(len(records)):
         rec_a = records[i]
         if (rec_a.structured_json or {}).get("is_metadata_header"):
             continue
         keys_a = rec_exact_keys[i]
         fuzzy_a = rec_has_fuzzy[i]
-        for j in range(i + 1, len(records)):
+        for j in candidates(i):
             rec_b = records[j]
             if (rec_b.structured_json or {}).get("is_metadata_header"):
                 continue
@@ -127,7 +168,23 @@ def discover_cross_source_correlations(
             if rec_a.evidence_id == rec_b.evidence_id:
                 continue
 
-            sem_e = max(0.0, float(sim_matrix[i][j]))
+            if sim_matrix is not None:
+                similarity = sim_matrix[i][j]
+            else:
+                a, b = emb_matrix[i], emb_matrix[j]
+                if isinstance(a, dict):
+                    similarity = sum(v*b.get(k, 0) for k, v in a.items())
+                else:
+                    import numpy as np
+                    similarity = np.dot(a, b) / max(1e-12, np.linalg.norm(a) * np.linalg.norm(b))
+            sem_e = max(0.0, float(similarity))
+            shared = keys_a & rec_exact_keys[j]
+            left, right = rec_a.structured_json or {}, rec_b.structured_json or {}
+            if any(left.get(k) and right.get(k) and str(left[k]).casefold() != str(right[k]).casefold()
+                   for k in ("transaction_id", "reference")):
+                continue
+            identifiers = [key for key, value in shared if value and key in
+                           {"transaction_id", "reference", "session_id", "device_id"}]
             may_match_entity = (not keys_a.isdisjoint(rec_exact_keys[j])) or (fuzzy_a and rec_has_fuzzy[j])
             if may_match_entity:
                 ent_m, ent_matches = compute_entity_similarity(
@@ -138,7 +195,9 @@ def discover_cross_source_correlations(
             temp_t = compute_temporal_proximity(rec_a, rec_b)
 
             # Skip pairs that only happen to occur close in time without semantic OR entity connection
-            if sem_e < 0.22 and ent_m == 0.0:
+            if identifiers:
+                ent_m = max(ent_m, 0.85)
+            if ent_m == 0 and (temp_t is None or temp_t < 0.45 or sem_e < 0.40):
                 continue
 
             combined_s, breakdown = compute_hybrid_score(sem_e, ent_m, temp_t, w_e, w_m, w_t)
@@ -148,7 +207,7 @@ def discover_cross_source_correlations(
             strong_semantic = sem_e >= 0.48
             strong_entity = ent_m >= 0.50
             if combined_s >= threshold or strong_semantic or strong_entity:
-                methods: List[str] = []
+                methods: List[str] = sorted(identifiers)
                 if ent_matches:
                     methods.extend(sorted({m["method"] for m in ent_matches}))
                 if sem_e >= 0.35:
@@ -171,26 +230,7 @@ def discover_cross_source_correlations(
                 )
 
     correlations.sort(key=lambda c: c["combined_score"], reverse=True)
-    # Preserve cross-file-pair diversity so high-volume CSV pairs do not crowd out emails/chats/statements
-    selected: List[Dict[str, Any]] = []
-    selected_ids: set[int] = set()
-    pair_counts: Dict[Tuple[str, str], int] = {}
-    for idx, corr in enumerate(correlations):
-        pair_key = tuple(sorted([corr["record_a"].evidence_id, corr["record_b"].evidence_id]))
-        if pair_counts.get(pair_key, 0) < 3:
-            pair_counts[pair_key] = pair_counts.get(pair_key, 0) + 1
-            selected.append(corr)
-            selected_ids.add(idx)
-            if len(selected) >= 45:
-                break
-    if len(selected) < 45:
-        for idx, corr in enumerate(correlations):
-            if idx not in selected_ids:
-                selected.append(corr)
-                if len(selected) >= 45:
-                    break
-    selected.sort(key=lambda c: c["combined_score"], reverse=True)
-    return selected, emb_backend
+    return correlations, emb_backend
 
 
 def search_records(

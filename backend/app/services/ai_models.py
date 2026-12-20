@@ -193,6 +193,39 @@ def _make_logreg(c_val: float = 3.0, max_iter: int = 600):
     return LogisticRegression(C=c_val, max_iter=max_iter, random_state=42)
 
 
+from functools import lru_cache
+
+
+@lru_cache(maxsize=1)
+def _baseline():
+    import hashlib
+    import json
+    import logging
+    from pathlib import Path
+    try:
+        path = Path(__file__).with_name("baseline-v1.json")
+        raw = path.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != path.with_suffix(".sha256").read_text().strip():
+            raise ValueError("Model integrity mismatch")
+        data = json.loads(raw)
+        if data["version"] != "legacy-v1":
+            raise ValueError("Model schema mismatch")
+        return data
+    except (OSError, ValueError, KeyError) as exc:
+        logging.getLogger(__name__).warning("Offline models unavailable, using fallbacks: %s", exc)
+        return {}
+
+
+def _linear(data):
+    import numpy as np
+    model = _make_logreg()
+    model.classes_ = np.array(data["classes"])
+    model.coef_ = np.asarray(data["weights"], dtype=float)
+    model.intercept_ = np.asarray(data["bias"], dtype=float)
+    model.n_features_in_ = model.coef_.shape[1]
+    return model
+
+
 def _get_domain_classifier(domain: str, exemplars: Dict[str, List[str]]) -> Dict[str, Any]:
     emb_model, emb_status = get_embedding_model()
     cache_key = f"{domain}::{emb_status}"
@@ -200,23 +233,14 @@ def _get_domain_classifier(domain: str, exemplars: Dict[str, List[str]]) -> Dict
         return _DOMAIN_CLASSIFIER_CACHE[cache_key]
 
     labels = list(exemplars.keys())
-    train_texts: List[str] = []
-    train_labels: List[str] = []
-    for lbl in labels:
-        for ex in exemplars[lbl]:
-            train_texts.append(ex)
-            train_labels.append(lbl)
-
-    # 1. Calibrated sklearn TF-IDF + LogisticRegression
-    sk_vec = None
-    sk_clf = None
     try:
+        import numpy as np
         from sklearn.feature_extraction.text import TfidfVectorizer
-
-        sk_vec = TfidfVectorizer(ngram_range=(1, 2), stop_words="english", sublinear_tf=True)
-        X_train = sk_vec.fit_transform(train_texts)
-        sk_clf = _make_logreg(c_val=4.0, max_iter=600)
-        sk_clf.fit(X_train, train_labels)
+        key = next(k for k, v in globals().items() if k.endswith("_EXEMPLARS") and v == exemplars)
+        data = _baseline()[key]
+        sk_vec = TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True, vocabulary=data["vocabulary"])
+        sk_vec.idf_ = np.array(data["idf"])
+        sk_clf = _linear(data["classifier"])
     except Exception:
         sk_vec = None
         sk_clf = None
@@ -253,6 +277,7 @@ def classify_domain_texts(
     domain: str,
     exemplars: Dict[str, List[str]],
     texts: List[str],
+    *, legacy_only: bool = False,
 ) -> List[Tuple[str, float, Dict[str, float], str]]:
     """Classify a batch of texts into domain labels using neural prototypes + LogisticRegression."""
     if not texts:
@@ -260,7 +285,7 @@ def classify_domain_texts(
 
     _, emb_status = get_embedding_model()
     pred_cache = get_domain_prediction_cache()
-    domain_sig = (domain, tuple(exemplars.keys()), emb_status)
+    domain_sig = (domain, tuple(exemplars.keys()), emb_status, legacy_only)
     if pred_cache is not None:
         unique_missing = list(dict.fromkeys(t for t in texts if (domain_sig, t) not in pred_cache))
         if not unique_missing:
@@ -268,6 +293,28 @@ def classify_domain_texts(
         batch_inputs = unique_missing
     else:
         batch_inputs = texts
+
+    from app.services import text_features as tf
+    if not legacy_only and emb_status == tf.MODEL and domain == "authorization_stance":
+        candidate = tf.load().get(domain)
+        if candidate and set(candidate["labels"]) == set(exemplars):
+            try:
+                vectors, actual = encode_texts_batch(batch_inputs)
+                if actual != tf.MODEL:
+                    raise ValueError("embedding backend changed")
+                scores = tf.probabilities(tf.features(batch_inputs, vectors, stance=True), candidate)
+                results = []
+                for row in scores:
+                    probs = {label: round(float(p), 4) for label, p in zip(candidate["labels"], row, strict=True)}
+                    best = max(probs, key=probs.get)
+                    results.append((best, probs[best], probs, tf.VERSION))
+                if pred_cache is None:
+                    return results
+                pred_cache.update({(domain_sig, t): res for t, res in zip(batch_inputs, results, strict=True)})
+                return [pred_cache[(domain_sig, t)] for t in texts]
+            except (ValueError, TypeError, RuntimeError) as exc:
+                import logging
+                logging.getLogger(__name__).warning("Using legacy stance backend: %s", type(exc).__name__)
 
     bundle = _get_domain_classifier(domain, exemplars)
     labels: List[str] = bundle["labels"]
@@ -334,6 +381,20 @@ def classify_domain_texts(
         prob_map = {lbl: round(float(p), 4) for lbl, p in zip(labels, blended)}
         best_idx = max(range(len(labels)), key=lambda k: blended[k])
         computed.append((labels[best_idx], round(float(blended[best_idx]), 4), prob_map, backend_label))
+
+    if not legacy_only and neural_probs_list is not None and sk_probs_list is not None and emb_status == tf.MODEL:
+        from app.services import selective_text as selective
+        if domain in selective.UNKNOWN:
+            model = selective.load().get(domain)
+            output_labels = labels + [selective.UNKNOWN[domain]]
+            if model and set(model["labels"]) == set(output_labels):
+                base = [[row[2][label] for label in labels] for row in computed]
+                adjusted = selective.combine(domain, labels, base, text_vecs, model)
+                computed = []
+                for row in adjusted:
+                    label = output_labels[int(row.argmax())]
+                    scores = {k: round(float(p), 4) for k, p in zip(output_labels, row, strict=True)}
+                    computed.append((label, scores[label], scores, selective.VERSION))
 
     if pred_cache is not None:
         for t, res in zip(batch_inputs, computed, strict=True):
@@ -554,26 +615,8 @@ def _get_er_classifier() -> Tuple[Any, str]:
     if _ER_CLASSIFIER_CACHE is not None:
         return _ER_CLASSIFIER_CACHE
 
-    # Feature vector: [char_ngram_sim, token_jaccard, initial_match, context_sem_sim, shared_record_norm, cross_source]
-    X_train = [
-        [0.95, 1.00, 0.0, 0.72, 0.5, 1.0],  # Exact surface variant across files
-        [0.64, 0.50, 1.0, 0.68, 0.5, 1.0],  # R. Mehta <-> Rahul Mehta + context
-        [0.58, 0.50, 1.0, 0.45, 0.0, 1.0],  # A. Kapoor <-> Ananya Kapoor
-        [0.72, 0.67, 1.0, 0.62, 0.5, 1.0],  # r.mehta@ <-> Rahul Mehta
-        [0.86, 0.80, 0.0, 0.60, 0.5, 1.0],  # Typo/spelling variant + context
-        [0.60, 0.50, 0.0, 0.78, 1.0, 1.0],  # Email handle overlap + co-occurring record
-        [0.92, 1.00, 0.0, 0.55, 0.0, 1.0],  # Identical email local-part across domains
-        [0.25, 0.00, 0.0, 0.80, 1.0, 0.0],  # Same record account+person contextual link
-        [0.18, 0.00, 0.0, 0.15, 0.0, 1.0],  # Unrelated entities
-        [0.42, 0.00, 0.0, 0.20, 0.0, 1.0],  # Weak character overlap only
-        [0.52, 0.33, 0.0, 0.12, 0.0, 1.0],  # Shared surname or short token, unrelated context
-        [0.35, 0.00, 0.0, 0.30, 0.0, 0.0],  # Single-source unrelated pair
-    ]
-    y_train = [1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0]
-
     try:
-        clf = _make_logreg(c_val=3.0, max_iter=500)
-        clf.fit(X_train, y_train)
+        clf = _linear(_baseline()["er"])
         # Ensure class 1 is index 1 so sigmoid(w . x + b) yields P(y=1)
         sign = 1.0 if int(clf.classes_[1]) == 1 else -1.0
         weights = tuple(float(w) * sign for w in clf.coef_[0])
@@ -658,9 +701,9 @@ def detect_temporal_outliers(deltas_minutes: List[float]) -> Tuple[List[bool], s
             from sklearn.ensemble import IsolationForest
 
             arr = np.array(deltas_minutes, dtype=np.float32).reshape(-1, 1)
-            iso = IsolationForest(contamination=0.15, random_state=42)
+            iso = IsolationForest(contamination="auto", random_state=42)
             preds = iso.fit_predict(arr)
-            flags = [(p == -1 and d >= 25.0) or m for p, d, m in zip(preds, deltas_minutes, mad_flags)]
+            flags = [(p == -1 and d >= 25.0 and abs(d-med) >= 3*mad) or m for p, d, m in zip(preds, deltas_minutes, mad_flags)]
             return flags, "IsolationForest+MAD"
         except Exception:
             pass
@@ -817,54 +860,19 @@ def _get_readiness_models() -> Tuple[Any, Any, Any, List[str]]:
     if _READINESS_MODEL_CACHE is not None:
         return _READINESS_MODEL_CACHE
 
-    # Synthetic calibration benchmark profiles:
-    # [file_cov, ver_ratio, open_gap_ratio, high_gap_density, pend_ent_ratio, pend_inc_ratio, ts_comp, cross_corr]
-    X_cal = [
-        # READY_FOR_REVIEW (score ~84..98)
-        [1.0, 1.00, 0.00, 0.00, 0.00, 0.00, 1.00, 1.00],
-        [1.0, 0.90, 0.00, 0.00, 0.00, 0.00, 0.95, 0.90],
-        [1.0, 0.85, 0.05, 0.00, 0.00, 0.00, 0.90, 0.85],
-        [0.9, 0.80, 0.05, 0.00, 0.00, 0.00, 0.88, 0.80],
-        [1.0, 0.78, 0.00, 0.00, 0.00, 0.00, 0.85, 0.75],
-        [0.8, 0.95, 0.00, 0.00, 0.00, 0.00, 1.00, 0.85],
-        # REVIEW_RECOMMENDED (score ~58..80)
-        [1.0, 0.50, 0.25, 0.00, 0.30, 0.30, 0.85, 0.65],
-        [0.8, 0.60, 0.20, 0.00, 0.20, 0.20, 0.80, 0.60],
-        [1.0, 0.40, 0.30, 0.15, 0.40, 0.25, 0.75, 0.55],
-        [0.7, 0.55, 0.15, 0.00, 0.50, 0.30, 0.80, 0.50],
-        [1.0, 0.35, 0.35, 0.15, 0.25, 0.40, 0.70, 0.60],
-        [0.6, 0.45, 0.25, 0.10, 0.30, 0.25, 0.78, 0.50],
-        [1.0, 0.68, 0.15, 0.00, 0.10, 0.15, 0.82, 0.70],
-        # SIGNIFICANT_EVIDENCE_GAPS (score ~12..52)
-        [0.2, 0.10, 0.80, 0.60, 0.80, 0.80, 0.30, 0.15],
-        [0.3, 0.00, 0.75, 0.50, 0.70, 0.70, 0.40, 0.20],
-        [0.5, 0.15, 0.70, 0.45, 0.60, 0.60, 0.45, 0.25],
-        [0.8, 0.20, 0.65, 0.40, 0.50, 0.50, 0.50, 0.30],
-        [0.0, 0.00, 1.00, 0.00, 0.00, 0.00, 0.00, 0.00],
-        [0.4, 0.25, 0.60, 0.45, 0.65, 0.55, 0.42, 0.25],
-        [0.6, 0.10, 0.85, 0.55, 0.75, 0.70, 0.35, 0.20],
-    ]
-    y_scores = [
-        97.0, 93.0, 89.0, 86.0, 84.0, 88.0,
-        73.0, 76.0, 65.0, 70.0, 62.0, 68.0, 79.0,
-        24.0, 28.0, 36.0, 44.0, 12.0, 41.0, 26.0,
-    ]
-    y_labels = [
-        "READY_FOR_REVIEW", "READY_FOR_REVIEW", "READY_FOR_REVIEW", "READY_FOR_REVIEW", "READY_FOR_REVIEW", "READY_FOR_REVIEW",
-        "REVIEW_RECOMMENDED", "REVIEW_RECOMMENDED", "REVIEW_RECOMMENDED", "REVIEW_RECOMMENDED", "REVIEW_RECOMMENDED", "REVIEW_RECOMMENDED", "REVIEW_RECOMMENDED",
-        "SIGNIFICANT_EVIDENCE_GAPS", "SIGNIFICANT_EVIDENCE_GAPS", "SIGNIFICANT_EVIDENCE_GAPS", "SIGNIFICANT_EVIDENCE_GAPS", "SIGNIFICANT_EVIDENCE_GAPS", "SIGNIFICANT_EVIDENCE_GAPS", "SIGNIFICANT_EVIDENCE_GAPS",
-    ]
-
     try:
-        from sklearn.linear_model import Ridge
+        import numpy as np
         from sklearn.preprocessing import StandardScaler
-
-        scaler = StandardScaler()
-        X_scaled = scaler.fit_transform(X_cal)
-        reg = Ridge(alpha=1.2, random_state=42)
-        reg.fit(X_scaled, y_scores)
-        clf = _make_logreg(c_val=3.0, max_iter=500)
-        clf.fit(X_scaled, y_labels)
+        from sklearn.linear_model import Ridge
+        data = _baseline()["readiness"]
+        if data["names"] != _READINESS_FEATURES:
+            raise ValueError("Readiness schema mismatch")
+        scaler, reg = StandardScaler(), Ridge()
+        scaler.mean_, scaler.scale_ = np.array(data["mean"]), np.array(data["scale"])
+        scaler.n_features_in_ = len(data["names"])
+        reg.coef_, reg.intercept_ = np.array(data["weights"]), data["bias"]
+        reg.n_features_in_ = scaler.n_features_in_
+        clf = _linear(data["classifier"])
         _READINESS_MODEL_CACHE = (scaler, reg, clf, _READINESS_FEATURES)
     except Exception:
         _READINESS_MODEL_CACHE = (None, None, None, _READINESS_FEATURES)

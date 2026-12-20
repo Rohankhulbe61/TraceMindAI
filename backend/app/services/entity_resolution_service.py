@@ -336,9 +336,10 @@ def generate_entity_resolution_candidates(
                     )
                     matched_attrs.append(f"Identical email local-part '{la}' across domains ({da} vs {db_dom})")
                     matched_attrs.append(f"Context semantic sim ({ctx_sem_sim:.2f})")
-                    score = round(0.55 * ml_prob + 0.45 * 0.79, 3)
-                    methodology = f"Email local-part cross-domain + {ml_method}"
-                    uncertainty = "MODERATE_UNCERTAINTY"
+                    # A handle is scoped to its domain. A collision alone cannot establish identity.
+                    score = min(0.69, round(0.55 * ml_prob + 0.45 * 0.79, 3))
+                    methodology = f"Unverified cross-domain handle association + {ml_method}"
+                    uncertainty = "HIGH_UNCERTAINTY"
 
             # Case E: Co-occurring PERSON/EMAIL + ACCOUNT_ID indicating contextual association
             elif (
@@ -357,7 +358,7 @@ def generate_entity_resolution_candidates(
                 matched_attrs.append(f"Context semantic sim ({ctx_sem_sim:.2f})")
                 rule_s = min(0.89, 0.68 + 0.08 * len(shared_records))
                 score = round(0.45 * ml_prob + 0.55 * rule_s, 3)
-                methodology = f"Contextual co-occurrence + {ml_method}"
+                methodology = f"Account association only, ownership unverified + {ml_method}"
                 uncertainty = "MODERATE_UNCERTAINTY" if len(shared_records) == 1 else "LOW_UNCERTAINTY"
 
             if not matched_attrs or score < 0.65:

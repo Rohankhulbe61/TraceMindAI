@@ -60,15 +60,6 @@ def build_structured_correlations(
     summary_metrics: Dict[str, Any],
 ) -> List[Dict[str, Any]]:
     """Produce ECVE Level 2 cross-source correlations using structured field joins across >=2 sources."""
-    ev_by_id: Dict[str, List[Dict[str, Any]]] = {}
-    for e in events:
-        if not e.get("is_duplicate") and e["event_id"]:
-            ev_by_id.setdefault(e["event_id"], []).append(e)
-
-    def first_ev(eid: str) -> Optional[Dict[str, Any]]:
-        lst = ev_by_id.get(eid)
-        return lst[0] if lst else None
-
     by_rule: Dict[str, List[Dict[str, Any]]] = {}
     for f in detection_findings:
         if f["label"] in {"malicious", "context"}:
@@ -76,28 +67,52 @@ def build_structured_correlations(
 
     correlations: List[Dict[str, Any]] = []
 
+    titles_by_event = {}
+    for finding in detection_findings:
+        for eid in finding["event_ids"]:
+            titles_by_event.setdefault(eid, []).append(finding["title"])
+
     def add_corr(
         title: str,
         sources: List[str],
         join_keys: List[str],
         event_refs: List[Dict[str, Any]],
-        explanation: str,
-        delta_seconds: Optional[float],
         kernel_scale: float,
         key_k: float,
         ent_m: float,
         phase: str,
         benign_alt: str,
     ) -> None:
-        uniq_sources = sorted({s for s in sources if s})
+        uniq_sources = sorted({r["source"] for r in event_refs if r.get("source")})
+        times = [datetime.fromisoformat(r["ts_corrected_utc"]) if r.get("ts_corrected_utc") else None
+                 for r in event_refs]
+        delta_seconds = ((max(times) - min(times)).total_seconds()
+                         if len(times) > 1 and all(times) else None)
         if len(uniq_sources) < 2:
             return
+        # Repeated join values must span independent sources.
+        shared = {}
+        for key in ("user", "host", "src_addr"):
+            sources_by_value = {}
+            for ref in event_refs:
+                value = ref.get(key)
+                if value and value not in {"-", "unknown", "SYSTEM"}:
+                    sources_by_value.setdefault(value, set()).add(ref["source"])
+            if any(len(seen) > 1 for seen in sources_by_value.values()):
+                shared[key] = True
+        if not shared:
+            key_k, ent_m = min(key_k, 0.45), min(ent_m, 0.35)
         t_score = _temporal_kernel(delta_seconds, kernel_scale) if delta_seconds is not None else None
         score, bd = _score_structured_link(key_k, ent_m, t_score)
-        bd["join_keys"] = join_keys
+        bd["observed_span_seconds"] = delta_seconds
+        bd["candidate_keys"] = join_keys
+        bd["join_keys"] = sorted(shared)
         bd["independent_sources"] = uniq_sources
         bd["phase"] = phase
         bd["correlation_strength"] = "STRONG_CORROBORATION" if score >= 0.72 else "MODERATE_CORROBORATION"
+        if not shared:
+            title = "Unverified sequence: " + title
+            bd["correlation_strength"] = "WEAK_SINGLE_SIGNAL"
         eids = sorted({r["event_id"] for r in event_refs if r.get("event_id")})
         cid = _det_id("CORR", f"{title}|{'|'.join(eids[:6])}")
         correlations.append(
@@ -105,15 +120,21 @@ def build_structured_correlations(
                 "id": cid,
                 "title": title,
                 "sources": uniq_sources,
-                "join_keys": join_keys,
+                "join_keys": sorted(shared),
                 "phase": phase,
                 "event_ids": eids,
                 "event_refs": event_refs[:12],
                 "score": score,
                 "score_breakdown": bd,
-                "explanation": explanation,
+                "explanation": (
+                    ("Shared fields: " + ", ".join(sorted(shared)) + ". " if shared else
+                     "Candidate sequence only. No common user, host or source address verified. ")
+                    + "Review: " + " / ".join(dict.fromkeys(
+                        name for eid in eids for name in titles_by_event.get(eid, [])))
+                ),
                 "benign_alternatives": benign_alt,
-                "uncertainty": "LOW_UNCERTAINTY" if score >= 0.78 else "MODERATE_UNCERTAINTY",
+                "uncertainty": ("HIGH_UNCERTAINTY" if not shared else
+                                "LOW_UNCERTAINTY" if score >= 0.78 else "MODERATE_UNCERTAINTY"),
                 "needs_human_review": True,
             }
         )
@@ -124,19 +145,11 @@ def build_structured_correlations(
     if r01_mal and r02_mal:
         refs = r01_mal[0]["event_refs"][:3] + r02_mal[0]["event_refs"][:4]
         srcs = sorted({r["source"] for r in refs})
-        t_a = _ev_time(first_ev(r01_mal[0]["event_ids"][0])) if r01_mal[0]["event_ids"] else None
-        t_b = _ev_time(first_ev(r02_mal[0]["event_ids"][0])) if r02_mal[0]["event_ids"] else None
-        delta = (t_b - t_a).total_seconds() if (t_a and t_b) else None
         add_corr(
             title="Phishing delivery linked to DNS lookup, click-through & HTTP POST",
             sources=srcs,
             join_keys=["domain", "user", "url_host"],
             event_refs=refs,
-            explanation=(
-                f"Inbound lookalike mail ({r01_mal[0]['title']}) correlated with recipient DNS lookup, "
-                f"Proxy URL_ALLOW, and HTTP_POST form submission ({r02_mal[0]['title']}) after Proxy skew correction."
-            ),
-            delta_seconds=delta,
             kernel_scale=900.0,
             key_k=0.95,
             ent_m=0.90,
@@ -149,19 +162,11 @@ def build_structured_correlations(
     r06_mal = [f for f in by_rule.get("R06", []) if f["label"] == "malicious"]
     if r03_mal and r06_mal:
         refs = r03_mal[0]["event_refs"][-2:] + r06_mal[0]["event_refs"]
-        t_a = _ev_time(first_ev(refs[0]["event_id"])) if refs else None
-        t_b = _ev_time(first_ev(r06_mal[0]["event_ids"][0])) if r06_mal[0]["event_ids"] else None
-        delta = (t_b - t_a).total_seconds() if (t_a and t_b) else None
         add_corr(
-            title="IDP MFA fatigue takeover linked to external VPN session",
+            title="IDP MFA fatigue indicators linked to external VPN session",
             sources=["IDP", "VPN"],
             join_keys=["user", "src_addr"],
             event_refs=refs,
-            explanation=(
-                "Flagged IDP authentication following MFA push fatigue linked by identical user and external IP "
-                f"to VPN_CONNECT establishing internal lease ({r06_mal[0]['title']})."
-            ),
-            delta_seconds=delta,
             kernel_scale=300.0,
             key_k=0.98,
             ent_m=0.95,
@@ -174,15 +179,10 @@ def build_structured_correlations(
     if r03_mal and r07_mal:
         refs = r03_mal[0]["event_refs"][-1:] + r07_mal[0]["event_refs"]
         add_corr(
-            title="Compromised IDP session linked to Exchange hiding rule & IMAP access",
+            title="Flagged IDP session linked to Exchange hiding rule & IMAP access",
             sources=["IDP", "Mail-Audit"],
             join_keys=["user", "src_addr"],
             event_refs=refs,
-            explanation=(
-                "Identical user and external IP tie the IDP takeover session to mailbox hiding rule creation "
-                "and legacy IMAP basic-auth reads (Mail-Audit timestamps converted from -05:00 to UTC)."
-            ),
-            delta_seconds=360.0,
             kernel_scale=1800.0,
             key_k=0.95,
             ent_m=0.92,
@@ -197,43 +197,32 @@ def build_structured_correlations(
         refs = r06_mal[0]["event_refs"][:1] + r08_mal[0]["event_refs"][:6] + (r09_mal[0]["event_refs"][:3] if r09_mal else [])
         srcs = sorted({r["source"] for r in refs})
         add_corr(
-            title="VPN lease resolved internal recon (NetFlow/LDAP/SMB) & Kerberoasting to attacker IP",
+            title="Review VPN lease alongside internal discovery events",
             sources=srcs,
             join_keys=["internal_ip_via_lease", "user", "external_ip"],
             event_refs=refs,
-            explanation=(
-                "Time-bounded VPN lease maps internal pool address strictly during the attacker session to "
-                "NetFlow port sweep, DC LDAP queries (converted from +05:30), File-Audit share enumeration, "
-                "and RC4 Kerberoasting — excluding legitimate later pool reuse."
-            ),
-            delta_seconds=540.0,
             kernel_scale=3600.0,
             key_k=0.96,
             ent_m=0.94,
             phase="Discovery / Credential Access",
-            benign_alt="Not covered by CHG-4471 (source IP & account do not match scanner).",
+            benign_alt="Not covered by a verified change (source IP & account do not match scanner).",
         )
 
-    # 5. Kerberoast (Windows-Security) <-> svc-sql RDP (Windows-Security) <-> EDR LSASS/PS
+    # 5. Kerberoast (Windows-Security) <-> service account RDP (Windows-Security) <-> EDR LSASS/PS
     r10_mal = [f for f in by_rule.get("R10", []) if f["label"] == "malicious"]
     r11_mal = [f for f in by_rule.get("R11", []) if f["label"] == "malicious"]
     if r10_mal and r11_mal:
         refs = r10_mal[0]["event_refs"] + r11_mal[0]["event_refs"]
         add_corr(
-            title="Anomalous svc-sql RDP logon linked to EDR discovery, hidden PS & LSASS dump",
+            title="Anomalous service account RDP logon linked to EDR discovery, hidden PS & LSASS dump",
             sources=["Windows-Security", "EDR"],
             join_keys=["user", "host", "internal_ip_via_lease"],
             event_refs=refs,
-            explanation=(
-                "Interactive RDP logon (type 10 vs baseline type 5) by svc-sql from the VPN pool precedes "
-                "late-ingested EDR execution of whoami/net, hidden encoded PowerShell, and LSASS full-access dump."
-            ),
-            delta_seconds=420.0,
             kernel_scale=3600.0,
             key_k=0.94,
             ent_m=0.92,
             phase="Lateral Movement / Execution",
-            benign_alt="Late-ingested EDR batch arrived ~4 h after event time; confirm event ordering with host logs.",
+            benign_alt="Late-ingested EDR batch arrived after event time; confirm event ordering with host logs.",
         )
 
     # 6. Service install (Win-Sec) <-> Timestomped binary & implant (EDR) <-> Staging (File-Audit + EDR)
@@ -247,11 +236,6 @@ def build_structured_correlations(
             sources=srcs,
             join_keys=["host", "file_path", "parent_process"],
             event_refs=refs,
-            explanation=(
-                "Unapproved remote service installation precedes timestomped implant creation/execution "
-                "and bulk File-Audit reads + 7z archiving under SYSTEM into a non-standard staging directory."
-            ),
-            delta_seconds=1800.0,
             kernel_scale=7200.0,
             key_k=0.93,
             ent_m=0.90,
@@ -265,21 +249,14 @@ def build_structured_correlations(
     if r17_s13 and r17_s14 and r22_mal:
         st_b = summary_metrics.get("staging_bytes", 0)
         ex_b = summary_metrics.get("exfil_bytes", 0)
-        ex_c = summary_metrics.get("exfil_chunks", 0)
         refs = r17_s13[0]["event_refs"][:3] + r17_s14[0]["event_refs"][:3] + r22_mal[0]["event_refs"][:3]
         srcs = sorted({r["source"] for r in refs})
         exact = st_b > 0 and st_b == ex_b
         add_corr(
-            title=f"Staging archives, internal SMB transfer & exfiltration reconcile at {ex_b:,} bytes",
+            title=f"Staging archives, internal SMB transfer & exfiltration review of {ex_b:,} uploaded bytes",
             sources=srcs,
             join_keys=["bytes_equality", "dst_addr", "archive_names"],
             event_refs=refs,
-            explanation=(
-                f"Sum of staged 7z archives ({st_b:,} B, EDR), internal SMB transfer volume (NetFlow), "
-                f"and {ex_c} chunked Proxy uploads ({ex_b:,} B) match "
-                + ("exactly (0 byte discrepancy)." if exact else "closely.")
-            ),
-            delta_seconds=3600.0,
             kernel_scale=28800.0,
             key_k=0.99 if exact else 0.85,
             ent_m=0.90,
@@ -290,20 +267,14 @@ def build_structured_correlations(
     # 8. BEC mail & mailbox rule (Mail-Audit) <-> ERP vendor bank change & payment release (ERP)
     r24_mal = [f for f in by_rule.get("R24", []) if f["label"] == "malicious"]
     r25_mal = [f for f in by_rule.get("R25", []) if f["label"] == "malicious"]
-    if r24_mal and r25_mal:
+    if r24_mal and r25_mal and (summary_metrics.get("fraud") or {}).get("ref"):
         refs = r24_mal[0]["event_refs"] + r25_mal[0]["event_refs"]
         fraud = summary_metrics.get("fraud", {})
         add_corr(
-            title=f"BEC mail & hidden vendor reply linked to ERP bank change & {fraud.get('currency','USD')} {fraud.get('amount','')} payment",
+            title=f"BEC mail & hidden vendor reply linked to ERP bank change & {fraud.get('currency','')} {fraud.get('amount','')} payment",
             sources=["Mail-Audit", "ERP"],
             join_keys=["user", "src_addr", "msgid", "vendor_acct_last4"],
             event_refs=refs,
-            explanation=(
-                f"External BEC email ({fraud.get('ref', 'msgid')}) and hidden vendor reply precede "
-                f"ERP bank account change for vendor {fraud.get('vendor')} (…{fraud.get('old_acct_last4')} -> …{fraud.get('new_acct_last4')}) "
-                f"and subsequent payment release ({fraud.get('currency','USD')} {fraud.get('amount','')})."
-            ),
-            delta_seconds=600.0,
             kernel_scale=14400.0,
             key_k=0.97,
             ent_m=0.94,
@@ -322,11 +293,6 @@ def build_structured_correlations(
                 sources=srcs,
                 join_keys=["user", "src_addr"],
                 event_refs=refs,
-                explanation=(
-                    "External IP spray campaign obtained legacy IMAP authentication (exempt from MFA) "
-                    "and immediately read mailbox messages via basic auth from the same source IP."
-                ),
-                delta_seconds=120.0,
                 kernel_scale=1800.0,
                 key_k=0.95,
                 ent_m=0.92,
@@ -345,11 +311,6 @@ def build_structured_correlations(
                 sources=["EDR", "Windows-Security"],
                 join_keys=["host"],
                 event_refs=refs,
-                explanation=(
-                    f"EDR tamper/exclusion events followed by Windows-Security EVENT_LOG_CLEARED ({sg['clear_event_id']}) "
-                    f"correlate with {sg['gap_seconds']/60:.0f} min of missing telemetry on {sg['host']}."
-                ),
-                delta_seconds=1800.0,
                 kernel_scale=7200.0,
                 key_k=0.90,
                 ent_m=0.88,
@@ -367,11 +328,6 @@ def build_structured_correlations(
             sources=sorted({r["source"] for r in refs}),
             join_keys=["host"],
             event_refs=refs,
-            explanation=(
-                "High-entropy TXT DNS tunnelling series from server host matches SIEM LOW alert "
-                "later closed as CDN false positive."
-            ),
-            delta_seconds=None,
             kernel_scale=86400.0,
             key_k=0.88,
             ent_m=0.85,
@@ -393,10 +349,25 @@ def build_incident_hypotheses(
         [f for f in detection_findings if f["label"] == "malicious"],
         key=lambda f: f.get("time_start") or "",
     )
-    ctx_failures = [
-        f for f in detection_findings
-        if f["label"] == "context" and f["rule"] == "R27" and f["stage_hint"] != "S22-Response"
-    ]
+    if not mal_findings:
+        return []
+
+    import networkx as nx
+    graph = nx.Graph()
+    for index, finding in enumerate(mal_findings):
+        graph.add_node(index)
+        graph.add_edges_from((index, ("event", eid)) for eid in finding["event_ids"])
+        for kind in ("users", "hosts", "domains"):
+            for value in (finding.get("entities") or {}).get(kind, []):
+                if value and value not in {"-", "UNKNOWN"}:
+                    graph.add_edge(index, (kind, value))
+    for link in correlations:
+        if not link.get("join_keys"):
+            continue
+        nodes = [("event", eid) for eid in link["event_ids"] if ("event", eid) in graph]
+        graph.add_edges_from(zip(nodes, nodes[1:]))
+    clusters = [sorted(i for i in group if isinstance(i, int)) for group in nx.connected_components(graph)]
+    clusters.sort(key=len, reverse=True)
 
     # Collect core chain entities & IOCs dynamically from findings
     all_stages = sorted({f["stage_hint"] for f in mal_findings if f.get("stage_hint")})
@@ -420,10 +391,6 @@ def build_incident_hypotheses(
             if d:
                 all_domains.add(d)
 
-    fraud = summary_metrics.get("fraud") or {}
-    exfil_bytes = int(summary_metrics.get("exfil_bytes") or 0)
-    exfil_chunks = int(summary_metrics.get("exfil_chunks") or 0)
-
     t_starts = [f["time_start"] for f in mal_findings if f.get("time_start")]
     t_ends = [f["time_end"] for f in mal_findings if f.get("time_end")]
     span_start = min(t_starts) if t_starts else ""
@@ -431,12 +398,9 @@ def build_incident_hypotheses(
 
     primary_chain = {
         "id": _det_id("HYP", f"PRIMARY|{span_start}|{span_end}|{len(all_stages)}"),
-        "title": (
-            "Primary Incident Hypothesis: Multi-day intrusion via lookalike phishing leading to "
-            f"data exfiltration ({exfil_bytes:,} B) and suspected vendor-payment fraud ({fraud.get('currency','USD')} {fraud.get('amount','0.00')})"
-        ),
+        "title": f"Review possible linked activity across {len(all_stages)} observed stages",
         "hypothesis_type": "PRIMARY_INCIDENT_CHAIN",
-        "confidence": "HIGH",
+        "confidence": "MEDIUM" if correlations and len(all_stages) >= 2 else "LOW",
         "time_start": span_start,
         "time_end": span_end,
         "stages_covered": all_stages,
@@ -460,107 +424,27 @@ def build_incident_hypotheses(
             for f in mal_findings
         ],
         "event_ids": all_event_ids,
-        "supporting_correlation_ids": [c["id"] for c in correlations],
         "explanation": (
-            f"Ordered evidence chain links {len(all_stages)} distinct attack stages across "
-            f"{span_start[:16].replace('T',' ')} to {span_end[:16].replace('T',' ')} UTC. "
-            f"Accounts implicated for review: {', '.join(sorted(all_users))}. "
-            f"Affected hosts: {', '.join(sorted(all_hosts))}. "
-            f"Key network indicators: {', '.join(sorted(all_ips))}; domains: {', '.join(sorted(all_domains))}. "
-            f"Reconciled transfer volume: {exfil_bytes:,} bytes in {exfil_chunks} chunks. "
-            f"Financial sequence: {fraud.get('vendor','')} invoice {fraud.get('invoice','')} "
-            f"({fraud.get('currency','USD')} {fraud.get('amount','0.00')}) to account …{fraud.get('new_acct_last4','')}. "
-            "Investigative hypothesis only — no factual certainty or guilt probability is assigned."
+            f"Review {len(mal_findings)} rule hits from {span_start} to {span_end}. "
+            f"Observed stages: {', '.join(all_stages)}. "
+            f"Associated indicators: {', '.join(sorted(all_users | all_hosts | all_ips | all_domains))}. "
+            "These signals may represent independent activities. Common control is unverified."
         ),
-        "alternative_explanations": [
-            "Separate actors could theoretically share phishing infrastructure or cloud storage endpoints.",
-            "Payload bodies for HTTP POST, HTTPS PUT uploads, and DNS TXT responses were not captured in source logs.",
-            "Dual-control payment approvals require human verification to confirm whether out-of-band confirmation occurred.",
-        ],
-        "unverified_assumptions": [
-            "EDR clock on SRV-APP-02 is tagged UNVERIFIED_CLOCK pending additional low-variance anchors.",
-            "Proxy skew correction (+159s) assumes DNS reference clock is accurate and requires investigator acceptance.",
-            "Assumes VPN pool lease records represent complete session boundaries.",
-        ],
-        "recommended_actions": [
-            "Confirm with IdP & user whether the final MFA push approval following 7 denied/timed-out pushes was authorised.",
-            "Retrieve full Exchange audit record and message contents for mailbox rule 'Sync-Calendar' and outbound BEC mail.",
-            f"Block and hunt across proxy/firewall logs for external C2/exfil/spray indicators ({', '.join(sorted(summary_metrics.get('flagged_external_ips', []) + summary_metrics.get('flagged_spray_ips', [])))}).",
-            "Disable legacy IMAP basic authentication tenant-wide and enforce MFA across all mail protocols.",
-            "Verify bank recall/fraud recovery status for the affected vendor invoice and fix SIEM time-only suppression rules.",
-        ],
+        "alternative_explanations": sorted({str(f["benign_alternatives"]) for f in mal_findings
+                                            if f.get("benign_alternatives")}),
+        "unverified_assumptions": ["Actor identity and authorization require independent evidence."],
+        "recommended_actions": ["Verify the cited activity against account owner and change records.",
+                                "Check source clock reliability before inferring event order."],
         "guilt_probability_assigned": False,
         "needs_human_review": True,
     }
-
-    hypotheses: List[Dict[str, Any]] = [primary_chain]
-
-    # Secondary hypothesis: r.patel password spray + legacy IMAP compromise
-    r26_list = [f for f in mal_findings if f["rule"] == "R26"]
-    if r26_list:
-        rf = r26_list[0]
-        hypotheses.append(
-            {
-                "id": _det_id("HYP", f"SPRAY|{rf['id']}"),
-                "title": f"Secondary Hypothesis: {rf['title']}",
-                "hypothesis_type": "SECONDARY_HYPOTHESIS",
-                "confidence": "HIGH",
-                "time_start": rf["time_start"],
-                "time_end": rf["time_end"],
-                "stages_covered": [rf["stage_hint"]],
-                "stage_count": 1,
-                "entities": rf["entities"],
-                "event_ids": rf["event_ids"],
-                "supporting_correlation_ids": [c["id"] for c in correlations if "spray" in c["title"].lower()],
-                "explanation": (
-                    f"{rf['rationale']} Notably, legacy IMAP exemption allowed MFA bypass with INFO severity logging. "
-                    "Hypothesis only; requires mailbox access audit and password-reset verification."
-                ),
-                "alternative_explanations": [
-                    "Shared NAT/VPN source could explain multiple failed accounts, though IMAP reads from same IP corroborate access."
-                ],
-                "unverified_assumptions": [
-                    "Does not prove the same operator controlled both initial phishing IP and spray IP without external threat intel."
-                ],
-                "recommended_actions": [
-                    "Audit which messages were read in the affected IMAP session and check for forwarding rules.",
-                    "Block legacy authentication protocols and enforce conditional access MFA.",
-                ],
-                "guilt_probability_assigned": False,
-                "needs_human_review": True,
-            }
-        )
-
-    # Secondary hypothesis: Defender-process failures
-    if ctx_failures:
-        f_eids = sorted({eid for f in ctx_failures for eid in f["event_ids"]})
-        hypotheses.append(
-            {
-                "id": _det_id("HYP", f"DEFENDER|{'|'.join(f_eids[:6])}"),
-                "title": f"Secondary Hypothesis: Detection & triage gaps delayed containment ({len(ctx_failures)} control failures)",
-                "hypothesis_type": "DEFENDER_FAILURE_HYPOTHESIS",
-                "confidence": "HIGH",
-                "time_start": min((f["time_start"] for f in ctx_failures if f.get("time_start")), default=""),
-                "time_end": max((f["time_end"] for f in ctx_failures if f.get("time_end")), default=""),
-                "stages_covered": sorted({f["stage_hint"] for f in ctx_failures}),
-                "stage_count": len({f["stage_hint"] for f in ctx_failures}),
-                "entities": {},
-                "event_ids": f_eids,
-                "supporting_correlation_ids": [c["id"] for c in correlations if "dismissed" in c["title"].lower()],
-                "explanation": " ; ".join(f["rationale"] for f in ctx_failures),
-                "alternative_explanations": [
-                    "Alert suppression and ticket closure reflect operational/process misconfiguration, not collusion or intent."
-                ],
-                "unverified_assumptions": [
-                    "Assumes analysts relied solely on logged ticket/SIEM views without unrecorded external discussions."
-                ],
-                "recommended_actions": [
-                    "Require >=3 matching attributes (time + source IP + account/host) for SIEM change-window suppressions.",
-                    "Update phishing triage playbook to mandate Proxy URL_ALLOW / HTTP_POST checks before ticket closure.",
-                ],
-                "guilt_probability_assigned": False,
-                "needs_human_review": True,
-            }
-        )
-
-    return hypotheses
+    primary_chain["independent_groups"] = [
+        {"finding_ids": [mal_findings[i]["id"] for i in cluster],
+         "event_ids": sorted({eid for i in cluster for eid in mal_findings[i]["event_ids"]})}
+        for cluster in clusters
+    ]
+    if len(clusters) > 1:
+        primary_chain["title"] = f"Review {len(clusters)} separate groups of rule hits"
+        primary_chain["confidence"] = "LOW"
+        primary_chain["hypothesis_type"] = "INDEPENDENT_ACTIVITY_REVIEW"
+    return [primary_chain]
