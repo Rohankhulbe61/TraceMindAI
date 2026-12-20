@@ -2,7 +2,7 @@ name: Deploy TraceMind Azure test
 
 on:
   push:
-    branches: [azure-test]
+    branches: [main]
     paths:
       - 'backend/**'
       - 'frontend/**'
@@ -11,7 +11,7 @@ on:
       - '.github/workflows/azure-deploy.yml'
 
 concurrency:
-  group: tracemind-azure-test
+  group: tracemind-azure-production
   cancel-in-progress: false
 
 permissions:
@@ -22,7 +22,7 @@ jobs:
     uses: ./.github/workflows/hardening.yml
   build-test-deploy:
     needs: verify
-    if: github.ref == 'refs/heads/azure-test'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 55
     permissions:
