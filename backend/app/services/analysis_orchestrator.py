@@ -440,6 +440,17 @@ def _run_structured_log_analysis(
     records = [r for r in records if r.evidence_id in log_ids]
     primary_ev = log_files[0]
     ev_meta = primary_ev.metadata_json or {}
+    header_metadata = dict(ev_meta.get("header_metadata") or {})
+    if "server_cidrs" not in header_metadata and ev_meta.get("header_line_count"):
+        from itertools import islice
+
+        from app.services.structured_log_parser import extract_header_asset_metadata
+
+        header = list(islice(
+            (line for line in (primary_ev.extracted_text or "").splitlines() if line.strip()),
+            ev_meta["header_line_count"],
+        ))
+        header_metadata["server_cidrs"] = extract_header_asset_metadata(header)["server_cidrs"]
     parsed_events: List[Dict[str, Any]] = []
     rec_by_ev_key: Dict[tuple, EvidenceRecord] = {}
     extracted_entity_rows: List[ExtractedEntity] = []
@@ -508,7 +519,7 @@ def _run_structured_log_analysis(
                 )
 
     parsed_log = {
-        "header_metadata": ev_meta.get("header_metadata") or {},
+        "header_metadata": header_metadata,
         "total_event_lines": sum((e.metadata_json or {}).get("total_event_lines", 0) for e in evidence_files) or len(parsed_events),
         "distinct_event_count": sum(1 for e in parsed_events if not e["is_duplicate"]),
         "distinct_event_id_count": len(counts) - int("" in counts),

@@ -177,3 +177,36 @@ def test_trusted_baseline_excludes_failed_campaign_sources():
     ]
     events = parse_structured_log_text("\n".join(rows))["events"]
     assert trusted_identity_baselines(events, {"198.51.100.17"}, [])["alex"]["geos"] == {"GB": 1}
+
+
+def test_reanalysis_recovers_server_network_from_legacy_upload(client, test_ctx):
+    from app.models.entities import EvidenceFile
+
+    rows = ["Collection header", "", "Server VLAN 10.20.8.0/24; DC SRV-DC-02 (10.20.0.5).", ""]
+    rows.extend([
+        "[2026-12-10T01:00:00Z] event_id=G source=WINSEC type=group_add severity=INFO actor=alex target_user=svc-new "
+        'computer=SRV-DC-02 group="Domain Admins"',
+        "[2026-12-10T01:01:00Z] event_id=N source=WINSEC type=win_logon severity=INFO auth=NTLM result=success "
+        "target_user=alex computer=SRV-DC-02 ipaddr=10.20.8.33 logon_type=3",
+    ])
+    rows.extend(
+        f"[2026-12-10T02:00:0{i}Z] event_id=E{i} source=WINSEC type=win_logon severity=INFO result=success "
+        "target_user=ordinary computer=WKS-01 ipaddr=10.20.40.5 logon_type=2"
+        for i in range(6)
+    )
+    case, evidence = _upload(client, "\n".join(rows))
+    with test_ctx["SessionLocal"]() as db:
+        file = db.get(EvidenceFile, evidence)
+        metadata = dict(file.metadata_json)
+        header = dict(metadata["header_metadata"])
+        assert header.pop("server_cidrs") == ["10.20.8.0/24"]
+        file.metadata_json = dict(metadata, header_metadata=header)
+        db.commit()
+
+    route = f"/api/analysis/{case}/schema-mapping/{evidence}"
+    mappings = client.get(route).json()["suggestions"]
+    assert client.put(route, json={"mappings": mappings}).status_code == 200
+    assert client.post(f"/api/analysis/{case}/run").status_code == 200
+    findings = client.get(f"/api/reports/{case}/results.json").json()["findings"]
+    assert any("Privileged NTLM network logon" in finding["title"] and finding["event_ids"] == ["N"]
+               for finding in findings)
