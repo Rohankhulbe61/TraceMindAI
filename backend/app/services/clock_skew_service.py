@@ -62,7 +62,7 @@ def analyze_clock_and_ingestion(
     min_abs_med = float(skew_cfg.get("min_abs_median_seconds", 30.0))
     late_thr = float(skew_cfg.get("late_ingest_threshold_seconds", 1800.0))
     dns_proxy_win = float(skew_cfg.get("causal_dns_proxy_window_seconds", 300.0))
-    idp_vpn_win = float(skew_cfg.get("idp_vpn_window_seconds", 300.0))
+    idp_vpn_win = min(60.0, float(skew_cfg.get("idp_vpn_window_seconds", 60.0)))
     pf_win = float(skew_cfg.get("proxy_netflow_window_seconds", 300.0))
 
     distinct_events = [e for e in events if not e.get("is_duplicate")]
@@ -118,31 +118,14 @@ def analyze_clock_and_ingestion(
     for ev in distinct_events:
         if ev["source"] == "VPN" and ev["type"] == "VPN_CONNECT" and ev["ts_recorded_utc"]:
             key = (ev["aliases"].get("actor_user") or "", ev["aliases"].get("src_addr") or "")
-            best_delta: Optional[float] = None
-            best_idp: Optional[Dict[str, Any]] = None
-            for idp_ev in idp_success_by_key.get(key, []):
-                delta = (ev["ts_recorded_utc"] - idp_ev["ts_recorded_utc"]).total_seconds()
-                if -idp_vpn_win <= delta <= idp_vpn_win:
-                    if best_delta is None or abs(delta) < abs(best_delta):
-                        best_delta = delta
-                        best_idp = idp_ev
-            if best_delta is not None and best_idp is not None:
-                idp_vpn_deltas.append(best_delta)
-                if best_delta < -5.0:
-                    ordering_anomalies.append(
-                        {
-                            "kind": "EFFECT_BEFORE_CAUSE",
-                            "cause_event_id": best_idp["event_id"],
-                            "effect_event_id": ev["event_id"],
-                            "cause_source": "IDP",
-                            "effect_source": "VPN",
-                            "delta_seconds": round(best_delta, 1),
-                            "description": (
-                                f"VPN_CONNECT ({ev['event_id']}) recorded {abs(best_delta):.0f}s before "
-                                f"matching IDP AUTH_SUCCESS ({best_idp['event_id']})."
-                            ),
-                        }
-                    )
+            if all(key):
+                candidates = [
+                    (ev["ts_recorded_utc"] - match["ts_recorded_utc"]).total_seconds()
+                    for match in idp_success_by_key.get(key, [])
+                    if abs((ev["ts_recorded_utc"] - match["ts_recorded_utc"]).total_seconds()) <= idp_vpn_win
+                ]
+                if len(candidates) == 1:
+                    idp_vpn_deltas.append(candidates[0])
 
     # 1b. DNS DNS_QUERY <-> Proxy URL_ALLOW/HTTP_POST (delta = t_proxy - t_dns)
     proxy_dns_deltas: List[float] = []
@@ -589,8 +572,8 @@ def _cross_source_skew(events, min_anchors, min_abs_med, max_mad):
         if typ in {"HTTP_REQUEST", "URL_ALLOW", "URL_BLOCK", "HTTP_POST"} and ip and (domain := _url_host(fields.get("url"))):
             effects["DNS to web request", ip, domain.lower().rstrip(".")].append(event)
         if typ == "AUTH_SUCCESS" and ip and user:
-            causes["Authentication to VPN", ip, user].append(event)
             if event["source"] == "IDP":
+                causes["Authentication to VPN", ip, user].append(event)
                 causes["Authentication to host logon", ip, user].append(event)
             elif host:
                 effects["Authentication to host logon", ip, user].append(event)
@@ -609,13 +592,13 @@ def _cross_source_skew(events, min_anchors, min_abs_med, max_mad):
             candidates = [
                 cause for cause in causes[key]
                 if cause["source"] != effect["source"]
-                and abs((effect["ts_recorded_utc"] - cause["ts_recorded_utc"]).total_seconds()) <= 300
+                and abs((effect["ts_recorded_utc"] - cause["ts_recorded_utc"]).total_seconds()) <= (60 if key[0] == "Authentication to VPN" else 300)
             ]
             if len(candidates) == 1:
                 matched.append((candidates[0], effect))
-        used = Counter(cause["line_no"] for cause, _ in matched)
+        used = Counter(cause["event_id"] for cause, _ in matched)
         for cause, effect in matched:
-            if used[cause["line_no"]] == 1:
+            if used[cause["event_id"]] == 1:
                 delta = (effect["ts_recorded_utc"] - cause["ts_recorded_utc"]).total_seconds()
                 host = effect["aliases"].get("host") or ""
                 samples[effect["source"], host, cause["source"], key[0]].append(
@@ -625,7 +608,8 @@ def _cross_source_skew(events, min_anchors, min_abs_med, max_mad):
     for (source, host, reference, basis), pairs in sorted(samples.items(), key=lambda item: (-len(item[1]), item[0])):
         deltas = [row[0] for row in pairs]
         median, mad = _median_mad(deltas)
-        if (source, host) in emitted or len(pairs) < max(3, min_anchors) or abs(median) <= min_abs_med or mad >= max_mad:
+        required = max(10 if basis == "Authentication to VPN" else 3, min_anchors)
+        if (source, host) in emitted or len(pairs) < required or abs(median) <= min_abs_med or mad >= max_mad:
             continue
         emitted.add((source, host))
         yield {
@@ -633,10 +617,11 @@ def _cross_source_skew(events, min_anchors, min_abs_med, max_mad):
             "status": "ESTIMATED", "confidence": "LOW", "severity": "LOW",
             "basis": f"{basis} with {reference}", "anchor_count": len(pairs),
             "estimated_skew_seconds": round(median, 1), "mad_seconds": round(mad, 2),
-            "upper_bound_seconds": round(min(deltas), 1), "recommended_correction_seconds": 0,
+            "upper_bound_seconds": round(max(deltas), 1),
+            "anchor_spread_seconds": round(max(deltas) - min(deltas), 1), "recommended_correction_seconds": 0,
             "description": (
                 f"{basis} with {reference}: relative offset {median:+.1f}s "
-                f"(MAD {mad:.1f}s, n={len(pairs)}). Upper bound {min(deltas):+.1f}s."
+                f"(MAD {mad:.1f}s, n={len(pairs)}). Observed anchor range {min(deltas):+.1f} to {max(deltas):+.1f}s."
             ),
             "event_ids": [eid for _, first, second in pairs[:4] for eid in (first, second)],
         }

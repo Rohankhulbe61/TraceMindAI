@@ -3,6 +3,7 @@
 from collections import defaultdict
 from datetime import datetime, timedelta
 from pathlib import PureWindowsPath
+from ipaddress import ip_address, ip_network
 import re
 from urllib.parse import urlsplit
 
@@ -100,7 +101,7 @@ def approved_activity(events):
             yield title, str(fields.get("id") or ticket["event_id"]), attributes, group
 
 
-def mapped_activity(events, leases, corporate_domains):
+def mapped_activity(events, leases, corporate_domains, flagged_ips, header):
     """Emit leads where normalized telemetry supplies explicit cross-record evidence."""
     by_type = defaultdict(list)
     for event in events:
@@ -126,7 +127,18 @@ def mapped_activity(events, leases, corporate_domains):
         clicks = [e for e in by_type["URL_ALLOW"] if e["fields"].get("url") == url
                   and (e["aliases"].get("actor_user") or "").lower() == recipient and since(mail, e, 2)]
         if clicks:
-            yield "External sign-in link delivered and opened", [mail, *clicks], "Mail and click telemetry agree on recipient, URL, and timing."
+            web = [
+                e for e in by_type["HTTP_REQUEST"] if e["fields"].get("url") == url
+                and (e["aliases"].get("actor_user") or "").lower() == recipient
+                and any(abs(_time(e) - _time(click)) <= timedelta(minutes=5) for click in clicks)
+            ]
+            clients = {e["aliases"].get("src_addr") for e in web if e["aliases"].get("src_addr")}
+            dns = [
+                e for e in by_type["DNS_QUERY"] if e["fields"].get("query") == _url_host(url)
+                and e["aliases"].get("src_addr") in clients
+                and any(abs(_time(e) - _time(request)) <= timedelta(minutes=5) for request in web)
+            ]
+            yield "External sign-in link delivered and opened", [mail, *clicks, *web, *dns], "Mail and click telemetry agree on recipient, URL, and timing."
 
     for grant in by_type["APP_CONSENT_GRANTED"]:
         target = str(grant["fields"].get("target") or "").lower()
@@ -135,6 +147,12 @@ def mapped_activity(events, leases, corporate_domains):
         following = [e for e in by_type["MAILBOX_ACCESS"] if same_actor(grant, e) and since(grant, e, 2)]
         if following:
             yield "Broad application consent followed by mailbox access", [grant], "A new grant includes sensitive scopes and the same actor and client subsequently accessed mail."
+            closures = [
+                e for e in by_type["ALERT_AUTO_CLOSED"] if "CONSENT" in str(e["fields"].get("rule")).upper()
+                and e["fields"].get("entity") == grant["aliases"].get("actor_user") and since(grant, e, 1)
+            ]
+            if closures:
+                yield "Corroborated consent alert automatically closed", closures, "Cloud audit and the closure cite the same account and consent activity."
             yield "Mailbox access after application consent", following, "Mailbox access shares the grant actor, client address, and time window."
         rules = [e for e in by_type["MAIL_RULE"] if same_actor(grant, e) and since(grant, e, 2)
                  and re.search(r"\bfwd:|\bmove\b.*\b(?:invoice|payment|remit)", str(e["fields"].get("target") or ""), re.I)]
@@ -153,10 +171,70 @@ def mapped_activity(events, leases, corporate_domains):
                    and int(e["fields"]["returned"]) >= 100]
         if len(queries) >= 5:
             yield "Bulk directory enumeration through a VPN lease", queries, "Repeated high-result directory queries share the leased address and session window."
-            logons = [e for e in by_type["AUTH_SUCCESS"] if during(e) and e["source"] == "Windows-Security"
-                      and str(e["fields"].get("logon_type")) == "10" and e["aliases"].get("actor_user") != lease.get("user")]
-            if logons:
-                yield "Remote host logon under a different VPN identity", logons, "Interactive remote logon used a separate account on the same lease as bulk directory enumeration."
+
+    for logon in by_type["AUTH_SUCCESS"]:
+        aliases = logon["aliases"]
+        if logon["source"] != "Windows-Security" or str(logon["fields"].get("logon_type")) != "10":
+            continue
+        flagged_lease = next((
+            lease for lease in leases if lease["external_ip"] in flagged_ips
+            and aliases.get("src_addr") == lease["assigned_ip"]
+            and aliases.get("actor_user") != lease["user"]
+            and timedelta(0) <= _time(logon) - lease["start"] <= timedelta(hours=24)
+        ), None)
+        if not flagged_lease or not aliases.get("host") or not aliases.get("actor_user"):
+            continue
+        dumps = [
+            e for e in by_type["LSASS_ACCESS"] if e["aliases"].get("host") == aliases["host"]
+            and e["aliases"].get("actor_user") == aliases["actor_user"] and since(logon, e, 1)
+        ]
+        if dumps:
+            tools = [
+                e for e in by_type["PROCESS_START"] if e["aliases"].get("host") == aliases["host"]
+                and e["aliases"].get("actor_user") == aliases["actor_user"] and since(logon, e, 1 / 6)
+            ]
+            yield "Remote host logon followed by credential process activity", [logon, *tools], (
+                "The endpoint account and host match later credential-process access. "
+                "The source address had a prior flagged lease and may have been reassigned."
+            )
+
+    for event in by_type["FILE_READ"]:
+        name = PureWindowsPath(str(event["fields"].get("path") or "")).name
+        if not re.search(r"^(?:secrets?(?:[._-]|$)|\.env(?:\.|$)|id_(?:rsa|ed25519)(?:\.|$)|ci[-_.]config)", name, re.I):
+            continue
+        aliases = event["aliases"]
+        if any(
+            lease["external_ip"] in flagged_ips and lease["assigned_ip"] == aliases.get("src_addr")
+            and lease["user"] == aliases.get("actor_user")
+            and timedelta(0) <= _time(event) - lease["start"] <= timedelta(hours=24)
+            for lease in leases
+        ):
+            yield "Credential-named file read by an account with a flagged VPN session", [event], (
+                f"The account accessed {name} from the same pool address as its flagged session. "
+                "The pool address alone does not establish session attribution."
+            )
+
+    servers = [ip_network(cidr, strict=False) for cidr in header.get("server_cidrs", ())]
+    privileged = {
+        e["fields"].get("actor") for e in by_type["GROUP_ADD"]
+        if re.search(r"admin|privileg", str(e["fields"].get("group") or ""), re.I)
+    }
+    dc_hosts = {str(host).upper() for host in header.get("dc_hosts", ())}
+    for event in by_type["AUTH_SUCCESS"]:
+        aliases, fields = event["aliases"], event["fields"]
+        if (event["source"] != "Windows-Security" or str(fields.get("logon_type")) != "3"
+                or str(fields.get("auth") or fields.get("method") or "").upper() != "NTLM"
+                or not aliases.get("actor_user") or aliases["actor_user"] not in privileged
+                or (aliases.get("host") or "").upper() not in dc_hosts):
+            continue
+        try:
+            address = ip_address(aliases.get("src_addr"))
+        except ValueError:
+            continue
+        if any(address in network for network in servers):
+            yield "Privileged NTLM network logon from a server to a domain controller", [event], (
+                "The account performed privileged group administration and then used NTLM from the server network to the domain controller."
+            )
 
     for event in by_type["LSASS_ACCESS"]:
         fields = event["fields"]

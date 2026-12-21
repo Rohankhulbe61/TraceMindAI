@@ -405,50 +405,82 @@ def build_incident_hypotheses(
         nodes = [("event", eid) for eid in link["event_ids"] if ("event", eid) in graph]
         graph.add_edges_from(zip(nodes, nodes[1:]))
     clusters = [sorted(i for i in group if isinstance(i, int)) for group in nx.connected_components(graph)]
-    clusters.sort(key=len, reverse=True)
+    clusters.sort(key=lambda group: (*_component_support([mal_findings[i] for i in group]), len(group)), reverse=True)
 
     return [_component([mal_findings[i] for i in group], correlations, rank, summary_metrics)
             for rank, group in enumerate(clusters)]
 
 
+_TACTICS = {
+    "R01": "Initial Access", "R02": "Initial Access", "R03": "Credential Access",
+    "R04": "Initial Access", "R05": "Persistence", "R06": "Initial Access",
+    "R07": "Collection", "R08": "Discovery", "R09": "Credential Access",
+    "R10": "Lateral Movement", "R11": "Credential Access", "R12": "Execution",
+    "R13": "Lateral Movement", "R14": "Credential Access", "R15": "Lateral Movement",
+    "R16": "Defense Evasion", "R17": "Collection", "R18": "Defense Evasion",
+    "R19": "Defense Evasion", "R20": "Persistence", "R21": "Command and Control",
+    "R22": "Exfiltration", "R23": "Command and Control", "R24": "Collection",
+    "R25": "Impact", "R26": "Credential Access",
+}
+_AUDIT_TACTICS = {
+    "External sign-in link delivered and opened": "Initial Access",
+    "Broad application consent followed by mailbox access": "Persistence",
+    "Mailbox access after application consent": "Collection",
+    "Mail forwarding or concealment rule": "Collection",
+    "Bulk directory enumeration through a VPN lease": "Discovery",
+    "Remote host logon followed by credential process activity": "Lateral Movement",
+    "Privileged NTLM network logon from a server to a domain controller": "Lateral Movement",
+    "Credential process dump telemetry": "Credential Access",
+    "Credential-named file read by an account with a flagged VPN session": "Credential Access",
+    "Logon-triggered or event-triggered persistence": "Persistence",
+    "Large archives written after compression": "Collection",
+    "Bulk share copies linked to an archive-staging account": "Collection",
+    "Backup job disabled by a user": "Impact",
+}
+
+
+def _tactic(finding):
+    return finding.get("tactic") or _TACTICS.get(finding["rule"]) or _AUDIT_TACTICS.get(finding["stage_hint"])
+
+
+def _component_support(findings):
+    return (
+        len({tactic for finding in findings if (tactic := _tactic(finding))}),
+        len({ref["source"] for finding in findings for ref in finding["event_refs"] if ref.get("source")}),
+    )
+
+
 def _component(mal_findings, correlations, rank, summary_metrics):
     from app.services.session_context_service import is_private_ip
-    flagged = set(summary_metrics.get("flagged_external_ips", [])) | set(summary_metrics.get("flagged_spray_ips", []))
     all_stages = list(dict.fromkeys(f["stage_hint"] for f in mal_findings if f.get("stage_hint")))
+    tactics = list(dict.fromkeys(tactic for f in mal_findings if (tactic := _tactic(f))))
     all_event_ids = sorted({eid for f in mal_findings for eid in f["event_ids"]})
-    sources = {source for c in correlations if set(c["event_ids"]).intersection(all_event_ids)
-               for source in c["sources"]}
-    support = min(len(sources), len(all_stages))
+    sources = sorted({ref["source"] for f in mal_findings for ref in f["event_refs"] if ref.get("source")})
+    support = min(len(sources), len(tactics))
     all_users, all_hosts, all_ips, all_domains = set(), set(), set(), set()
     compromised, targeted = set(), set()
-    for f in mal_findings:
-        if f["rule"] in {"R03","R05","R07","R09","R10","R13","R14"}:
-            compromised.update(f["entities"].get("users", []))
-        if f["rule"] == "R01":
-            targeted.update(f["entities"].get("users", []))
-        if f["rule"] == "R26":
-            for ref in f["event_refs"]:
-                if ref.get("user"):
-                    (compromised if ref["type"] == "AUTH_SUCCESS" else targeted).add(ref["user"])
-    evidenced_users = {
-        ref.get("user") for f in mal_findings for ref in f["event_refs"]
-        if ref.get("user")
-    }
-    targeted.intersection_update(evidenced_users)
-    for f in mal_findings:
-        ents = f.get("entities") or {}
-        for u in ents.get("users") or []:
-            if u:
-                all_users.add(u)
-        for h in ents.get("hosts") or []:
-            if h:
-                all_hosts.add(h)
-        for ip in ents.get("ips") or []:
-            if ip and (ip in flagged or not is_private_ip(ip)):
-                all_ips.add(ip)
-        for d in ents.get("domains") or []:
-            if d:
-                all_domains.add(d)
+    for finding in mal_findings:
+        if finding["severity"] not in {"HIGH", "MEDIUM", "CRITICAL"}:
+            continue
+        entities = finding.get("entities") or {}
+        refs = finding["event_refs"]
+        users = {u for u in entities.get("users", []) if u}
+        if finding["rule"] in {"R01", "R02", "R26"} or finding["stage_hint"] == "External sign-in link delivered and opened":
+            targeted.update(users)
+            compromised.update(ref["user"] for ref in refs if ref.get("user") and ref["type"] == "AUTH_SUCCESS")
+        elif finding["stage_hint"] == "Authentication failures across many accounts":
+            targeted.update(users)
+            compromised.update(ref["user"] for ref in refs if ref.get("user") and ref["type"] == "AUTH_SUCCESS")
+        else:
+            compromised.update(users)
+        all_users.update(users)
+        all_hosts.update(h for h in entities.get("hosts", []) if h)
+        all_domains.update(d for d in entities.get("domains", []) if d)
+        seen_sources = {ref.get("src_addr") for ref in refs}
+        seen_destinations = {ref.get("dst") for ref in refs}
+        actor_ips = set(entities.get("actor_ips", entities.get("ips", []))) & seen_sources
+        destination_ips = set(entities.get("destination_ips", entities.get("ips", []))) & seen_destinations
+        all_ips.update(ip for ip in actor_ips | destination_ips if ip and not is_private_ip(ip))
 
     t_starts = [f["time_start"] for f in mal_findings if f.get("time_start")]
     t_ends = [f["time_end"] for f in mal_findings if f.get("time_end")]
@@ -463,6 +495,8 @@ def _component(mal_findings, correlations, rank, summary_metrics):
         "time_start": span_start,
         "time_end": span_end,
         "stages_covered": all_stages,
+        "tactics_covered": tactics,
+        "sources": sources,
         "stage_count": len(all_stages),
         "entities": {
             "accounts": sorted(all_users),
@@ -487,7 +521,7 @@ def _component(mal_findings, correlations, rank, summary_metrics):
         "event_ids": all_event_ids,
         "explanation": (
             f"Review {len(mal_findings)} rule hits from {span_start} to {span_end}. "
-            f"Observed stages: {', '.join(all_stages)}. "
+            f"Observed tactics: {', '.join(tactics)}. "
             f"Associated indicators: {', '.join(sorted(all_users | all_hosts | all_ips | all_domains))}. "
             "These signals may represent independent activities. Common control is unverified."
         ),

@@ -327,6 +327,9 @@ def parse_structured_log_text(
     header_lines = [ln for ln in all_lines[:first_ev] if ln.strip()]
     footer_lines = [ln for ln in all_lines[last_ev + 1 :] if ln.strip()]
     header_metadata = extract_header_asset_metadata(header_lines)
+    header_metadata["server_cidrs"] = re.findall(
+        r"server (?:vlan|subnet|network)\s*:?\s*(\d+(?:\.\d+){3}/\d+)", "\n".join(header_lines), re.I
+    )
     header_text = "\n".join(header_lines)
     hours = re.search(r"business hours[^\n]*?(\d{2}):(\d{2})\s*[-–]\s*(\d{2}):(\d{2})", header_text, re.I)
     offset = re.search(r"UTC([+-])(\d{2}):(\d{2})", header_text, re.I)

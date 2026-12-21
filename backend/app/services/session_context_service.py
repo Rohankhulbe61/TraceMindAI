@@ -77,6 +77,16 @@ def build_vpn_lease_table(
     ]
     vpn_events.sort(key=lambda e: (_ev_time(e), 0 if e["type"] == "VPN_DISCONNECT" else 1))
 
+    disconnects = defaultdict(list)
+    for event in vpn_events:
+        if event["type"] == "VPN_DISCONNECT" and (session := event["fields"].get("session")):
+            disconnects[str(session)].append(event)
+
+    def attach_disconnect(lease, event):
+        lease["disconnect_event_id"] = event["event_id"]
+        lease["bytes_out"] = event["fields"].get("bytes_out", event["fields"].get("bytes"))
+        lease["duration_s"] = event["fields"].get("duration_s")
+
     active_by_ip: Dict[str, Dict[str, Any]] = {}
     leases: List[Dict[str, Any]] = []
     unclosed_leases: List[Dict[str, Any]] = []
@@ -87,6 +97,7 @@ def build_vpn_lease_table(
     for ev in vpn_events:
         t = _ev_time(ev)
         assigned_ip = ev["aliases"].get("internal_ip") or str(ev["fields"].get("assigned_ip") or "")
+        session = str(ev["fields"].get("session") or "")
         if not assigned_ip:
             continue
         user = ev["aliases"].get("actor_user") or ""
@@ -95,13 +106,19 @@ def build_vpn_lease_table(
         if ev["type"] == "VPN_CONNECT":
             if assigned_ip in active_by_ip:
                 prev = active_by_ip.pop(assigned_ip)
-                prev["end"] = t
-                prev["closed_by"] = "NEXT_VPN_CONNECT"
-                prev["unclosed"] = True
+                disconnect = next(
+                    (e for e in disconnects.get(prev["session"], ()) if e["event_id"] == prev["disconnect_event_id"]), None
+                )
+                already_closed = disconnect is not None and _ev_time(disconnect) <= t
+                prev["end"] = _ev_time(disconnect) if already_closed else t
+                prev["closed_by"] = "VPN_DISCONNECT" if already_closed else "NEXT_VPN_CONNECT"
+                prev["unclosed"] = not prev["disconnect_event_id"]
                 leases.append(prev)
-                unclosed_leases.append(prev)
+                if prev["unclosed"]:
+                    unclosed_leases.append(prev)
             active_by_ip[assigned_ip] = {
                 "assigned_ip": assigned_ip,
+                "session": session,
                 "user": user,
                 "external_ip": ext_ip,
                 "start": t,
@@ -113,9 +130,12 @@ def build_vpn_lease_table(
                 "bytes_out": None,
                 "duration_s": None,
             }
+            same_session = [e for e in disconnects.get(session, ()) if _ev_time(e) >= t]
+            if len(same_session) == 1:
+                attach_disconnect(active_by_ip[assigned_ip], same_session[0])
         elif ev["type"] == "VPN_DISCONNECT":
             cur = active_by_ip.get(assigned_ip)
-            if cur is not None:
+            if cur is not None and (not session or cur["session"] == session):
                 cur["end"] = t
                 cur["disconnect_event_id"] = ev["event_id"]
                 cur["closed_by"] = "VPN_DISCONNECT"
@@ -123,12 +143,17 @@ def build_vpn_lease_table(
                 cur["duration_s"] = ev["fields"].get("duration_s")
                 leases.append(active_by_ip.pop(assigned_ip))
 
-    for ip_addr, cur in active_by_ip.items():
-        cur["end"] = end_of_data
-        cur["closed_by"] = "END_OF_DATA"
-        cur["unclosed"] = True
+    disconnect_by_id = {event["event_id"]: event for event in vpn_events if event["type"] == "VPN_DISCONNECT"}
+    for cur in active_by_ip.values():
+        if cur["disconnect_event_id"]:
+            cur["end"] = _ev_time(disconnect_by_id[cur["disconnect_event_id"]])
+            cur["closed_by"] = "VPN_DISCONNECT"
+        else:
+            cur["end"] = end_of_data
+            cur["closed_by"] = "END_OF_DATA"
+            cur["unclosed"] = True
+            unclosed_leases.append(cur)
         leases.append(cur)
-        unclosed_leases.append(cur)
 
     leases.sort(key=lambda l: (l["start"], l["assigned_ip"]))
     return leases, unclosed_leases
@@ -468,3 +493,31 @@ def match_approved_context(
                     "raw_summary": ctx["raw_summary"],
                 }
     return best_match
+
+def trusted_identity_baselines(events, suspicious_ips, mfa_activity):
+    """Profile successful IDP sign-ins before a user's suspicious activity."""
+    cutoffs = {}
+    for event in events:
+        if event["source"] != "IDP":
+            continue
+        aliases = event["aliases"]
+        user = aliases.get("actor_user")
+        if user and aliases.get("src_addr") in suspicious_ips:
+            dt = _ev_time(event)
+            cutoffs[user] = min(dt, cutoffs.get(user, dt))
+    for event in mfa_activity:
+        if user := event["aliases"].get("actor_user"):
+            dt = _ev_time(event)
+            cutoffs[user] = min(dt, cutoffs.get(user, dt))
+    result = defaultdict(lambda: {"devices": Counter(), "geos": Counter()})
+    for event in events:
+        if event["source"] != "IDP" or event["type"] != "AUTH_SUCCESS":
+            continue
+        aliases = event["aliases"]
+        user, ip = aliases.get("actor_user"), aliases.get("src_addr")
+        if not user or not ip or ip in suspicious_ips or (user in cutoffs and _ev_time(event) >= cutoffs[user]):
+            continue
+        for field, key in (("device", "devices"), ("geo", "geos")):
+            if value := event["fields"].get(field):
+                result[user][key][str(value)] += 1
+    return result
