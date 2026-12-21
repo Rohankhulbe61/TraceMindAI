@@ -148,7 +148,7 @@ def compute_readiness_assessment(
 
     factors: Dict[str, Any] = {
         "evidence_files_count": total_files,
-        "incomplete_schema": incomplete_schema,
+        "incomplete_schema": int(incomplete_schema),
         "findings_total": total_findings,
         "findings_reviewed": reviewed_findings,
         "findings_verified_ratio": round(verified_ratio, 3),
