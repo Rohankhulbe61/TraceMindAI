@@ -145,3 +145,35 @@ def test_rollout_context_requires_window_and_both_network_selectors():
     groups = list(approved_activity(parsed["events"]))
     assert len(groups) == 1
     assert [event["event_id"] for event in groups[0][3]] == ["inside"]
+
+
+def test_vpn_disconnect_by_session_preserves_time_bounded_attribution():
+    from app.services.session_context_service import build_vpn_lease_table
+    from app.services.structured_log_parser import parse_structured_log_text
+
+    rows = [
+        "[2026-12-10T01:00:00Z] event_id=A source=VPN type=VPN_CONNECT severity=INFO session=one assigned_ip=10.1.2.3 user=first",
+        "[2026-12-10T02:00:00Z] event_id=B source=VPN type=VPN_CONNECT severity=INFO session=two assigned_ip=10.1.2.3 user=second",
+        "[2026-12-10T03:00:00Z] event_id=C source=VPN type=VPN_DISCONNECT severity=INFO session=one bytes=25",
+        "[2026-12-10T04:00:00Z] event_id=D source=VPN type=VPN_DISCONNECT severity=INFO session=two bytes=50",
+    ]
+    leases, unclosed = build_vpn_lease_table(parse_structured_log_text("\n".join(rows))["events"], [])
+    assert not unclosed
+    assert [lease["disconnect_event_id"] for lease in leases] == ["C", "D"]
+    assert leases[0]["end"] == leases[1]["start"]
+    assert leases[0]["closed_by"] == "NEXT_VPN_CONNECT"
+    assert leases[1]["end"].hour == 4
+
+
+def test_trusted_baseline_excludes_failed_campaign_sources():
+    from app.services.session_context_service import trusted_identity_baselines
+    from app.services.structured_log_parser import parse_structured_log_text
+
+    rows = [
+        "[2026-12-10T01:00:00Z] event_id=A source=IDP type=AUTH_SUCCESS severity=INFO user=alex src_ip=203.0.113.19 geo=GB",
+        "[2026-12-10T02:00:00Z] event_id=B source=IDP type=AUTH_FAILURE severity=INFO user=alex src_ip=198.51.100.17 geo=RO",
+        "[2026-12-10T03:00:00Z] event_id=C source=IDP type=AUTH_SUCCESS severity=INFO user=alex src_ip=198.51.100.17 geo=RO",
+        "[2026-12-10T04:00:00Z] event_id=D source=IDP type=AUTH_SUCCESS severity=INFO user=alex src_ip=198.51.100.18 geo=RO",
+    ]
+    events = parse_structured_log_text("\n".join(rows))["events"]
+    assert trusted_identity_baselines(events, {"198.51.100.17"}, [])["alex"]["geos"] == {"GB": 1}

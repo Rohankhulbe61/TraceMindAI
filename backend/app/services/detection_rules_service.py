@@ -514,6 +514,19 @@ def run_detection_rules(
                 else:
                     i += 1
 
+    if mapped:
+        suspicious_attempts = defaultdict(list)
+        for event in distinct:
+            if event["source"] == "IDP" and event["type"] == "AUTH_FAILURE" and event["aliases"].get("src_addr"):
+                suspicious_attempts[event["aliases"]["src_addr"]].append(event)
+        flagged_external_ips.update(
+            ip for ip, attempts in suspicious_attempts.items()
+            if not is_private_ip(ip) and len(attempts) >= 8
+            and len({e["aliases"].get("actor_user") for e in attempts if e["aliases"].get("actor_user")}) >= 5
+        )
+        from app.services.session_context_service import trusted_identity_baselines
+        user_baselines = trusted_identity_baselines(distinct, flagged_external_ips, mfa_fatigue_events)
+
     # R04: Risky login (first-seen device + foreign geo / off-hours) vs explained travel/WFH
     if enabled("R04"):
         bh_start = int((rcfg.get("R04") or {}).get("business_hour_start", 7))
@@ -565,7 +578,12 @@ def run_detection_rules(
                         entities={"users": [user], "ips": [ip], "devices": [dev]},
                     )
                 )
-            elif (ip in flagged_external_ips or (not is_known_corp_dev and (geo != dom_geo or off_hours))):
+            elif ip in flagged_external_ips or (
+                not is_known_corp_dev and (
+                    (not mapped and (geo != dom_geo or off_hours))
+                    or (mapped and bool(dom_geo) and geo != dom_geo and bool(dev) and not dev_cnt)
+                )
+            ):
                 if ev["fields"].get("protocol", "").upper() == "IMAP" and str(ev["fields"].get("mfa") or "") == "not_applicable":
                     # Handled cleanly by R07 / R26 (spray + legacy auth)
                     continue
@@ -577,15 +595,15 @@ def run_detection_rules(
                     _make_finding(
                         rule_id="R04",
                         stage_hint="S2-MFA-Fatigue",
-                        title=f"Risky external login for {user} from {ip} ({geo}, device {dev})",
+                        title=f"Risky external login for {user} from {ip}" + (f" ({geo})" if geo else ""),
                         label="malicious",
                         mitre_attack="T1078",
                         confidence="HIGH",
                         severity="HIGH",
                         events=[ev],
                         rationale=(
-                            f"Unusual external login for '{user}' from {ip} (geo={geo} vs baseline {dom_geo or 'US'}), "
-                            f"device='{dev}', off_hours={off_hours}."
+                            f"Unusual external login for '{user}' from {ip} (geo={geo} vs baseline {dom_geo or 'unestablished'}). "
+                            + (f"Device {dev}. " if dev else "") + f"Off-hours: {off_hours}."
                         ),
                         thresholds_hit=["external_ip", f"geo_anomaly={geo!=dom_geo}", f"unknown_device={not is_known_corp_dev}"],
                         benign_alternatives="Could be new personal device during unannounced travel; verify with user.",
@@ -1904,7 +1922,12 @@ def run_detection_rules(
             curr = str(related_pay[0]["fields"].get("currency") or "USD") if related_pay else "USD"
             inv_num = str(related_pay[0]["fields"].get("invoice") or "") if related_pay else ""
             ref_mail = str(related_approve[0]["fields"].get("ref") or "") if related_approve else ""
+            approvers = sorted({
+                str(name) for e in related_pay
+                if (name := e["fields"].get("released_by") or e["aliases"].get("actor_user"))
+            })
             r25_fraud_summary = {
+                "released_by": approvers,
                 "vendor": vendor,
                 "invoice": inv_num,
                 "amount": amt,
@@ -1920,17 +1943,18 @@ def run_detection_rules(
                 _make_finding(
                     rule_id="R25",
                     stage_hint="S20-Fraud",
-                    title=f"Suspected BEC vendor-payment fraud: {vendor} {curr} {amt} (…{old_last4} -> …{new_last4})",
+                    title=f"Suspected BEC vendor-payment fraud: {vendor} {curr} {amt}",
                     label="malicious",
                     mitre_attack="T1657",
                     confidence="HIGH",
                     severity="HIGH",
                     events=[bc] + related_pay,
                     rationale=(
-                        f"Vendor {vendor} bank account changed from …{old_last4} to …{new_last4} by "
-                        f"{bc['aliases'].get('actor_user')} from flagged IP {bc['aliases'].get('src_addr')}; "
-                        f"dual-control approval relied on '{ref_mail}' without retrieved mail body; "
-                        f"invoice {inv_num} ({curr} {amt}) approved / released by {', '.join(str(e['aliases']['actor_user']) for e in related_pay)} to …{new_last4}."
+                        f"Bank details changed for vendor {vendor}. "
+                        + (f"Recorded account endings changed from {old_last4} to {new_last4}. " if old_last4 and new_last4 else "")
+                        + (f"Invoice {inv_num}. " if inv_num else "")
+                        + (f"Payment {curr} {amt}. " if related_pay else "")
+                        + (f"Payment recorded under {', '.join(approvers)}." if approvers else "Payment approval requires verification.")
                     ),
                     thresholds_hit=["flagged_session_bank_change", "payment_released_to_new_account"],
                     benign_alternatives="Dual-control approver may have received out-of-band phone verification; confirm with d.ivanov & vendor.",
@@ -1961,6 +1985,7 @@ def run_detection_rules(
     # ------------------------------------------------------------------
     # R27: Defender-process failures & S22 response context
     # ------------------------------------------------------------------
+    routine_alerts = []
     if enabled("R27"):
         suppressed_evts = [
             e for e in distinct
@@ -1969,6 +1994,9 @@ def run_detection_rules(
         for alert in suppressed_evts:
             rule = alert["fields"].get("rule") or "unknown rule"
             stage = {"KERBEROAST_RC4": "S6-Kerberoast", "NTLM_ADMIN_FROM_VPN": "S10-PassTheHash"}.get(rule)
+            if not stage and (mapped or rule not in {"LSASS_ACCESS", "RARE_OAUTH_CONSENT"}):
+                routine_alerts.append(dict(_ev_ref(alert), rule=rule, entity=alert["fields"].get("entity")))
+                continue
             reason = alert["fields"].get("reason") or "no reason recorded"
             findings.append(
                 _make_finding(
@@ -2068,9 +2096,10 @@ def run_detection_rules(
                 thresholds_hit=list(attributes), explained_by=ticket, matched_attributes=list(attributes),
                 benign_alternatives="Verify the ticket approval and documented scope with the owner.",
             ))
-        for title, group, reason in mapped_activity(distinct, leases, corp_domains):
+        for title, group, reason in mapped_activity(distinct, leases, corp_domains, flagged_external_ips, header_metadata):
             findings.append(_make_finding(
-                rule_id="AUDIT_CORRELATION", stage_hint=title, title=title, label="malicious",
+                rule_id="AUDIT_CORRELATION", stage_hint=title, title=title,
+                label="context" if "automatically closed" in title else "malicious",
                 mitre_attack="", confidence="MEDIUM", severity="MEDIUM", events=group,
                 rationale=reason, thresholds_hit=["corroborated audit evidence"],
                 benign_alternatives="Verify the activity and any authorization with the relevant system owner.",
@@ -2078,6 +2107,8 @@ def run_detection_rules(
                     "users": sorted({e["aliases"]["actor_user"] for e in group if e["aliases"].get("actor_user")}),
                     "hosts": sorted({e["aliases"]["host"] for e in group if e["aliases"].get("host")}),
                     "ips": sorted({e["aliases"]["src_addr"] for e in group if e["aliases"].get("src_addr")}),
+                    "destination_ips": sorted({e["aliases"]["dst_addr"] for e in group if e["aliases"].get("dst_addr")}),
+                    "domains": sorted({_url_host(str(e["fields"].get("url") or "")) for e in group if e["fields"].get("url")} - {""}),
                 },
             ))
 
@@ -2085,7 +2116,7 @@ def run_detection_rules(
     if mapped:
         recognized_pairs.update({
             ("Mail-Audit", "APP_CONSENT_GRANTED"), ("File-Audit", "FILE_COPY"), ("BACKUP", "BACKUP_JOB"),
-            ("EDR", "SERVICE_INSTALL"),
+            ("EDR", "SERVICE_INSTALL"), ("File-Audit", "FILE_READ"),
         })
     evasion_types = {"CONFIG_CHANGE", "AV_EXCLUSION_ADDED", "EVENT_LOG_CLEARED"}
     if enabled("R18"):
@@ -2095,23 +2126,88 @@ def run_detection_rules(
         from app.services.generic_detection_service import detect_generic
 
         covered = {event_id for finding in findings for event_id in finding["event_ids"]}
-        for title, group, context in detect_generic(distinct, covered, header_metadata):
-            explanation, attributes = context or (None, ())
-            findings.append(_make_finding(
-                rule_id="GENERIC", stage_hint=title, title=title, label="explained" if explanation else "malicious",
-                mitre_attack="", confidence="LOW", severity="INFO" if explanation else "LOW", events=group,
-                rationale=explanation or f"Behavioral pattern in {len(group)} records.", explained_by=explanation,
-                matched_attributes=list(attributes),
-                thresholds_hit=[title],
+        for item in detect_generic(distinct, covered, header_metadata, (rcfg.get("GENERIC") or {}).get("min_transfer_mb", 1000)):
+            explanation, attributes = item["context"] or (None, ())
+            finding = _make_finding(
+                rule_id="GENERIC", stage_hint=item["title"], title=item["title"],
+                label="explained" if explanation else "malicious",
+                mitre_attack=item["technique"], confidence="LOW" if explanation else "MEDIUM",
+                severity=item["severity"], events=item["events"],
+                rationale=explanation or item["rationale"], explained_by=explanation,
+                matched_attributes=list(attributes), thresholds_hit=[item["title"]],
                 benign_alternatives="Verify scheduled workloads, approved changes, and normal account activity.",
-                entities={
-                    "users": sorted({event["aliases"]["actor_user"] for event in group if event["aliases"].get("actor_user")}),
-                    "hosts": sorted({event["aliases"]["host"] for event in group if event["aliases"].get("host")}),
-                    "ips": sorted({event["aliases"]["src_addr"] for event in group if event["aliases"].get("src_addr")}),
-                },
-            ))
+                entities=item["entities"], metrics=item["metrics"],
+            )
+            finding["tactic"] = item["tactic"]
+            findings.append(finding)
+            if item["title"] == "Large chunked outbound transfer":
+                r22_exfil_total_bytes += item["metrics"]["bytes_out"]
+                r22_exfil_chunks += len(item["events"])
+
+    corroborated_alerts = {
+        ref["event_id"] for f in findings if f["label"] == "context"
+        for ref in f["event_refs"] if ref["source"] == "SIEM"
+    }
+    by_id = {event["event_id"]: event for event in distinct}
+    remaining_alerts = []
+    for alert in routine_alerts:
+        if alert["event_id"] in corroborated_alerts:
+            continue
+        event = by_id[alert["event_id"]]
+        entity = str(alert.get("entity") or "").casefold()
+        message = str(event["fields"].get("message") or event.get("message") or "").strip().casefold()
+        matches = [
+            finding for finding in findings if entity and message != "routine"
+            and finding["label"] == "malicious" and finding["severity"] in {"MEDIUM", "HIGH", "CRITICAL"}
+            and any(
+                entity in {str(ref.get(key) or "").casefold() for key in ("user", "host", "src_addr", "dst")}
+                and ref["event_id"] in by_id
+                and abs(_ev_time(event) - _ev_time(by_id[ref["event_id"]])) <= timedelta(minutes=10)
+                for ref in finding["event_refs"]
+            )
+        ]
+        if not matches:
+            remaining_alerts.append(alert)
+            continue
+        match = min(matches, key=lambda f: {"CRITICAL": 0, "HIGH": 1, "MEDIUM": 2}[f["severity"]])
+        findings.append(_make_finding(
+            rule_id="R27", stage_hint="Control review", title=f"Corroborated SIEM closure for {alert['rule']}",
+            label="context", mitre_attack=match["mitre_attack"], confidence=match["confidence"],
+            severity=match["severity"], events=[event],
+            rationale=f"The closure shares an entity and a ten-minute window with {match['title']}.",
+            thresholds_hit=["entity_match", "time_match"],
+            benign_alternatives="Verify the suppression policy and the underlying activity independently.",
+        ))
+    routine_alerts = remaining_alerts
+    if mapped:
+        from bisect import bisect_left, bisect_right
+
+        by_entity = defaultdict(list)
+        by_event_id = {e["event_id"]: e for e in distinct}
+        for event in distinct:
+            for key in ("actor_user", "host", "src_addr"):
+                if value := event["aliases"].get(key):
+                    by_entity[key, value].append((_ev_time(event), event["event_id"]))
+        for finding in findings:
+            if finding["label"] != "malicious":
+                continue
+            cited = set(finding["event_ids"])
+            related = set()
+            for eid in cited:
+                if not (event := by_event_id.get(eid)):
+                    continue
+                dt = _ev_time(event)
+                for key in ("actor_user", "host", "src_addr"):
+                    if not (value := event["aliases"].get(key)):
+                        continue
+                    rows = by_entity[key, value]
+                    lo = bisect_left(rows, dt - timedelta(minutes=2), key=lambda row: row[0])
+                    hi = bisect_right(rows, dt + timedelta(minutes=2), key=lambda row: row[0])
+                    related.update(other for _, other in rows[lo:hi] if other not in cited)
+            finding["related_event_ids"] = sorted(related)
     return {
         "recognized_pairs": recognized_pairs,
+        "routine_alerts": routine_alerts,
         "findings": findings,
         "silence_gaps": silence_gaps,
         "summary_metrics": {

@@ -237,13 +237,24 @@ def build_structured_gaps(
     if r25_fraud:
         fraud = summary_metrics.get("fraud") or {}
         r25_eids = sorted({eid for f in detection_findings if f["rule"] == "R25" for eid in f["event_ids"]})
+        qualifiers = [str(fraud["vendor"])] if fraud.get("vendor") else []
+        if fraud.get("invoice"):
+            qualifiers.append(f"invoice {fraud['invoice']}")
+        detail = " (" + ", ".join(qualifiers) + ")" if qualifiers else ""
+        references = [
+            f"{label} {value}" for label, value in (
+                ("bank change", fraud.get("bank_change_event_id")),
+                ("approval", fraud.get("approval_event_id")),
+                ("payment", ", ".join(fraud.get("payment_event_ids", []))),
+                ("released by", ", ".join(fraud.get("released_by", []))),
+            ) if value
+        ]
         add_gap(
             category="MISSING_TRANSACTION_CONFIRMATION",
-            title=f"Payment/bank-change events lack corroborating authorisation record ({fraud.get('vendor','')}, invoice {fraud.get('invoice','')})",
+            title="Payment/bank-change events lack corroborating authorisation record" + detail,
             description=(
-                f"ERP bank-change ({fraud.get('bank_change_event_id')}), approval ({fraud.get('approval_event_id')}), "
-                f"and payment events ({', '.join(fraud.get('payment_event_ids', []))}) for {fraud.get('currency','')} "
-                f"{fraud.get('amount','')} lack independent out-of-band vendor callback verification and bank SWIFT/ACH settlement receipt."
+                "Independent vendor callback verification and bank settlement evidence are missing."
+                + (" Recorded references: " + "; ".join(references) + "." if references else "")
             ),
             severity="HIGH",
             expected_type="Out-of-band vendor verification record, signed bank-change form & wire settlement confirmation",
@@ -689,7 +700,7 @@ def run_structured_log_pipeline(
             domain=", ".join(ent.get("domains", [])), rule=", ".join(ent.get("rules", [])),
             host=", ".join(ent.get("hosts", [])) or ref.get("host") or "the endpoint",
             dst=next((e["dst"] for e in f["event_refs"] if e.get("dst")), "the destination"),
-            invoice=ent.get("invoice", ""), event=ref["event_id"], time=(f["time_start"] or "")[:19])
+            invoice=ent.get("invoice") or "reference for this payment", event=ref["event_id"], time=(f["time_start"] or "")[:19])
         if f["label"] != "explained":
             merged.append(f)
             continue
@@ -742,7 +753,7 @@ def run_structured_log_pipeline(
     has_high_skew = any(s.get("confidence") == "HIGH" for s in clock["skew_findings"])
     unver_cnt = len(clock.get("unverified_host_sources", []))
     clock_conf = round(max(0.4, (0.95 if has_high_skew else 0.70) - 0.15 * unver_cnt), 3)
-    primary_sources = sorted({src for c in correlations for src in c["sources"]})
+    primary_sources = hypotheses[0].get("sources", []) if hypotheses else []
 
     # Convert leases to JSON-safe dicts
     leases_json = [
@@ -797,6 +808,7 @@ def run_structured_log_pipeline(
             for c in contexts
         ],
         "findings": det["findings"],
+        "routine_alerts": det["routine_alerts"],
         "silence_gaps": det["silence_gaps"],
         "correlations": correlations,
         "hypotheses": hypotheses,

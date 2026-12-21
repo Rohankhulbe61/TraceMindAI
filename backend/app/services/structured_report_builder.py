@@ -219,8 +219,9 @@ def build_structured_investigation_pdf(
     story.append(NextPageTemplate("interior"))
     story.append(PageBreak())
     story.append(sub_heading("Contents", styles))
+    routine_alerts = sa.get("routine_alerts", [])
     optional_sections = {3: bool(mal_findings or ctx_findings), 4: bool(exp_findings),
-                         7: bool(correlations or hypotheses), 10: bool(series_aggs)}
+                         7: bool(correlations or hypotheses), 10: bool(series_aggs or routine_alerts)}
     for number, title in enumerate(STRUCTURED_OUTLINE, 1):
         if not optional_sections.get(number, True):
             continue
@@ -269,6 +270,8 @@ def build_structured_investigation_pdf(
         ):
             if fraud.get(key):
                 payment.append(f"{label} {fraud[key]}")
+        if fraud.get("released_by"):
+            payment.append("Released by " + ", ".join(fraud["released_by"]))
         exec_tbl.append([
             plain_para("Payment under review", styles["table_key"]),
             plain_para(" | ".join(payment), styles["table_cell"]),
@@ -302,8 +305,11 @@ def build_structured_investigation_pdf(
     for f in ranked_mal:
         eids = f.get("event_ids") or []
         eid_disp = ", ".join(eids[:10]) + (f" ... (+{len(eids)-10} more; see Appendix CSV)" if len(eids) > 10 else "")
+        rule_details = [f["rule"], f.get("tactic") or f["stage_hint"]]
+        if f["mitre_attack"]:
+            rule_details.append(f["mitre_attack"])
         pairs = [
-            ("Rule / Stage / ATT&CK", f"{f['rule']} | {f['stage_hint']} | {f['mitre_attack']} | Events: {f['event_count']}"),
+            ("Rule / Stage / ATT&CK", " | ".join(rule_details + [f"Events: {f['event_count']}"])),
             ("Time Span (Corrected UTC)", f"{_fmt_iso_short(f.get('time_start'))} to {_fmt_iso_short(f.get('time_end'))}"),
             ("Cited Event IDs", eid_disp),
             ("Rationale", f["rationale"]),
@@ -311,6 +317,9 @@ def build_structured_investigation_pdf(
             ("Alternative / Counter Context", f.get("benign_alternatives") or ""),
             ("Review Status", decisions.get(f["id"], "PENDING")),
         ]
+        if related := f.get("related_event_ids"):
+            sample = ", ".join(related[:5])
+            pairs.append(("Related Event IDs", sample + (f" (+{len(related) - 5} more)" if len(related) > 5 else "")))
         story.append(finding_card(f"[{f['id']}] {f['title']}", f"{f['confidence']} | {f['severity']}", resolve_semantic_key(f["severity"]), pairs, styles))
 
     if ctx_findings:
@@ -583,7 +592,7 @@ def build_structured_investigation_pdf(
                     h.get("confidence", "HIGH"),
                     "info",
                     [
-                        ("Stages Covered", f"{h['stage_count']}: {', '.join(h['stages_covered'])}"),
+                        ("Stages Covered", f"{h['stage_count']} observations | " + ", ".join(h.get("tactics_covered") or h["stages_covered"])),
                         ("Summary", clip_clean(h["explanation"], 450)),
                         ("Unverified Assumptions", "; ".join(h.get("unverified_assumptions") or [])),
                         ("Guilt Probability", "False (investigative hypothesis for human examination only)"),
@@ -666,7 +675,12 @@ def build_structured_investigation_pdf(
                     plain_para(clip_clean(s["description"], 120), styles["table_cell"]),
                 ]
             )
-        story.append(styled_table(ser_rows, [28.0, 24.0, 14.0, 32.0, 32.0, 48.0], styles))
+        if series_aggs:
+            story.append(styled_table(ser_rows, [28.0, 24.0, 14.0, 32.0, 32.0, 48.0], styles))
+        if routine_alerts:
+            story.append(sub_heading(f"SIEM closures without corroboration ({len(routine_alerts)})", styles))
+            for alert in routine_alerts[:50]:
+                story.append(plain_para(" | ".join(str(alert[key]) for key in ("event_id", "rule", "entity") if alert.get(key)), styles["body_compact"]))
 
 
     story.append(Spacer(1, 3 * mm))

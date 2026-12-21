@@ -33,7 +33,7 @@ def _destination_domain(event):
         return ""
 
 
-def detect_generic(events, covered, header):
+def _detect_patterns(events, covered, header, min_transfer_bytes):
     from ipaddress import ip_network
 
     internal = [ip_network(cidr, strict=False) for cidr in (
@@ -80,12 +80,12 @@ def detect_generic(events, covered, header):
         if typ == "mfa_push" and user and src:
             pushes[user, src].append(event)
         if typ == "account_created" and user:
-            accounts[user] = event
+            accounts[str(fields.get("target_user") or user)] = event
         group = str(fields.get("group") or fields.get("group_name") or "")
-        if typ in {"group_add", "group_member_added"} and user in accounts and re.search(
+        if typ in {"group_add", "group_member_added"} and (target := str(fields.get("target_user") or user)) in accounts and re.search(
             r"admin|privileg|backup operators", group, re.I
-        ) and dt - _ev_time(accounts[user]) <= timedelta(hours=1):
-            yield "New account added to a privileged group", [accounts[user], event], None
+        ) and dt - _ev_time(accounts[target]) <= timedelta(hours=1):
+            yield "New account added to a privileged group", [accounts[target], event], None
         cmd = str(fields.get("cmd") or fields.get("command_line") or fields.get("cmdline") or "")
         if typ in {"log_cleared", "tamper"} or re.search(
             r"wevtutil\s+(?:cl|clear-log)\b|vssadmin\s+delete\s+shadows|DisableRealtimeMonitoring(?:\s+\$?true|=1)",
@@ -105,7 +105,7 @@ def detect_generic(events, covered, header):
         chunks = [event for event in group if _number(event["fields"].get("bytes_out")) >= 1_000_000]
         if destinations[dst] <= 2 and len(chunks) >= 8 and sum(
             _number(event["fields"].get("bytes_out")) for event in chunks
-        ) >= 1_000_000_000:
+        ) >= min_transfer_bytes:
             days = Counter(_ev_time(event).date() for event in chunks)
             domains = {_destination_domain(event) for event in chunks}
             if len(days) >= 3 and len(set(days.values())) == 1 and len(domains) == 1:
@@ -134,7 +134,8 @@ def detect_generic(events, covered, header):
                 start = _ev_time(group[0]) - timedelta(minutes=5)
                 end = _ev_time(group[-1]) + timedelta(minutes=5)
                 queries = [e for e in dns.get((src, domain), ()) if start <= _ev_time(e) <= end]
-                yield "Periodic outbound connections", group + queries, None
+                if destinations[dst] <= 2:
+                    yield "Periodic outbound connections", group + queries, None
 
     for source, failures in auth.items():
         users = Counter(event["aliases"]["actor_user"] for event in failures)
@@ -165,3 +166,59 @@ def detect_generic(events, covered, header):
     for group in renames.values():
         if len(group) >= 10 and _ev_time(group[-1]) - _ev_time(group[0]) <= timedelta(hours=1):
             yield "Bulk renames to a new extension", group, None
+
+_PATTERN_RISK = {
+    "Periodic outbound connections": ("HIGH", "Command and Control", "T1071.001"),
+    "Large chunked outbound transfer": ("HIGH", "Exfiltration", "T1567"),
+    "Bulk renames to a new extension": ("HIGH", "Impact", "T1486"),
+    "New account added to a privileged group": ("HIGH", "Privilege Escalation", "T1098"),
+    "Log, snapshot, or protection change": ("HIGH", "Defense Evasion", "T1070.001"),
+    "Authentication failures across many accounts": ("MEDIUM", "Credential Access", "T1110.003"),
+    "MFA push burst followed by successful authentication": ("HIGH", "Credential Access", "T1621"),
+    "Rapid change in authentication geography or network": ("MEDIUM", "Initial Access", "T1078"),
+    "Repeated authentication outside business hours": ("LOW", "Initial Access", "T1078"),
+}
+
+
+def detect_generic(events, covered, header, min_transfer_mb=1000):
+    for title, group, context in _detect_patterns(events, covered, header, min_transfer_mb * 1_000_000):
+        severity, tactic, technique = ("INFO", "", "") if context else _PATTERN_RISK[title]
+        if title == "Log, snapshot, or protection change":
+            fields = group[0]["fields"]
+            command = str(fields.get("cmdline") or fields.get("cmd") or fields.get("command_line") or "").lower()
+            if "vssadmin" in command:
+                tactic, technique = "Impact", "T1490"
+            elif "disablerealtimemonitoring" in command or fields.get("change"):
+                technique = "T1562.001"
+        entities = {
+            name: sorted({e["aliases"][key] for e in group if e["aliases"].get(key)})
+            for name, key in (("actor_ips", "src_addr"), ("destination_ips", "dst_addr"),
+                              ("users", "actor_user"), ("hosts", "host"))
+        }
+        if title == "New account added to a privileged group":
+            entities["users"] = sorted({str(e["fields"].get("target_user") or e["aliases"].get("actor_user"))
+                                       for e in group if e["fields"].get("target_user") or e["aliases"].get("actor_user")})
+        entities["domains"] = sorted({domain for e in group if (domain := _destination_domain(e)) and not _is_address(domain)})
+        entities["ips"] = sorted(set(entities["actor_ips"] + entities["destination_ips"]))
+        total = sum(_number(e["fields"].get("bytes_out")) for e in group)
+        details = [
+            f"{name}: {', '.join(values)}" for key, name in (
+                ("actor_ips", "Sources"), ("destination_ips", "Destinations"), ("domains", "Domains"),
+                ("users", "Accounts"), ("hosts", "Hosts"),
+            ) if (values := entities[key])
+        ]
+        if total:
+            details.append(f"Outbound volume: {total:,} bytes ({total / 1e9:.2f} GB)")
+        yield {
+            "title": title, "events": group, "context": context, "severity": severity, "tactic": tactic,
+            "technique": technique, "entities": entities, "metrics": {"bytes_out": total},
+            "rationale": f"{title} across {len(group)} records." + (" " + ". ".join(details) + "." if details else ""),
+        }
+
+
+def _is_address(value):
+    try:
+        ip_address(value)
+        return True
+    except ValueError:
+        return False
