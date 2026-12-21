@@ -499,6 +499,8 @@ class ReadinessAssessment(Base):
         if self.uncapped_level == self.readiness_level:
             return None
         factors = self.factors_json or {}
+        if factors.get("incomplete_schema"):
+            return "incomplete schema coverage"
         if not factors.get("evidence_files_count"):
             return "no evidence files"
         if factors.get("high_severity_open_gaps", 0) >= 2:

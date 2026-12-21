@@ -122,6 +122,12 @@ def compute_readiness_assessment(
         if level == "READY_FOR_REVIEW":
             level = "REVIEW_RECOMMENDED"
 
+    coverage = (structured_inputs or {}).get("schema_coverage")
+    incomplete_schema = coverage is not None and min(coverage["event_share"], coverage["pair_share"]) < .60
+    if incomplete_schema:
+        level = "SIGNIFICANT_EVIDENCE_GAPS"
+        score = min(score, 54.0)
+
     label_map = {
         "READY_FOR_REVIEW": "Ready for review",
         "REVIEW_RECOMMENDED": "Review recommended",
@@ -142,6 +148,7 @@ def compute_readiness_assessment(
 
     factors: Dict[str, Any] = {
         "evidence_files_count": total_files,
+        "incomplete_schema": incomplete_schema,
         "findings_total": total_findings,
         "findings_reviewed": reviewed_findings,
         "findings_verified_ratio": round(verified_ratio, 3),

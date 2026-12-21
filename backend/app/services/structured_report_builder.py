@@ -131,7 +131,7 @@ def build_structured_investigation_pdf(
     span_str = (
         f"{_fmt_iso_short(primary_hyp.get('time_start'))} to {_fmt_iso_short(primary_hyp.get('time_end'))} UTC"
         if primary_hyp.get("time_start")
-        else "See timeline"
+        else ""
     )
 
     # =========================================================================
@@ -155,9 +155,24 @@ def build_structured_investigation_pdf(
     totals = Counter(decisions.values())
     review_summary = " | ".join(f"{status} {totals[status]}" for status in
                                 ("PENDING", "ACCEPTED", "REJECTED", "INCONCLUSIVE"))
-    draft = f"DRAFT - {totals['PENDING']} findings pending review" if totals["PENDING"] else "Review complete"
-    score_text = "Not computed"
-    if readiness:
+    draft = (
+        f"DRAFT - {totals['PENDING']} findings pending review" if totals["PENDING"]
+        else "Review complete" if decisions else "No findings to review"
+    )
+    coverage = sa.get("schema_coverage")
+    incomplete = coverage is not None and min(coverage["event_share"], coverage["pair_share"]) < .60
+    if incomplete:
+        unknown = coverage["unrecognized"]
+        story.append(plain_para(
+            f"ANALYSIS INCOMPLETE — {len(unknown)} of {coverage['pair_count']} source/type combinations are not recognised",
+            styles["body"],
+        ))
+        story.append(plain_para(
+            ", ".join(f"{row['source']}/{row['type']} ({row['event_count']})" for row in unknown),
+            styles["body_compact"],
+        ))
+    score_text = "N/A" if incomplete else "Not computed"
+    if readiness and not incomplete:
         score_text = f"{readiness.readiness_score:.1f}/100 - "
         if readiness.capped_by:
             raw = readiness.uncapped_level.replace("_", " ").capitalize()
@@ -168,7 +183,7 @@ def build_structured_investigation_pdf(
         ("REVIEW STATUS", draft),
         ("INVESTIGATION ID", investigation.id),
         ("DATASET / CASE REF", sa.get("dataset_id") or investigation.id),
-        ("INCIDENT SPAN (CORRECTED UTC)", span_str),
+        *([("INCIDENT SPAN (CORRECTED UTC)", span_str)] if span_str else []),
         ("RECORDS PARSED", f"{sa.get('total_event_lines', 0)} lines ({sa.get('distinct_event_count', 0)} distinct, {sa.get('duplicate_count', 0)} exact duplicates)"),
         ("INVESTIGATOR", f"{inv_owner} | {inv_role}"),
         ("GENERATED (UTC)", _fmt_utc(generated_at)),
@@ -204,7 +219,11 @@ def build_structured_investigation_pdf(
     story.append(NextPageTemplate("interior"))
     story.append(PageBreak())
     story.append(sub_heading("Contents", styles))
+    optional_sections = {3: bool(mal_findings or ctx_findings), 4: bool(exp_findings),
+                         7: bool(correlations or hypotheses), 10: bool(series_aggs)}
     for number, title in enumerate(STRUCTURED_OUTLINE, 1):
+        if not optional_sections.get(number, True):
+            continue
         story.append(plain_para(f"{number}. {title}", styles["body_compact"]))
     story.append(Spacer(1, 5 * mm))
 
@@ -215,7 +234,8 @@ def build_structured_investigation_pdf(
     ent_sum = primary_hyp.get("entities") or {}
     story.append(
         plain_para(
-            f"The primary hypothesis spans {span_str} and covers {primary_hyp.get('stage_count', 0)} stages. "
+            (f"The primary hypothesis spans {span_str} and covers {primary_hyp['stage_count']} stages. "
+             if primary_hyp.get("stage_count") else "") +
             f"The analysis identified {len(mal_findings)} potential threats, {len(ctx_findings)} contextual findings "
             f"and {len(correlations)} cross-source correlations. "
             "Review the cited records and alternative explanations before attributing activity to an individual.",
@@ -227,15 +247,32 @@ def build_structured_investigation_pdf(
     exec_tbl = [
         [plain_para("Dimension", styles["table_hdr"]), plain_para("Summary", styles["table_hdr"])],
         [plain_para("Human review status", styles["table_key"]), plain_para(draft + " | " + review_summary, styles["table_cell"])],
-        [plain_para("Potentially compromised accounts", styles["table_key"]), plain_para(", ".join(ent_sum.get("compromised_accounts") or []) or "None", styles["table_cell"])],
-        [plain_para("Targeted accounts", styles["table_key"]), plain_para(", ".join(ent_sum.get("targeted_accounts") or []) or "None", styles["table_cell"])],
-        [plain_para("Affected Hosts", styles["table_key"]), plain_para(", ".join(ent_sum.get("hosts") or []) or "None", styles["table_cell"])],
-        [plain_para("Key IOC IPs", styles["table_key"]), plain_para(", ".join(ent_sum.get("iocs_ips") or []) or "None", styles["table_cell"])],
-        [plain_para("Key IOC Domains", styles["table_key"]), plain_para(", ".join(ent_sum.get("iocs_domains") or []) or "None", styles["table_cell"])],
-        [plain_para("Estimated Impact", styles["table_key"]), plain_para(f"Data transferred: {exfil_bytes:,} bytes ({exfil_chunks} chunks) | Payment under review: {fraud.get('currency','USD')} {fraud.get('amount','0.00')} (vendor {fraud.get('vendor','')}, invoice {fraud.get('invoice','')}, acct …{fraud.get('old_acct_last4','')} -> …{fraud.get('new_acct_last4','')})", styles["table_cell"])],
+        *[
+            [plain_para(label, styles["table_key"]), plain_para(", ".join(ent_sum[key]), styles["table_cell"])]
+            for key, label in (
+                ("compromised_accounts", "Potentially compromised accounts"),
+                ("targeted_accounts", "Targeted accounts"),
+                ("hosts", "Affected Hosts"), ("iocs_ips", "Key IOC IPs"), ("iocs_domains", "Key IOC Domains"),
+            ) if ent_sum.get(key)
+        ],
         [plain_para("Quality / Clock / Gaps", styles["table_key"]), plain_para(f"{len(q_findings)} data-quality defect(s) | {len(skew_findings)} clock finding(s) | {len(late_findings)} late-ingest batch(es) | {len(gaps)} actionable gap(s)", styles["table_cell"])],
         [plain_para("Readiness Score", styles["table_key"]), plain_para(score_text, styles["table_cell"])],
     ]
+    if exfil_bytes:
+        exec_tbl.append([plain_para("Data transferred", styles["table_key"]),
+                         plain_para(f"{exfil_bytes:,} bytes ({exfil_chunks} chunks)", styles["table_cell"])])
+    if fraud.get("amount"):
+        payment = [" ".join(str(fraud[key]) for key in ("currency", "amount") if fraud.get(key))]
+        for key, label in (
+            ("vendor", "Vendor"), ("invoice", "Invoice"),
+            ("old_acct_last4", "Previous account ending"), ("new_acct_last4", "New account ending"),
+        ):
+            if fraud.get(key):
+                payment.append(f"{label} {fraud[key]}")
+        exec_tbl.append([
+            plain_para("Payment under review", styles["table_key"]),
+            plain_para(" | ".join(payment), styles["table_cell"]),
+        ])
     story.append(styled_table(exec_tbl, [42.0, 136.0], styles))
     story.append(Spacer(1, 3 * mm))
 
@@ -290,81 +327,83 @@ def build_structured_investigation_pdf(
     # =========================================================================
     # SECTION 3 — RECONSTRUCTED INCIDENT TIMELINE (<=100 ROWS, RAW VS CORRECTED)
     # =========================================================================
-    story.extend(section_heading("3", STRUCTURED_OUTLINE[2], styles))
-    key_timeline_rows = []
-    for f in ranked_mal + ctx_findings:
-        refs = sorted(f.get("event_refs") or [], key=lambda r: r.get("ts_corrected_utc") or "")
-        # Take concise representative events for bulk series (first & last) to stay <=100 rows
-        pick = [refs[0], refs[-1]] if len(refs) > 4 else refs
-        for r in pick:
-            key_timeline_rows.append(
-                (
-                    r.get("ts_corrected_utc") or "",
-                    r.get("ts_raw") or "",
-                    f["stage_hint"],
-                    r.get("source") or "",
-                    f"{r.get('event_id')} ({r.get('type')})",
-                    clip_clean(f["title"] if len(refs) <= 4 else f"[{len(refs)}x series] {f['title']}", 110),
+    if optional_sections[3]:
+        story.extend(section_heading("3", STRUCTURED_OUTLINE[2], styles))
+        key_timeline_rows = []
+        for f in ranked_mal + ctx_findings:
+            refs = sorted(f.get("event_refs") or [], key=lambda r: r.get("ts_corrected_utc") or "")
+            # Take concise representative events for bulk series (first & last) to stay <=100 rows
+            pick = [refs[0], refs[-1]] if len(refs) > 4 else refs
+            for r in pick:
+                key_timeline_rows.append(
+                    (
+                        r.get("ts_corrected_utc") or "",
+                        r.get("ts_raw") or "",
+                        f["stage_hint"],
+                        r.get("source") or "",
+                        f"{r.get('event_id')} ({r.get('type')})",
+                        clip_clean(f["title"] if len(refs) <= 4 else f"[{len(refs)}x series] {f['title']}", 110),
+                    )
                 )
-            )
-    key_timeline_rows.sort(key=lambda x: x[0])
-    key_timeline_rows = key_timeline_rows[:95]
+        key_timeline_rows.sort(key=lambda x: x[0])
+        key_timeline_rows = key_timeline_rows[:95]
 
-    tl_rows = [
-        [
-            plain_para("Corrected UTC", styles["table_hdr"]),
-            plain_para("Recorded Raw", styles["table_hdr"]),
-            plain_para("Phase / Stage", styles["table_hdr"]),
-            plain_para("Source", styles["table_hdr"]),
-            plain_para("Event ID & Type", styles["table_hdr"]),
-            plain_para("Summary", styles["table_hdr"]),
-        ]
-    ]
-    for corr_iso, raw_ts, stg, src, eid_t, summ in key_timeline_rows:
-        tl_rows.append(
+        tl_rows = [
             [
-                plain_para(_fmt_iso_short(corr_iso), styles["mono_cell"]),
-                plain_para(clip_clean(raw_ts, 26), styles["mono_cell"]),
-                plain_para(stg, styles["table_cell"]),
-                plain_para(src, styles["table_cell"]),
-                plain_para(eid_t, styles["mono_cell"]),
-                plain_para(summ, styles["table_cell"]),
+                plain_para("Corrected UTC", styles["table_hdr"]),
+                plain_para("Recorded Raw", styles["table_hdr"]),
+                plain_para("Phase / Stage", styles["table_hdr"]),
+                plain_para("Source", styles["table_hdr"]),
+                plain_para("Event ID & Type", styles["table_hdr"]),
+                plain_para("Summary", styles["table_hdr"]),
             ]
-        )
-    story.append(styled_table(tl_rows, [25, 27, 32, 23, 32, 39], styles))
+        ]
+        for corr_iso, raw_ts, stg, src, eid_t, summ in key_timeline_rows:
+            tl_rows.append(
+                [
+                    plain_para(_fmt_iso_short(corr_iso), styles["mono_cell"]),
+                    plain_para(clip_clean(raw_ts, 26), styles["mono_cell"]),
+                    plain_para(stg, styles["table_cell"]),
+                    plain_para(src, styles["table_cell"]),
+                    plain_para(eid_t, styles["mono_cell"]),
+                    plain_para(summ, styles["table_cell"]),
+                ]
+            )
+        story.append(styled_table(tl_rows, [25, 27, 32, 23, 32, 39], styles))
 
     # =========================================================================
     # SECTION 4 — EXPLAINED-BY-CONTEXT TABLE (DECOYS)
     # =========================================================================
-    story.extend(section_heading("4", STRUCTURED_OUTLINE[3], styles))
-    story.append(
-        plain_para(
-            "Benign look-alike activity is separated from malicious findings. Events matched approved change tickets "
-            "only when >=3 attributes aligned (time-only matches never explain activity). Investigators may reject any explanation.",
-            styles["body_compact"],
+    if optional_sections[4]:
+        story.extend(section_heading("4", STRUCTURED_OUTLINE[3], styles))
+        story.append(
+            plain_para(
+                "Benign look-alike activity is separated from malicious findings. Events matched approved change tickets "
+                "only when >=3 attributes aligned (time-only matches never explain activity). Investigators may reject any explanation.",
+                styles["body_compact"],
+            )
         )
-    )
-    exp_rows = [
-        [
-            plain_para("Stage / Category", styles["table_hdr"]),
-            plain_para("Count", styles["table_hdr"]),
-            plain_para("Explained By", styles["table_hdr"]),
-            plain_para("Matching Attributes", styles["table_hdr"]),
-            plain_para("Rationale", styles["table_hdr"]),
-        ]
-    ]
-    for f in exp_findings:
-        tickets = [ref["event_id"] for ref in f["event_refs"] if ref["source"] == "ITSM"]
-        exp_rows.append(
+        exp_rows = [
             [
-                plain_para(f["stage_hint"], styles["table_key"]),
-                plain_para(str(f["event_count"]), styles["table_cell"]),
-                plain_para(" ".join([f.get("explained_by") or "Baseline", *tickets]), styles["table_cell"]),
-                plain_para(", ".join(f.get("matched_attributes") or []), styles["table_cell"]),
-                plain_para(clip_clean(f["rationale"], 180), styles["table_cell"]),
+                plain_para("Stage / Category", styles["table_hdr"]),
+                plain_para("Count", styles["table_hdr"]),
+                plain_para("Explained By", styles["table_hdr"]),
+                plain_para("Matching Attributes", styles["table_hdr"]),
+                plain_para("Rationale", styles["table_hdr"]),
             ]
-        )
-    story.append(styled_table(exp_rows, [29.0, 14.0, 39.0, 36.0, 60.0], styles))
+        ]
+        for f in exp_findings:
+            tickets = [ref["event_id"] for ref in f["event_refs"] if ref["source"] == "ITSM"]
+            exp_rows.append(
+                [
+                    plain_para(f["stage_hint"], styles["table_key"]),
+                    plain_para(str(f["event_count"]), styles["table_cell"]),
+                    plain_para(" ".join([f.get("explained_by") or "Baseline", *tickets]), styles["table_cell"]),
+                    plain_para(", ".join(f.get("matched_attributes") or []), styles["table_cell"]),
+                    plain_para(clip_clean(f["rationale"], 180), styles["table_cell"]),
+                ]
+            )
+        story.append(styled_table(exp_rows, [29.0, 14.0, 39.0, 36.0, 60.0], styles))
 
     # =========================================================================
     # SECTION 5 — EVIDENCE QUALITY & CLOCK FINDINGS
@@ -380,7 +419,13 @@ def build_structured_investigation_pdf(
             plain_para("Details", styles["table_hdr"]),
         ]
     ]
+    counts = Counter(q["kind"] for q in q_findings)
+    shown = Counter()
     for q in q_findings:
+        kind = q["kind"]
+        if shown[kind] >= 20:
+            continue
+        shown[kind] += 1
         q_rows.append(
             [
                 plain_para(q.get("event_id", ""), styles["mono_cell"]),
@@ -390,7 +435,11 @@ def build_structured_investigation_pdf(
                 plain_para(clip_clean(q.get("description", ""), 200), styles["table_cell"]),
             ]
         )
-    story.append(styled_table(q_rows, [26, 37, 14, 19, 82], styles))
+    if len(q_rows) > 1:
+        story.append(styled_table(q_rows, [26, 37, 14, 19, 82], styles))
+    for kind, count in sorted(counts.items()):
+        if count > shown[kind]:
+            story.append(plain_para(f"{kind}: showing {shown[kind]} of {count:,} items.", styles["body_compact"]))
 
     story.append(sub_heading("5.2 Clock-Skew, Unverified Clocks & Late Ingestion", styles))
     clk_rows = [
@@ -503,44 +552,45 @@ def build_structured_investigation_pdf(
     # =========================================================================
     # SECTION 7 — LEVEL 2 CORRELATIONS & LEVEL 3 HYPOTHESES
     # =========================================================================
-    story.extend(section_heading("7", STRUCTURED_OUTLINE[6], styles))
-    c_rows = [
-        [
-            plain_para("ID / Phase", styles["table_hdr"]),
-            plain_para("Sources", styles["table_hdr"]),
-            plain_para("Join Keys", styles["table_hdr"]),
-            plain_para("Score", styles["table_hdr"]),
-            plain_para("Explanation", styles["table_hdr"]),
-        ]
-    ]
-    for c in correlations:
-        c_rows.append(
+    if optional_sections[7]:
+        story.extend(section_heading("7", STRUCTURED_OUTLINE[6], styles))
+        c_rows = [
             [
-                plain_para(f"{c['id']}\n{c['phase']}", styles["mono_cell"]),
-                plain_para(", ".join(c["sources"]), styles["table_cell"]),
-                plain_para(", ".join(c["join_keys"]), styles["table_cell"]),
-                plain_para(f"{c['score']:.2f}", styles["table_cell"]),
-                plain_para(clip_clean(c["explanation"], 180), styles["table_cell"]),
+                plain_para("ID / Phase", styles["table_hdr"]),
+                plain_para("Sources", styles["table_hdr"]),
+                plain_para("Join Keys", styles["table_hdr"]),
+                plain_para("Score", styles["table_hdr"]),
+                plain_para("Explanation", styles["table_hdr"]),
             ]
-        )
-    story.append(styled_table(c_rows, [32.0, 30.0, 30.0, 14.0, 72.0], styles))
-    story.append(Spacer(1, 3 * mm))
-
-    for h in hypotheses:
-        story.append(
-            finding_card(
-                f"[{h['id']}] {h['title']}",
-                h.get("confidence", "HIGH"),
-                "info",
+        ]
+        for c in correlations:
+            c_rows.append(
                 [
-                    ("Stages Covered", f"{h['stage_count']}: {', '.join(h['stages_covered'])}"),
-                    ("Summary", clip_clean(h["explanation"], 450)),
-                    ("Unverified Assumptions", "; ".join(h.get("unverified_assumptions") or [])),
-                    ("Guilt Probability", "False (investigative hypothesis for human examination only)"),
-                ],
-                styles,
+                    plain_para(f"{c['id']}\n{c['phase']}", styles["mono_cell"]),
+                    plain_para(", ".join(c["sources"]), styles["table_cell"]),
+                    plain_para(", ".join(c["join_keys"]), styles["table_cell"]),
+                    plain_para(f"{c['score']:.2f}", styles["table_cell"]),
+                    plain_para(clip_clean(c["explanation"], 180), styles["table_cell"]),
+                ]
             )
-        )
+        story.append(styled_table(c_rows, [32.0, 30.0, 30.0, 14.0, 72.0], styles))
+        story.append(Spacer(1, 3 * mm))
+
+        for h in hypotheses:
+            story.append(
+                finding_card(
+                    f"[{h['id']}] {h['title']}",
+                    h.get("confidence", "HIGH"),
+                    "info",
+                    [
+                        ("Stages Covered", f"{h['stage_count']}: {', '.join(h['stages_covered'])}"),
+                        ("Summary", clip_clean(h["explanation"], 450)),
+                        ("Unverified Assumptions", "; ".join(h.get("unverified_assumptions") or [])),
+                        ("Guilt Probability", "False (investigative hypothesis for human examination only)"),
+                    ],
+                    styles,
+                )
+            )
 
     # =========================================================================
     # SECTION 8 — READINESS SCORE & METHODOLOGY
@@ -552,7 +602,7 @@ def build_structured_investigation_pdf(
             story.append(plain_para(text, styles["body_compact"]))
     story.extend(section_heading("8", STRUCTURED_OUTLINE[7], styles))
     ri = sa.get("readiness_inputs", {})
-    if readiness:
+    if readiness and not incomplete:
         rd_pairs = [
             ("Readiness Score", score_text),
             ("Parse Success Rate", f"{ri.get('parse_success_rate', 0.0)*100:.1f}%"),
@@ -586,36 +636,38 @@ def build_structured_investigation_pdf(
                 _fmt_utc(finding.reviewed_at), finding.reviewer_notes or "-")])
     if len(rows) > 1:
         story.append(styled_table(rows, [33, 26, 35, 31, 53], styles))
-    story.extend(section_heading("10", STRUCTURED_OUTLINE[9], styles))
-    story.append(
-        plain_para(
-            f"Repetitive event series are collapsed below to prevent multi-hundred-page bloat. "
-            f"Every individual member event ID is exported once to the companion CSV file: {csv_path.name}.",
-            styles["body_compact"],
+    if optional_sections[10]:
+        story.extend(section_heading("10", STRUCTURED_OUTLINE[9], styles))
+        story.append(
+            plain_para(
+                f"Repetitive event series are collapsed below to prevent multi-hundred-page bloat. "
+                f"Every individual member event ID is exported once to the companion CSV file: {csv_path.name}.",
+                styles["body_compact"],
+            )
         )
-    )
-    ser_rows = [
-        [
-            plain_para("Series ID", styles["table_hdr"]),
-            plain_para("Label / Rule", styles["table_hdr"]),
-            plain_para("Count", styles["table_hdr"]),
-            plain_para("First .. Last Event", styles["table_hdr"]),
-            plain_para("Time Span (UTC)", styles["table_hdr"]),
-            plain_para("Description", styles["table_hdr"]),
-        ]
-    ]
-    for s in series_aggs:
-        ser_rows.append(
+        ser_rows = [
             [
-                plain_para(s["series_id"], styles["mono_cell"]),
-                plain_para(f"{s['label']} ({s['rule']})", styles["table_cell"]),
-                plain_para(str(s["event_count"]), styles["table_cell"]),
-                plain_para(f"{s['first_event_id']} .. {s['last_event_id']}", styles["mono_cell"]),
-                plain_para(f"{_fmt_iso_short(s['time_start'])}\n{_fmt_iso_short(s['time_end'])}", styles["mono_cell"]),
-                plain_para(clip_clean(s["description"], 120), styles["table_cell"]),
+                plain_para("Series ID", styles["table_hdr"]),
+                plain_para("Label / Rule", styles["table_hdr"]),
+                plain_para("Count", styles["table_hdr"]),
+                plain_para("First .. Last Event", styles["table_hdr"]),
+                plain_para("Time Span (UTC)", styles["table_hdr"]),
+                plain_para("Description", styles["table_hdr"]),
             ]
-        )
-    story.append(styled_table(ser_rows, [28.0, 24.0, 14.0, 32.0, 32.0, 48.0], styles))
+        ]
+        for s in series_aggs:
+            ser_rows.append(
+                [
+                    plain_para(s["series_id"], styles["mono_cell"]),
+                    plain_para(f"{s['label']} ({s['rule']})", styles["table_cell"]),
+                    plain_para(str(s["event_count"]), styles["table_cell"]),
+                    plain_para(f"{s['first_event_id']} .. {s['last_event_id']}", styles["mono_cell"]),
+                    plain_para(f"{_fmt_iso_short(s['time_start'])}\n{_fmt_iso_short(s['time_end'])}", styles["mono_cell"]),
+                    plain_para(clip_clean(s["description"], 120), styles["table_cell"]),
+                ]
+            )
+        story.append(styled_table(ser_rows, [28.0, 24.0, 14.0, 32.0, 32.0, 48.0], styles))
+
 
     story.append(Spacer(1, 3 * mm))
     story.append(

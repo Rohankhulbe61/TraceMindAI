@@ -1,6 +1,8 @@
 """TraceMind Core Analysis, Queued Job Execution, Graph, and Semantic Search API routes."""
 
 from typing import Optional
+
+from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
@@ -43,6 +45,49 @@ from app.services.interactive_guard import (
 )
 
 router = APIRouter(prefix="/api/analysis", tags=["Analysis"])
+
+
+class MappingConfirmation(BaseModel):
+    mappings: list[dict]
+
+
+def _schema_mapping_evidence(db, investigation_id, evidence_id):
+    evidence = db.query(EvidenceFile).filter_by(id=evidence_id, investigation_id=investigation_id).first()
+    if evidence is None or not (evidence.metadata_json or {}).get("is_structured_log"):
+        raise HTTPException(status_code=404, detail="Structured log evidence not found")
+    records = (db.query(EvidenceRecord).filter_by(evidence_id=evidence_id)
+               .order_by(EvidenceRecord.record_index).limit(10000).all())
+    from app.services.schema_mapping_service import suggest_mapping
+
+    events = [
+        {"source": row.get("source") or "", "type": row.get("type") or "", "fields": row.get("fields") or {}}
+        for record in records if not (row := record.structured_json or {}).get("is_duplicate")
+    ]
+    return evidence, suggest_mapping(events)
+
+
+@router.get("/{investigation_id}/schema-mapping/{evidence_id}")
+def get_schema_mapping(
+    investigation_id: str, evidence_id: str, db: Session = Depends(get_db),
+    current_user: WorkspaceUser = Depends(get_current_user),
+):
+    get_owned_investigation(db, investigation_id, current_user.uid)
+    evidence, suggestions = _schema_mapping_evidence(db, investigation_id, evidence_id)
+    return {"suggestions": suggestions, "confirmed": evidence.metadata_json.get("confirmed_schema_mapping")}
+
+
+@router.put("/{investigation_id}/schema-mapping/{evidence_id}")
+def confirm_schema_mapping(
+    investigation_id: str, evidence_id: str, payload: MappingConfirmation,
+    db: Session = Depends(get_db), current_user: WorkspaceUser = Depends(get_current_user),
+):
+    get_owned_investigation(db, investigation_id, current_user.uid)
+    evidence, suggestions = _schema_mapping_evidence(db, investigation_id, evidence_id)
+    if any(row not in suggestions for row in payload.mappings):
+        raise HTTPException(status_code=422, detail="Confirm mappings from the current suggestions")
+    evidence.metadata_json = dict(evidence.metadata_json, confirmed_schema_mapping=payload.mappings)
+    db.commit()
+    return {"confirmed": payload.mappings}
 
 
 @router.post("/{investigation_id}/run", response_model=AnalysisRunSummary)

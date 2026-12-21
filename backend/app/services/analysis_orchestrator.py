@@ -518,6 +518,9 @@ def _run_structured_log_analysis(
         "quality_findings": [dict(qf, evidence_id=e.id) for e in log_files for qf in ((e.metadata_json or {}).get("quality_findings") or [])],
         "audit_decisions": [ad for e in evidence_files for ad in ((e.metadata_json or {}).get("audit_decisions") or [])],
         "events": parsed_events,
+        "confirmed_schema_mappings": {
+            item.id: (item.metadata_json or {}).get("confirmed_schema_mapping") for item in log_files
+        },
     }
 
     emit_stage("CORRELATING_EVIDENCE", detached_only=True)
@@ -1071,11 +1074,16 @@ def structured_gap_rows(investigation_id, gaps, prior_gap_reviews):
         return f"{prefix}-{hashlib.sha256(key.encode()).hexdigest()[:10].upper()}"
 
     evidence_gaps: List[EvidenceGap] = []
+    seen_ids = set()
     for g in gaps:
+        gap_id = det_id("GAP", f"{investigation_id}|{g['fingerprint']}")
+        if gap_id in seen_ids:
+            continue
+        seen_ids.add(gap_id)
         p_stat, p_notes, p_rev = prior_gap_reviews.get(g["fingerprint"], ("NEW", "", None))
         evidence_gaps.append(
             EvidenceGap(
-                id=det_id("GAP", f"{investigation_id}|{g['fingerprint']}"),
+                id=gap_id,
                 investigation_id=investigation_id,
                 gap_fingerprint=g["fingerprint"],
                 gap_category=g["gap_category"],

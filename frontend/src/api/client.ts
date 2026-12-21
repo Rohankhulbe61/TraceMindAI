@@ -1,3 +1,4 @@
+import type { SchemaMapping } from '../types/api';
 import type {
   ActivityEvent,
   AnalysisConfig,
@@ -451,6 +452,15 @@ export const api = {
   },
 
   // Analysis & TraceMind Core (Sync + Queued Jobs)
+  getSchemaMapping: (investigationId: string, evidenceId: string) =>
+    request<{ suggestions: SchemaMapping[]; confirmed: SchemaMapping[] | null }>(
+      `/api/analysis/${encodeURIComponent(investigationId)}/schema-mapping/${encodeURIComponent(evidenceId)}`,
+    ),
+  confirmSchemaMapping: (investigationId: string, evidenceId: string, mappings: SchemaMapping[]) =>
+    request<{ confirmed: SchemaMapping[] }>(
+      `/api/analysis/${encodeURIComponent(investigationId)}/schema-mapping/${encodeURIComponent(evidenceId)}`,
+      { method: 'PUT', body: JSON.stringify({ mappings }) },
+    ),
   runAnalysis: (investigationId: string, weights?: Partial<AnalysisConfig>) =>
     request<AnalysisRunSummary>(`/api/analysis/${encodeURIComponent(investigationId)}/run`, {
       method: 'POST',
