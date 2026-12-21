@@ -430,6 +430,11 @@ def _component(mal_findings, correlations, rank, summary_metrics):
             for ref in f["event_refs"]:
                 if ref.get("user"):
                     (compromised if ref["type"] == "AUTH_SUCCESS" else targeted).add(ref["user"])
+    evidenced_users = {
+        ref.get("user") for f in mal_findings for ref in f["event_refs"]
+        if ref.get("user")
+    }
+    targeted.intersection_update(evidenced_users)
     for f in mal_findings:
         ents = f.get("entities") or {}
         for u in ents.get("users") or []:

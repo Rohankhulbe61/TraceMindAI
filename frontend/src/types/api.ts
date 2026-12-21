@@ -707,3 +707,12 @@ export interface AnalysisJob {
   started_at: string | null;
   completed_at: string | null;
 }
+
+
+export interface SchemaMapping {
+  source: string;
+  type: string;
+  canonical_source: string;
+  canonical_type: string;
+  sample_count: number;
+}

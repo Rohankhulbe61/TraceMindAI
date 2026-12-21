@@ -1,0 +1,44 @@
+# Canonical source names match the existing structured detection vocabulary.
+sources:
+  sso: IDP
+  okta: IDP
+  webproxy: Proxy
+  mailgw: Mail-GW
+  cloudaudit: Mail-Audit
+  winsec: Windows-Security
+  dnsres: DNS
+  nasaudit: File-Audit
+types:
+  sso_signin:
+    field: result
+    values: {fail: AUTH_FAILURE, failure: AUTH_FAILURE, success: AUTH_SUCCESS}
+  win_logon:
+    field: result
+    values: {fail: AUTH_FAILURE, failure: AUTH_FAILURE, success: AUTH_SUCCESS}
+  cloud_op:
+    field: op
+    values: {mailitemsaccessed: MAILBOX_ACCESS, new-inboxrule: MAIL_RULE, set-forwarding: MAIL_RULE, consent-grant: APP_CONSENT_GRANTED}
+  url_click:
+    source: Proxy
+    field: action
+    values: {allowed: URL_ALLOW, blocked: URL_BLOCK}
+  siem_alert:
+    field: disposition
+    default: ALERT
+    values: {closed_auto: ALERT_AUTO_CLOSED, suppressed: ALERT_SUPPRESSED}
+  http_req: {default: HTTP_REQUEST}
+  dns_q: {default: DNS_QUERY}
+  mail_msg: {default: MAIL_INBOUND}
+  proc_start: {default: PROCESS_START}
+  file_write: {default: FILE_CREATE}
+  svc_install: {default: SERVICE_INSTALL}
+  cred_access: {default: LSASS_ACCESS}
+  erp_vendor_bank_change: {default: VENDOR_BANK_CHANGE}
+  erp_payment: {default: PAYMENT_RELEASE}
+  change_ticket: {default: TICKET_CREATED}
+fields:
+  actor_user: [actor_user, user, account, actor, principal, target_user, usr, acct]
+  src_addr: [src_addr, src_ip, remote_ip, client, client_ip, ipaddr, origin, ip]
+  dst_addr: [dst_addr, dst_ip, dst]
+  host: [host, computer, server]
+  internal_ip: [assigned_ip]

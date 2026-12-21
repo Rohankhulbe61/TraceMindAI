@@ -4,7 +4,7 @@ Implements WI-01, WI-02, WI-03, and WI-05:
 - Detects structured log files containing '[<ISO or space timestamp>] event_id=...' lines.
 - Separates DOCUMENT_HEADER and DOCUMENT_FOOTER framing text as case metadata (asset reference only),
   excluded from ECVE findings, undated-claim counts, entity extraction, and EvidenceX.
-- Parses typed key=value tokens including quoted strings, curly quotes, unquoted multi-word message=,
+- Parses typed key=value tokens including quoted strings, curly quotes, unquoted multi-word values,
   integer/hex/ISO coercions, and normalized cross-source aliases.
 - Resolves offset-less timestamps using: (1) same-source dominant explicit offset,
   (2) whole-file dominant explicit offset, (3) workspace default (never investigator OS locale).
@@ -15,9 +15,12 @@ from collections import Counter, defaultdict
 from ipaddress import ip_address
 from urllib.parse import urlsplit
 from datetime import datetime, timedelta, timezone
+
 import hashlib
 import re
 from typing import Any, Dict, List, Optional, Tuple
+
+from app.services.schema_mapping_service import normalize_aliases
 
 
 # Matches a line starting with [<timestamp>] followed by event_id=<id>
@@ -40,9 +43,9 @@ _HEADER_HOST_IP_RE = re.compile(
     re.IGNORECASE,
 )
 _HEADER_HOST_RE = re.compile(r"\b([A-Z0-9-]*DC-?[0-9]+)\b", re.IGNORECASE)
-_HEADER_CORP_DOMAIN_RE = re.compile(r"Corporate domain:\s*([A-Za-z0-9.-]+\.[A-Za-z]{2,})", re.IGNORECASE)
-_HEADER_VPN_POOL_RE = re.compile(r"VPN pool\s+(\d{1,3}(?:\.\d{1,3}){3}/\d{1,2})", re.IGNORECASE)
-_HEADER_INTERNAL_RANGE_RE = re.compile(r"Internal ranges?:\s*(\d{1,3}(?:\.\d{1,3}){3}/\d{1,2})", re.IGNORECASE)
+_HEADER_CORP_DOMAIN_RE = re.compile(r"Corporate (?:mail )?domain:\s*([A-Za-z0-9.-]+\.[A-Za-z]{2,})", re.IGNORECASE)
+_HEADER_VPN_POOL_RE = re.compile(r"VPN (?:address )?pool\s+(\d{1,3}(?:\.\d{1,3}){3}/\d{1,2})", re.IGNORECASE)
+_HEADER_INTERNAL_RANGE_RE = re.compile(r"Internal (?:ranges?|network):?\s*(\d{1,3}(?:\.\d{1,3}){3}/\d{1,2})", re.IGNORECASE)
 
 
 def _format_offset(offset_td: timedelta) -> str:
@@ -119,13 +122,13 @@ def parse_kv_body(body: str) -> Tuple[Dict[str, Any], Dict[str, Any]]:
 
     Handles:
     - Quoted strings with spaces (double quotes or curly quotes)
-    - Unquoted multi-word message= values (consumes tokens until next key= token)
+    - Unquoted multi-word values (consumes tokens until next key= token)
     - Truncated lines: unterminated quote or trailing 'key=' empty value
     """
     fields: Dict[str, Any] = {}
     unterminated_quote = False
     trailing_empty_key: Optional[str] = None
-    unquoted_multi_word_message = False
+    unquoted_multi_word_keys: List[str] = []
 
     n = len(body)
     i = 0
@@ -187,36 +190,37 @@ def parse_kv_body(body: str) -> Tuple[Dict[str, Any], Dict[str, Any]]:
             first_tok = body[i:end_v]
             i = end_v
 
-            if key == "message":
-                # Check whether following tokens are part of an unquoted multi-word message
-                extra_tokens: List[str] = []
-                while i < n:
-                    j = i
-                    while j < n and body[j].isspace():
-                        j += 1
-                    if j >= n:
-                        break
-                    k_end = j
-                    while k_end < n and not body[k_end].isspace():
-                        k_end += 1
-                    next_tok = body[j:k_end]
-                    if KV_KEY_START_RE.match(next_tok):
-                        break
-                    extra_tokens.append(next_tok)
-                    i = k_end
-                if extra_tokens:
-                    unquoted_multi_word_message = True
-                    val = " ".join([first_tok] + extra_tokens)
-                else:
-                    val = first_tok
-                fields[key] = val
+            extra_tokens: List[str] = []
+            while i < n:
+                j = i
+                while j < n and body[j].isspace():
+                    j += 1
+                if j >= n:
+                    break
+                k_end = j
+                while k_end < n and not body[k_end].isspace():
+                    k_end += 1
+                next_tok = body[j:k_end]
+                if KV_KEY_START_RE.match(next_tok):
+                    break
+                extra_tokens.append(next_tok)
+                i = k_end
+            if extra_tokens and i == n and key in {
+                "source", "type", "event_id", "severity", "src_ip", "dst_ip", "dst", "ip", "client", "url"
+            }:
+                trailing_empty_key = extra_tokens[0]
+                val = first_tok
+            elif extra_tokens:
+                unquoted_multi_word_keys.append(key)
+                val = " ".join([first_tok] + extra_tokens)
             else:
-                fields[key] = _coerce_field_value(key, first_tok)
+                val = first_tok
+            fields[key] = _coerce_field_value(key, val)
 
     return fields, {
         "unterminated_quote": unterminated_quote,
         "trailing_empty_key": trailing_empty_key,
-        "unquoted_multi_word_message": unquoted_multi_word_message,
+        "unquoted_multi_word_keys": unquoted_multi_word_keys,
     }
 
 
@@ -273,12 +277,6 @@ def is_single_line_structured_log_text(raw_text: str) -> bool:
     return False
 
 
-def _looks_like_ip(val: Any) -> bool:
-    if not val or not isinstance(val, str):
-        return False
-    return bool(re.fullmatch(r"(?:\d{1,3}\.){3}\d{1,3}", val.strip()))
-
-
 def _content_hash(raw_line: str) -> str:
     normalized = " ".join((raw_line or "").strip().split())
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()
@@ -329,6 +327,16 @@ def parse_structured_log_text(
     header_lines = [ln for ln in all_lines[:first_ev] if ln.strip()]
     footer_lines = [ln for ln in all_lines[last_ev + 1 :] if ln.strip()]
     header_metadata = extract_header_asset_metadata(header_lines)
+    header_text = "\n".join(header_lines)
+    hours = re.search(r"business hours[^\n]*?(\d{2}):(\d{2})\s*[-–]\s*(\d{2}):(\d{2})", header_text, re.I)
+    offset = re.search(r"UTC([+-])(\d{2}):(\d{2})", header_text, re.I)
+    if hours and offset:
+        h1, m1, h2, m2 = map(int, hours.groups())
+        sign, h, m = offset.groups()
+        header_metadata["business_hours"] = {
+            "start_minute": 60 * h1 + m1, "end_minute": 60 * h2 + m2,
+            "utc_offset_minutes": (60 * int(h) + int(m)) * (-1 if sign == "-" else 1),
+        }
 
     # Pass 1: parse fields & explicit offsets, collect offset votes per source and globally
     raw_events: List[Dict[str, Any]] = []
@@ -339,7 +347,7 @@ def parse_structured_log_text(
         line_no = line_idx + 1
         raw_line = all_lines[line_idx]
         stripped = raw_line.strip()
-        if not stripped:
+        if not stripped or stripped.startswith("-- log rotated "):
             continue
 
         m = STRUCTURED_EVENT_LINE_RE.match(stripped)
@@ -389,30 +397,7 @@ def parse_structured_log_text(
                 source_offset_votes.setdefault(source, Counter())[off_label] += 1
             file_offset_votes[off_label] += 1
 
-        # Build normalized aliases (preserving original keys in fields).
-        # Note: Mail-Audit sets client=OWA/Outlook alongside ip=<addr>, so only accept 'client' when it is an IP.
-        actor_user = fields.get("user") if "user" in fields else fields.get("actor")
-        client_val = fields.get("client")
-        src_addr = (
-            fields.get("src_ip")
-            if "src_ip" in fields
-            else (
-                client_val
-                if _looks_like_ip(client_val)
-                else fields.get("ip")
-            )
-        )
-        dst_addr = fields.get("dst_ip") if "dst_ip" in fields else fields.get("dst")
-        internal_ip = fields.get("assigned_ip")
-        host = fields.get("host")
-
-        aliases = {
-            "actor_user": str(actor_user) if actor_user not in (None, "") else None,
-            "src_addr": str(src_addr) if src_addr not in (None, "") else None,
-            "dst_addr": str(dst_addr) if dst_addr not in (None, "") else None,
-            "internal_ip": str(internal_ip) if internal_ip not in (None, "") else None,
-            "host": str(host) if host not in (None, "") else None,
-        }
+        aliases = normalize_aliases(fields)
 
         flags: List[str] = []
         is_truncated = (
@@ -426,7 +411,7 @@ def parse_structured_log_text(
             flags.append("TRUNCATED_RECORD")
         if "severity" not in fields or not severity:
             flags.append("MISSING_FIELD")
-        if qinfo["unquoted_multi_word_message"]:
+        if qinfo["unquoted_multi_word_keys"]:
             flags.append("UNQUOTED_VALUE")
         if not has_offset:
             flags.append("OFFSET_MISSING")
@@ -473,10 +458,12 @@ def parse_structured_log_text(
 
     groups = defaultdict(list)
     for row in raw_events:
-        groups[row["source"], row["type"]].append(row)
-    for rows in groups.values():
+        fields = row["fields"]
+        subtype = next((str(fields[k]) for k in ("op", "action", "subtype") if fields.get(k)), "")
+        groups[row["source"], row["type"], subtype].append(row)
+    for (_, _, subtype), rows in groups.items():
         counts = Counter(key for row in rows for key in row["fields"])
-        expected = {k for k, n in counts.items() if len(rows) >= 20 and n >= .95 * len(rows)} - {"severity"}
+        expected = {k for k, n in counts.items() if (len(rows) >= 20 and n >= .95 * len(rows) if subtype else len(rows) >= 200 and n >= .995 * len(rows))} - {"severity"}
         for row in rows:
             fields = row["fields"]
             reasons = []
@@ -484,8 +471,6 @@ def parse_structured_log_text(
             # Legacy basic authentication has no device assertion.
             if fields.get("protocol") == "IMAP" and fields.get("mfa") == "not_applicable":
                 missing.discard("device")
-            if missing:
-                reasons.append("missing expected key(s): " + ", ".join(sorted(missing)))
             for key in fields.keys() & {"src_ip", "dst_ip", "client", "ip", "dst", "assigned_ip", "url", "created_si", "created_fn"}:
                 value = str(fields[key])
                 try:
@@ -505,6 +490,9 @@ def parse_structured_log_text(
                 row["parse_issues"]["truncation"] = sorted(reasons)
                 if "TRUNCATED_RECORD" not in row["quality_flags"]:
                     row["quality_flags"].append("TRUNCATED_RECORD")
+            if missing and "TRUNCATED_RECORD" not in row["quality_flags"]:
+                row["quality_flags"].append("QUALITY_SUSPECT")
+                row["parse_issues"]["missing_keys"] = sorted(missing)
 
     for ev in raw_events:
         if ev["ts_raw"] and not ev["ts_has_offset"] and ev["ts_utc"] is None:
@@ -536,6 +524,30 @@ def parse_structured_log_text(
     # Pass 3: Data-quality detection & deduplication (WI-02)
     seen_by_event_id: Dict[str, List[Dict[str, Any]]] = {}
     quality_findings: List[Dict[str, Any]] = []
+    source_sizes = Counter(ev["source"] for ev in raw_events if ev["source"])
+    missing_severity = Counter(ev["source"] for ev in raw_events if "MISSING_FIELD" in ev["quality_flags"])
+    schema_sources = {source for source, size in source_sizes.items() if missing_severity[source] / size >= .95}
+    for source in sorted(schema_sources):
+        size = source_sizes[source]
+        missing = missing_severity[source]
+        quality_findings.append({
+            "event_id": "", "kind": "SCHEMA_NOTE", "severity": "INFO", "source": source,
+            "type": "", "line_no": None,
+            "description": f"severity absent in {missing / size:.1%} of {size:,} records. Treated as a schema property.",
+        })
+    timestamps = sorted(ev["ts_utc"] for ev in raw_events if ev["ts_utc"] is not None)
+    window_start = timestamps[len(timestamps) // 2] if timestamps else None
+    window_end = window_start
+    dates = re.search(r"(\d{4}-\d{2}-\d{2})\s*(?:\.\.|to)\s*(\d{4}-\d{2}-\d{2})", "\n".join(header_lines))
+    if dates and window_start:
+        try:
+            window_start, window_end = (
+                datetime.fromisoformat(value).replace(tzinfo=window_start.tzinfo) for value in dates.groups()
+            )
+            window_end += timedelta(days=1)
+        except ValueError:
+            pass
+
     collision_reported_ids: set[str] = set()
 
     for ev in raw_events:
@@ -629,6 +641,8 @@ def parse_structured_log_text(
                     "description": f"Truncated log line at line {ev['line_no']} ({'; '.join(reasons) or 'incomplete record'}).",
                 }
             )
+        if ev["source"] in schema_sources and "MISSING_FIELD" in ev["quality_flags"]:
+            ev["quality_flags"].remove("MISSING_FIELD")
         if "MISSING_FIELD" in ev["quality_flags"]:
             quality_findings.append(
                 {
@@ -650,12 +664,24 @@ def parse_structured_log_text(
                     "line_no": ev["line_no"],
                     "source": ev["source"],
                     "type": ev["type"],
-                    "description": (
-                        f"Unquoted multi-word 'message=' value recovered on {eid} (line {ev['line_no']}): "
-                        f"\"{ev['message']}\"."
-                    ),
+                    "description": "Unquoted multi-word value recovered for "
+                    + ", ".join(ev["parse_issues"]["unquoted_multi_word_keys"]) + ".",
                 }
             )
+        timestamp = ev["ts_utc"]
+        if timestamp and window_start and (
+            timestamp < window_start - timedelta(days=30) or timestamp > window_end + timedelta(days=30)
+        ):
+            ev["quality_flags"].append("IMPLAUSIBLE_TIMESTAMP")
+        for kind, detail in (
+            ("QUALITY_SUSPECT", "Missing learned keys: " + ", ".join(ev["parse_issues"].get("missing_keys", []))),
+            ("IMPLAUSIBLE_TIMESTAMP", f"Timestamp {ev['ts_raw']} is outside the case window."),
+        ):
+            if kind in ev["quality_flags"]:
+                quality_findings.append({
+                    "event_id": eid, "kind": kind, "severity": "LOW", "line_no": ev["line_no"],
+                    "source": ev["source"], "type": ev["type"], "description": detail,
+                })
         if "OFFSET_MISSING" in ev["quality_flags"]:
             quality_findings.append(
                 {

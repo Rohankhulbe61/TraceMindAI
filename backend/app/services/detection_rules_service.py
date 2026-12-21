@@ -42,7 +42,7 @@ def _ev_ref(ev: Dict[str, Any]) -> Dict[str, Any]:
         "ts_raw": ev.get("ts_raw", ""),
         "ts_corrected_utc": _ev_time(ev).isoformat() if _ev_time(ev) else None,
         "host": ev["aliases"].get("host"),
-        "user": ev["aliases"].get("actor_user"),
+        "user": ev["aliases"].get("actor_user") or (ev["fields"].get("rcpt") if ev["type"] == "MAIL_INBOUND" else None),
         "src_addr": ev["aliases"].get("src_addr"),
         "dst": ev["aliases"].get("dst_addr"),
         "device_id": ev["fields"].get("device_id") or ev["fields"].get("device"),
@@ -228,6 +228,36 @@ def _basename(path: str) -> str:
     return re.split(r"[\\/]+", (path or "").strip())[-1].lower()
 
 
+# Source/type contracts describe rule inputs, including events that pass through
+# without producing a finding because the behavioral thresholds were not met.
+RULE_INPUTS = {
+    "R01": [('Mail-GW', 'MAIL_INBOUND')],
+    "R02": [('DNS', 'DNS_QUERY'), ('Proxy', 'HTTP_POST'), ('Proxy', 'URL_ALLOW'), ('Proxy', 'URL_BLOCK')],
+    "R03": [('IDP', 'MFA_PUSH')],
+    "R04": [('IDP', 'AUTH_SUCCESS'), ('IDP', 'PASSWORD_OK'), ('ITSM', 'TICKET_CREATED')],
+    "R05": [('IDP', 'MFA_METHOD_ADDED'), ('IDP', 'TOKEN_REFRESH')],
+    "R06": [('VPN', 'VPN_CONNECT'), ('VPN', 'VPN_DISCONNECT')],
+    "R07": [('Mail-Audit', 'MAILBOX_ACCESS'), ('Mail-Audit', 'MAIL_RULE')],
+    "R08": [('File-Audit', 'SHARE_ENUM'), ('ITSM', 'TICKET_CREATED'), ('NetFlow', 'NET_CONN'), ('Windows-Security', 'AUTH_FAILURE'), ('Windows-Security', 'AUTH_SUCCESS'), ('Windows-Security', 'LDAP_QUERY')],
+    "R09": [('Windows-Security', 'KERBEROS_TGS')],
+    "R10": [('Windows-Security', 'AUTH_FAILURE'), ('Windows-Security', 'AUTH_SUCCESS')],
+    "R11": [('EDR', 'FILE_CREATE'), ('EDR', 'FILE_DELETE'), ('EDR', 'LSASS_ACCESS'), ('EDR', 'PROCESS_START')],
+    "R12": [("EDR", "PROCESS_START")],
+    "R13": [('Windows-Security', 'AUTH_SUCCESS')],
+    "R14": [('Windows-Security', 'DIRECTORY_REPLICATION')],
+    "R15": [('EDR', 'FILE_CREATE'), ('EDR', 'PROCESS_START'), ('ITSM', 'TICKET_CREATED'), ('Windows-Security', 'SERVICE_INSTALL'), ('Windows-Security', 'SYSTEM_RESTART')],
+    "R17": [('EDR', 'FILE_CREATE'), ('NetFlow', 'NET_CONN')],
+    "R20": [('EDR', 'PROCESS_START'), ('EDR', 'SCHEDULED_TASK_CREATED')],
+    "R21": [('Proxy', 'PROXY_CONN')],
+    "R22": [('Proxy', 'DATA_TRANSFER'), ('Proxy', 'HTTP_REQUEST')],
+    "R23": [('DNS', 'DNS_QUERY')],
+    "R24": [("Mail-Audit", kind) for kind in ("MAILBOX_ACCESS", "MAIL_SENT_INTERNAL", "MAIL_SENT_EXTERNAL", "MAIL_RULE_HIT")],
+    "R25": [('ERP', 'PAYMENT_APPROVE'), ('ERP', 'PAYMENT_RELEASE'), ('ERP', 'VENDOR_BANK_CHANGE'), ('ERP', 'VENDOR_BANK_CHANGE_APPROVE')],
+    "R26": [('IDP', 'AUTH_FAILURE'), ('IDP', 'AUTH_SUCCESS'), ('Mail-Audit', 'MAILBOX_ACCESS')],
+    "R27": [('EDR', 'HOST_ISOLATE'), ('IDP', 'AUTH_FAILURE'), ('IDP', 'MFA_METHOD_REMOVED'), ('IDP', 'SESSION_REVOKE'), ('ITSM', 'TICKET_CLOSED'), ('ITSM', 'TICKET_CREATED'), ('SIEM', 'ALERT'), ('SIEM', 'ALERT_AUTO_CLOSED'), ('SIEM', 'ALERT_SUPPRESSED')],
+}
+
+
 def run_detection_rules(
     events: List[Dict[str, Any]],
     *,
@@ -246,6 +276,16 @@ def run_detection_rules(
 
     distinct = [e for e in events if not e.get("is_duplicate") and _ev_time(e) is not None]
     distinct.sort(key=lambda e: (_ev_time(e), e["line_no"]))
+
+    mapped = any((e.get("original_source", e["source"]), e.get("original_type", e["type"]))
+                 != (e["source"], e["type"]) for e in distinct)
+    explained_scope = []
+    if mapped:
+        from app.services.mapped_audit_service import approved_activity
+
+        explained_scope = list(approved_activity(distinct))
+        approved_ids = {e["event_id"] for _, _, _, group in explained_scope for e in group}
+        distinct = [e for e in distinct if e["event_id"] not in approved_ids]
 
     corp_domains = baselines.get("corporate_domains", [])
     vpn_cidrs = baselines.get("vpn_pool_cidrs", [])
@@ -1629,7 +1669,7 @@ def run_detection_rules(
 
         dt_by_pair: Dict[Tuple[str, str], List[Dict[str, Any]]] = defaultdict(list)
         for ev in distinct:
-            if ev["source"] == "Proxy" and ev["type"] == "DATA_TRANSFER":
+            if ev["source"] == "Proxy" and ev["type"] in {"DATA_TRANSFER", "HTTP_REQUEST"}:
                 c = ev["aliases"].get("src_addr") or ""
                 d = ev["aliases"].get("dst_addr") or ""
                 if c and d:
@@ -2017,7 +2057,61 @@ def run_detection_rules(
                 )
             )
 
+    if mapped:
+        from app.services.mapped_audit_service import mapped_activity
+
+        for title, ticket, attributes, group in explained_scope:
+            findings.append(_make_finding(
+                rule_id="APPROVED_ACTIVITY", stage_hint=title, title=title, label="explained",
+                mitre_attack="", confidence="MEDIUM", severity="INFO", events=group,
+                rationale=f"{ticket} matches " + ", ".join(attributes) + ".",
+                thresholds_hit=list(attributes), explained_by=ticket, matched_attributes=list(attributes),
+                benign_alternatives="Verify the ticket approval and documented scope with the owner.",
+            ))
+        for title, group, reason in mapped_activity(distinct, leases, corp_domains):
+            findings.append(_make_finding(
+                rule_id="AUDIT_CORRELATION", stage_hint=title, title=title, label="malicious",
+                mitre_attack="", confidence="MEDIUM", severity="MEDIUM", events=group,
+                rationale=reason, thresholds_hit=["corroborated audit evidence"],
+                benign_alternatives="Verify the activity and any authorization with the relevant system owner.",
+                entities={
+                    "users": sorted({e["aliases"]["actor_user"] for e in group if e["aliases"].get("actor_user")}),
+                    "hosts": sorted({e["aliases"]["host"] for e in group if e["aliases"].get("host")}),
+                    "ips": sorted({e["aliases"]["src_addr"] for e in group if e["aliases"].get("src_addr")}),
+                },
+            ))
+
+    recognized_pairs = {pair for rule, pairs in RULE_INPUTS.items() if enabled(rule) for pair in pairs}
+    if mapped:
+        recognized_pairs.update({
+            ("Mail-Audit", "APP_CONSENT_GRANTED"), ("File-Audit", "FILE_COPY"), ("BACKUP", "BACKUP_JOB"),
+            ("EDR", "SERVICE_INSTALL"),
+        })
+    evasion_types = {"CONFIG_CHANGE", "AV_EXCLUSION_ADDED", "EVENT_LOG_CLEARED"}
+    if enabled("R18"):
+        recognized_pairs.update((event["source"], event["type"]) for event in distinct if event["type"] in evasion_types)
+    known_count = sum((event["source"], event["type"]) in recognized_pairs for event in distinct)
+    if mapped or known_count < len(distinct) * .60:
+        from app.services.generic_detection_service import detect_generic
+
+        covered = {event_id for finding in findings for event_id in finding["event_ids"]}
+        for title, group, context in detect_generic(distinct, covered, header_metadata):
+            explanation, attributes = context or (None, ())
+            findings.append(_make_finding(
+                rule_id="GENERIC", stage_hint=title, title=title, label="explained" if explanation else "malicious",
+                mitre_attack="", confidence="LOW", severity="INFO" if explanation else "LOW", events=group,
+                rationale=explanation or f"Behavioral pattern in {len(group)} records.", explained_by=explanation,
+                matched_attributes=list(attributes),
+                thresholds_hit=[title],
+                benign_alternatives="Verify scheduled workloads, approved changes, and normal account activity.",
+                entities={
+                    "users": sorted({event["aliases"]["actor_user"] for event in group if event["aliases"].get("actor_user")}),
+                    "hosts": sorted({event["aliases"]["host"] for event in group if event["aliases"].get("host")}),
+                    "ips": sorted({event["aliases"]["src_addr"] for event in group if event["aliases"].get("src_addr")}),
+                },
+            ))
     return {
+        "recognized_pairs": recognized_pairs,
         "findings": findings,
         "silence_gaps": silence_gaps,
         "summary_metrics": {

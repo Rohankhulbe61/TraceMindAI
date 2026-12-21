@@ -27,7 +27,7 @@ import {
   getCachedIntegrity,
   triggerBlobDownload,
 } from '../services/sessionEvidenceCache';
-import type { AnalysisRunSummary, ArchiveImportResponse, ArchivePreviewResponse, EvidenceFile } from '../types/api';
+import type { AnalysisRunSummary, ArchiveImportResponse, ArchivePreviewResponse, EvidenceFile, SchemaMapping } from '../types/api';
 
 function AnalysisElapsed({ started }: { started: number }) {
   const [seconds, setSeconds] = useState(0);
@@ -80,7 +80,38 @@ export const EvidenceRepositoryPage: React.FC = () => {
   const [archiveImportError, setArchiveImportError] = useState<string | null>(null);
   const [activeStagingId, setActiveStagingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [mapping, setMapping] = useState<{
+    caseId: string; file: EvidenceFile; suggestions: SchemaMapping[]; confirmed: SchemaMapping[] | null;
+  } | null>(null);
+  const [mappingBusy, setMappingBusy] = useState(false);
   const pageSize = 10;
+
+  const reviewMapping = async (file: EvidenceFile) => {
+    if (!activeInvestigationId) return;
+    setMappingBusy(true);
+    try {
+      const result = await api.getSchemaMapping(activeInvestigationId, file.id);
+      setMapping({ caseId: activeInvestigationId, file, ...result });
+    } catch (error) {
+      notify('error', error instanceof Error ? error.message : 'Could not load schema mapping.');
+    } finally {
+      setMappingBusy(false);
+    }
+  };
+
+  const saveMapping = async (mappings: SchemaMapping[]) => {
+    if (!mapping || mapping.caseId !== activeInvestigationId) return;
+    setMappingBusy(true);
+    try {
+      const result = await api.confirmSchemaMapping(mapping.caseId, mapping.file.id, mappings);
+      setMapping({ ...mapping, confirmed: result.confirmed });
+      notify('success', 'Schema mapping saved for the next analysis.');
+    } catch (error) {
+      notify('error', error instanceof Error ? error.message : 'Could not save schema mapping.');
+    } finally {
+      setMappingBusy(false);
+    }
+  };
 
   useEffect(() => {
     api
@@ -476,6 +507,48 @@ export const EvidenceRepositoryPage: React.FC = () => {
             <span className="px-2 py-0.5 rounded tm-elevated tabular-nums">{lastSummary.summary.evidence_gaps_detected} gaps</span>
           </div>
         </div>
+      )}
+
+      {items.some((file) => file.metadata_json?.is_structured_log) && (
+        <section className="rounded-lg p-4 tm-surface space-y-3">
+          <h2 className="text-sm font-semibold">Structured log schema</h2>
+          <div className="flex flex-wrap gap-2">
+            {items.filter((file) => file.metadata_json?.is_structured_log).map((file) => (
+              <button type="button" key={file.id} disabled={mappingBusy || analyzing}
+                className="rounded tm-elevated px-3 py-2 text-xs" onClick={() => void reviewMapping(file)}>
+                Review mapping for {file.original_filename}
+              </button>
+            ))}
+          </div>
+          {mapping && mapping.caseId === activeInvestigationId && (
+            <div className="space-y-2">
+              {mapping.suggestions.length ? (
+                <ul className="max-h-64 overflow-auto text-xs space-y-1">
+                  {mapping.suggestions.map((row) => (
+                    <li key={JSON.stringify(row)}>
+                      {row.source}/{row.type} → {row.canonical_source}/{row.canonical_type} ({row.sample_count} sampled)
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="text-xs">No alternate schema mappings were suggested.</p>}
+              {mapping.confirmed !== null && <p className="text-xs">{mapping.confirmed.length} mappings saved.</p>}
+              <div className="flex gap-2">
+                {mapping.suggestions.length > 0 && (
+                  <button type="button" className="rounded tm-elevated px-3 py-2 text-xs"
+                    disabled={mappingBusy || analyzing} onClick={() => void saveMapping(mapping.suggestions)}>
+                    Confirm suggested mappings
+                  </button>
+                )}
+                {Boolean(mapping.confirmed?.length) && (
+                  <button type="button" className="rounded tm-elevated px-3 py-2 text-xs"
+                    disabled={mappingBusy || analyzing} onClick={() => void saveMapping([])}>
+                    Clear confirmed mappings
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </section>
       )}
 
       {/* Storage Mode & Privacy Control Panel */}

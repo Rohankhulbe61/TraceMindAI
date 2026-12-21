@@ -27,7 +27,7 @@ def test_generated_investigation(client, tmp_path, seed):
           f"recall={report['event_recall']:.4f} decoys={report['decoys_explained']}")
     assert ok and report["stage_recall"] == 1 and report["decoys_explained"] == 121
     assert report["precision"] >= .99 and report["event_recall"] >= .995
-    assert len(results["quality_findings"]) == 13
+    assert len([q for q in results["quality_findings"] if q["kind"] != "QUALITY_SUSPECT"]) == 13
     primary = [h for h in results["hypotheses"] if h["hypothesis_type"] == "PRIMARY_INCIDENT_CHAIN"]
     assert len(primary) == 1 and primary[0]["confidence"] == "HIGH" and primary[0]["stage_count"] == 22
     assert "192.0.2.10" not in primary[0]["entities"]["iocs_ips"]

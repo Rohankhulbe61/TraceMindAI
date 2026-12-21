@@ -1,6 +1,6 @@
 """Clock-skew estimation, ingestion-order anomaly detection, and ordering sanity checks (WI-04)."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 import re
 import statistics
@@ -433,6 +433,19 @@ def analyze_clock_and_ingestion(
                 }
             )
 
+    # Correlate unique nearby anchors across sources. Keep these estimates advisory,
+    # since operation latency and reference-clock error are both unknown.
+    existing = {(finding["source"], finding["host"]) for finding in skew_findings}
+    for finding in _cross_source_skew(distinct_events, min_anchors, min_abs_med, max_mad):
+        if (finding["source"], finding["host"]) not in existing:
+            skew_findings.append(finding)
+
+    for finding in _service_install_clock_offsets(distinct_events, min_abs_med, max_mad):
+        key = finding["source"], finding["host"]
+        if key not in existing:
+            skew_findings.append(finding)
+            host_corrections[finding["host"]] = finding["recommended_correction_seconds"]
+
     # Apply Proxy correction to corrected_ts (never mutating ts_raw / ts_utc)
     for ev in distinct_events:
         src = ev["source"]
@@ -474,7 +487,7 @@ def analyze_clock_and_ingestion(
 
     for ev in distinct_events:
         dt = ev["ts_recorded_utc"]
-        if dt is None:
+        if dt is None or "IMPLAUSIBLE_TIMESTAMP" in ev.get("quality_flags", []):
             continue
         if running_max is None or dt >= running_max:
             running_max = dt
@@ -561,3 +574,136 @@ def analyze_clock_and_ingestion(
         "cadence_hints": cadence_hints,
         "audit_decisions": audit_decisions,
     }
+
+def _cross_source_skew(events, min_anchors, min_abs_med, max_mad):
+    causes = defaultdict(list)
+    effects = defaultdict(list)
+    for event in events:
+        dt = event["ts_recorded_utc"]
+        if dt is None or "IMPLAUSIBLE_TIMESTAMP" in event.get("quality_flags", []):
+            continue
+        typ, fields, aliases = event["type"], event["fields"], event["aliases"]
+        ip, user, host = (aliases.get(key) for key in ("src_addr", "actor_user", "host"))
+        if typ == "DNS_QUERY" and ip and (domain := fields.get("query") or fields.get("qname")):
+            causes["DNS to web request", ip, str(domain).lower().rstrip(".")].append(event)
+        if typ in {"HTTP_REQUEST", "URL_ALLOW", "URL_BLOCK", "HTTP_POST"} and ip and (domain := _url_host(fields.get("url"))):
+            effects["DNS to web request", ip, domain.lower().rstrip(".")].append(event)
+        if typ == "AUTH_SUCCESS" and ip and user:
+            causes["Authentication to VPN", ip, user].append(event)
+            if event["source"] == "IDP":
+                causes["Authentication to host logon", ip, user].append(event)
+            elif host:
+                effects["Authentication to host logon", ip, user].append(event)
+        if typ == "VPN_CONNECT" and ip and user:
+            effects["Authentication to VPN", ip, user].append(event)
+        if host and (path := fields.get("path")):
+            if typ == "PROCESS_START":
+                causes["Process to file write", host, str(path).lower()].append(event)
+            elif typ == "FILE_CREATE":
+                effects["Process to file write", host, str(path).lower()].append(event)
+
+    samples = defaultdict(list)
+    for key in causes.keys() & effects.keys():
+        matched = []
+        for effect in effects[key]:
+            candidates = [
+                cause for cause in causes[key]
+                if cause["source"] != effect["source"]
+                and abs((effect["ts_recorded_utc"] - cause["ts_recorded_utc"]).total_seconds()) <= 300
+            ]
+            if len(candidates) == 1:
+                matched.append((candidates[0], effect))
+        used = Counter(cause["line_no"] for cause, _ in matched)
+        for cause, effect in matched:
+            if used[cause["line_no"]] == 1:
+                delta = (effect["ts_recorded_utc"] - cause["ts_recorded_utc"]).total_seconds()
+                host = effect["aliases"].get("host") or ""
+                samples[effect["source"], host, cause["source"], key[0]].append(
+                    (delta, cause["event_id"], effect["event_id"])
+                )
+    emitted = set()
+    for (source, host, reference, basis), pairs in sorted(samples.items(), key=lambda item: (-len(item[1]), item[0])):
+        deltas = [row[0] for row in pairs]
+        median, mad = _median_mad(deltas)
+        if (source, host) in emitted or len(pairs) < max(3, min_anchors) or abs(median) <= min_abs_med or mad >= max_mad:
+            continue
+        emitted.add((source, host))
+        yield {
+            "kind": "CLOCK_SKEW", "source": source, "host": host,
+            "status": "ESTIMATED", "confidence": "LOW", "severity": "LOW",
+            "basis": f"{basis} with {reference}", "anchor_count": len(pairs),
+            "estimated_skew_seconds": round(median, 1), "mad_seconds": round(mad, 2),
+            "upper_bound_seconds": round(min(deltas), 1), "recommended_correction_seconds": 0,
+            "description": (
+                f"{basis} with {reference}: relative offset {median:+.1f}s "
+                f"(MAD {mad:.1f}s, n={len(pairs)}). Upper bound {min(deltas):+.1f}s."
+            ),
+            "event_ids": [eid for _, first, second in pairs[:4] for eid in (first, second)],
+        }
+
+def _service_install_clock_offsets(events, min_offset, max_mad):
+    """Compare ordered installation/logon pairs for the same rollout across hosts."""
+    installs = defaultdict(list)
+    logons = defaultdict(list)
+    for event in events:
+        dt = event["ts_recorded_utc"]
+        host = (event["aliases"].get("host") or "").upper()
+        user = (event["aliases"].get("actor_user") or "").lower()
+        if not dt or not host or not user or "IMPLAUSIBLE_TIMESTAMP" in event.get("quality_flags", []):
+            continue
+        key = (user, dt.date(), host)
+        if event["source"] == "EDR" and event["type"] == "SERVICE_INSTALL":
+            fields = event["fields"]
+            service = str(fields.get("service") or "").lower()
+            command = str(fields.get("cmdline") or "").lower()
+            if service and command:
+                installs[key].append((service, command, event))
+        elif event["source"] == "Windows-Security" and event["type"] == "AUTH_SUCCESS" and str(
+            event["fields"].get("logon_type")
+        ) == "3":
+            logons[key].append(event)
+
+    cohorts = defaultdict(dict)
+    for (user, day, host), rows in installs.items():
+        peers = logons[user, day, host]
+        workloads = {(service, command) for service, command, _ in rows}
+        if len(workloads) != 1 or len(rows) != len(peers):
+            continue
+        ordered = zip(sorted((row[2] for row in rows), key=lambda e: e["ts_recorded_utc"]),
+                      sorted(peers, key=lambda e: e["ts_recorded_utc"]))
+        pairs = [
+            ((install["ts_recorded_utc"] - logon["ts_recorded_utc"]).total_seconds(), install, logon)
+            for install, logon in ordered
+        ]
+        if any(abs(delta) > 600 for delta, _, _ in pairs):
+            continue
+        median, mad = _median_mad([delta for delta, _, _ in pairs])
+        if mad < max_mad:
+            cohorts[user, day, next(iter(workloads))][host] = (median, pairs)
+    emitted = set()
+    for cohort in cohorts.values():
+        for host, (median, pairs) in cohort.items():
+            peers = [delta for other, (delta, _) in cohort.items() if other != host]
+            if host in emitted or len(pairs) < 3 or len(peers) < 4:
+                continue
+            baseline, peer_mad = _median_mad(peers)
+            agreeing = [delta for delta in peers if abs(delta - baseline) < max_mad]
+            skew = median - baseline
+            if peer_mad >= max_mad or len(agreeing) < .8 * len(peers) or abs(skew) <= min_offset:
+                continue
+            residuals = [delta - baseline for delta, _, _ in pairs]
+            _, mad = _median_mad(residuals)
+            emitted.add(host)
+            yield {
+                "kind": "CLOCK_SKEW", "source": "EDR", "host": host,
+                "estimated_skew_seconds": round(skew, 1), "mad_seconds": round(mad, 2),
+                "recommended_correction_seconds": round(-skew, 1),
+                "upper_bound_seconds": round(max(residuals) + peer_mad, 1),
+                "anchor_count": len(pairs), "confidence": "MEDIUM", "severity": "MEDIUM",
+                "status": "PROPOSED_CORRECTION", "basis": "Matched service deployment and network logon compared with peer hosts",
+                "description": (
+                    f"EDR on {host} differs from {len(agreeing)} rollout peers by {skew:+.1f}s. "
+                    f"Host median {median:+.1f}s, peer median {baseline:+.1f}s, MAD {mad:.1f}s."
+                ),
+                "event_ids": [row["event_id"] for _, *events in pairs for row in events],
+            }

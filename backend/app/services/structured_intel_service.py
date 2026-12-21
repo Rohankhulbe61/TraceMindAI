@@ -207,7 +207,7 @@ def build_structured_gaps(
             event_ids=li.get("event_ids", []),
             entities=[{"type": "HOST", "value": li["host"]}],
             method="WI-04 ingestion-order monotonicity check",
-            key=f"late_ingest:{li['source']}:{li['host']}",
+            key=f"late_ingest:{li['source']}:{li['host']}:{li['line_start']}:{li['event_ids'][0]}",
         )
 
     # 7. Missing proxy payload/content logs for exfil destination
@@ -654,7 +654,13 @@ def run_structured_log_pipeline(
 ) -> Dict[str, Any]:
     """Run the complete deterministic structured-log intelligence pipeline (WI-04..WI-14)."""
     eff_cfg = cfg or load_structured_log_config()
+    from app.services.schema_mapping_service import canonicalize_event, schema_coverage
+
     events = parsed_log["events"]
+    mappings = parsed_log.get("confirmed_schema_mappings", {})
+    for event in events:
+        event.update(canonicalize_event(event, mappings.get(event.get("evidence_id"))))
+
     header_meta = parsed_log["header_metadata"]
 
     clock = analyze_clock_and_ingestion(events, header_meta, eff_cfg)
@@ -759,8 +765,10 @@ def run_structured_log_pipeline(
     explained_cov = (
         sum(1 for f in det["findings"] if f.get("event_ids") and f.get("benign_alternatives")) / total_det
         if total_det
-        else 1.0
+        else 0.0
     )
+
+    coverage = schema_coverage(events, det["recognized_pairs"])
 
     return {
         "dataset_id": header_meta.get("dataset_id", ""),
@@ -773,6 +781,7 @@ def run_structured_log_pipeline(
         "file_dominant_offset": parsed_log["file_dominant_offset"],
         "quality_findings": parsed_log["quality_findings"],
         "clock_analysis": clock,
+        "schema_coverage": coverage,
         "leases": leases_json,
         "approved_contexts": [
             {
@@ -806,6 +815,7 @@ def run_structured_log_pipeline(
         "series_aggregations": series_aggs,
         "summary_metrics": det["summary_metrics"],
         "readiness_inputs": {
+            "schema_coverage": coverage,
             "parse_success_rate": parse_rate,
             "entity_resolution_coverage": ent_cov,
             "clock_sync_confidence": clock_conf,

@@ -35,7 +35,7 @@ def test_truncation_at_token_boundary():
     quality = parse_structured_log_text("\n".join(full + [cut]))["quality_findings"]
     assert len(quality) == 1 and quality[0]["kind"] == "TRUNCATED_RECORD"
     assert "invalid client" in quality[0]["description"]
-    assert "missing expected key(s): url" in quality[0]["description"]
+    assert "url" not in quality[0]["description"]
 
 
 def test_admin_rename():
