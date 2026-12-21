@@ -12,7 +12,7 @@ Implements WI-01, WI-02, WI-03, and WI-05:
 """
 
 from collections import Counter, defaultdict
-from ipaddress import ip_address
+from ipaddress import ip_address, ip_network
 from urllib.parse import urlsplit
 from datetime import datetime, timedelta, timezone
 
@@ -244,6 +244,12 @@ def extract_header_asset_metadata(header_lines: List[str]) -> Dict[str, Any]:
     corp_domains = [m.group(1).lower() for m in _HEADER_CORP_DOMAIN_RE.finditer(text)]
     vpn_pools = [m.group(1) for m in _HEADER_VPN_POOL_RE.finditer(text)]
     internal_ranges = [m.group(1) for m in _HEADER_INTERNAL_RANGE_RE.finditer(text)]
+    server_ranges = set()
+    for cidr in re.findall(r"server (?:vlan|subnet|network)\s*:?\s*(\d+(?:\.\d+){3}/\d+)", text, re.I):
+        try:
+            server_ranges.add(str(ip_network(cidr, strict=False)))
+        except ValueError:
+            continue
 
     # Extract dataset ID if present
     ds_match = re.search(r"Dataset ID:\s*([A-Za-z0-9._-]+)", text, re.IGNORECASE)
@@ -255,6 +261,7 @@ def extract_header_asset_metadata(header_lines: List[str]) -> Dict[str, Any]:
         "corporate_domains": sorted(set(corp_domains)),
         "vpn_pool_cidrs": sorted(set(vpn_pools)),
         "internal_cidrs": sorted(set(internal_ranges)),
+        "server_cidrs": sorted(server_ranges),
     }
 
 
@@ -327,9 +334,6 @@ def parse_structured_log_text(
     header_lines = [ln for ln in all_lines[:first_ev] if ln.strip()]
     footer_lines = [ln for ln in all_lines[last_ev + 1 :] if ln.strip()]
     header_metadata = extract_header_asset_metadata(header_lines)
-    header_metadata["server_cidrs"] = re.findall(
-        r"server (?:vlan|subnet|network)\s*:?\s*(\d+(?:\.\d+){3}/\d+)", "\n".join(header_lines), re.I
-    )
     header_text = "\n".join(header_lines)
     hours = re.search(r"business hours[^\n]*?(\d{2}):(\d{2})\s*[-–]\s*(\d{2}):(\d{2})", header_text, re.I)
     offset = re.search(r"UTC([+-])(\d{2}):(\d{2})", header_text, re.I)
