@@ -52,6 +52,7 @@ def test_ctx(tmp_path, monkeypatch):
     upload_dir = tmp_path / "uploads"
 
     from app.auth.supabase_auth import reset_auth_caches
+    from app import config
     from app.config import settings
     from app.services.rate_limit_service import reset_rate_limiter
 
@@ -60,6 +61,7 @@ def test_ctx(tmp_path, monkeypatch):
 
     monkeypatch.setattr(settings, "db_url", f"sqlite:///{db_file.as_posix()}")
     monkeypatch.setattr(settings, "upload_dir", str(upload_dir))
+    monkeypatch.setattr(config, "RUNTIME_WRITABLE_DIR", tmp_path)
     monkeypatch.setattr(settings, "supabase_url", TEST_SUPABASE_URL)
     monkeypatch.setattr(settings, "supabase_jwt_secret", TEST_JWT_SECRET)
     monkeypatch.setattr(settings, "supabase_publishable_key", "test-publishable-key")
