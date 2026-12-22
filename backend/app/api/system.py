@@ -69,6 +69,7 @@ def health_check():
         "workspace_mode": "supabase-auth",
         "auth_configured": settings.is_auth_configured,
         "guest_mode_enabled": settings.guest_mode_enabled,
+        "image_ocr_enabled": settings.image_ocr_enabled,
         "database_backend": db_backend,
         "object_storage_backend": storage_backend,
         "durable_persistence": bool(

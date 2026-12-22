@@ -89,7 +89,7 @@ jobs:
           cid=$(docker run -d --network none -e HF_HUB_OFFLINE=1 "$IMAGE")
           trap 'docker rm -f "$cid" >/dev/null' EXIT
           for i in {1..60}; do
-            if docker exec "$cid" curl -fsS --max-time 4 http://127.0.0.1:8000/api/health 2>/dev/null | jq -e '.status == "healthy"' >/dev/null; then
+            if docker exec "$cid" curl -fsS --max-time 4 http://127.0.0.1:8000/api/health 2>/dev/null | jq -e '.status == "healthy" and .image_ocr_enabled == true' >/dev/null; then
               docker exec "$cid" python -c '
           import json, urllib.request, urllib.error
           base="http://127.0.0.1:8000"
