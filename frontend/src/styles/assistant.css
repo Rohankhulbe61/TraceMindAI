@@ -1,36 +1,96 @@
+
 .sarvam-launch, .sarvam-panel, .sarvam-tour {
   position: fixed;
   z-index: 45;
-  right: max(16px, env(safe-area-inset-right));
+  right: max(18px, env(safe-area-inset-right));
   color: var(--text-primary);
-  background: var(--bg-secondary);
-  border: 1px solid var(--border-strong);
-  box-shadow: 0 8px 30px #0004;
 }
 .sarvam-launch {
-  bottom: max(16px, env(safe-area-inset-bottom));
-  width: 48px; height: 48px; border-radius: 50%;
-  display: grid; place-items: center; color: var(--accent-primary);
-  cursor: pointer;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  width: 56px; height: 56px; border-radius: 19px;
+  display: grid; place-items: center; cursor: pointer;
+  color: #fff7e9;
+  background: linear-gradient(135deg, #b57643, #79513d 55%, #674560);
+  border: 1px solid #e6b98a88;
+  box-shadow: 0 5px 18px #75451f55, inset 0 1px 0 #ffffff44;
+  transition: transform .2s, box-shadow .2s;
 }
+.sarvam-launch:hover { transform: translateY(-3px); box-shadow: 0 8px 24px #a56b4055; }
 .sarvam-panel, .sarvam-tour {
-  bottom: calc(76px + env(safe-area-inset-bottom));
-  width: min(380px, calc(100vw - 32px));
-  max-height: calc(100dvh - 100px);
-  border-radius: 16px; padding: 14px;
-  display: flex; flex-direction: column; gap: 10px;
+  bottom: calc(86px + env(safe-area-inset-bottom));
+  width: min(410px, calc(100vw - 36px));
+  max-height: calc(100dvh - 110px);
+  box-sizing: border-box;
+  border: 1px solid var(--accent-primary-border);
+  border-radius: 22px;
+  background: var(--bg-primary);
+  box-shadow: 0 18px 65px #0005, 0 2px 12px #0002;
+  padding: 16px;
+  display: flex; flex-direction: column; gap: 12px;
 }
+.sarvam-panel { overflow-y: auto; }
 .sarvam-head, .sarvam-form, .sarvam-actions { display: flex; align-items: center; gap: 8px; }
-.sarvam-head { justify-content: space-between; }
-.sarvam-panel button, .sarvam-tour button { cursor: pointer; border-radius: 8px; padding: 6px 9px; }
-.sarvam-actions { flex-wrap: wrap; }
-.sarvam-actions button, .sarvam-form button { border: 1px solid var(--border-strong); }
+.sarvam-head {
+  padding: 12px; border-radius: 15px;
+  background: linear-gradient(115deg, var(--accent-primary-soft), var(--bg-secondary));
+  border: 1px solid var(--accent-primary-border);
+}
+.sarvam-avatar {
+  width: 39px; height: 39px; flex: 0 0 39px; display: grid; place-items: center;
+  border-radius: 12px; color: #fff4df; background: linear-gradient(135deg, #b67b48, #805477);
+}
+.sarvam-title { display: flex; flex: 1; flex-direction: column; gap: 2px; }
+.sarvam-title strong { font-size: 15px; letter-spacing: -.02em; }
+.sarvam-title small, .sarvam-welcome p { color: var(--text-secondary); font-size: 12px; }
+.sarvam-panel button, .sarvam-tour button {
+  cursor: pointer; border-radius: 10px; padding: 8px 11px;
+  transition: background .16s, border-color .16s, transform .16s;
+}
+.sarvam-head button { display: grid; place-items: center; border: 0; background: transparent; color: var(--text-secondary); }
+.sarvam-actions { flex-wrap: wrap; gap: 6px; }
+.sarvam-actions button, .sarvam-tour button {
+  border: 1px solid var(--border-strong); background: var(--bg-secondary);
+  color: var(--text-primary); font-size: 12px; font-weight: 500;
+  display: inline-flex; align-items: center; gap: 5px;
+}
+.sarvam-actions button:not(:disabled):hover, .sarvam-head button:hover {
+  background: var(--accent-primary-soft); border-color: var(--accent-primary);
+}
 .sarvam-panel button:disabled, .sarvam-tour button:disabled { opacity: .45; cursor: default; }
-.sarvam-messages { overflow-y: auto; min-height: 70px; max-height: 42vh; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
-.sarvam-turn { white-space: pre-wrap; overflow-wrap: anywhere; padding: 9px; border-radius: 10px; background: var(--bg-primary); }
-.sarvam-turn.user { align-self: flex-end; border: 1px solid var(--border-strong); }
-.sarvam-form input { flex: 1; min-width: 0; padding: 8px; border: 1px solid var(--border-strong); border-radius: 8px; }
-.sarvam-consent { font-size: 12px; display: flex; align-items: center; gap: 6px; }
+.sarvam-messages {
+  overflow-y: auto; min-height: 70px; max-height: 38vh; display: flex;
+  flex-direction: column; gap: 9px; font-size: 14px; line-height: 1.5;
+}
+.sarvam-welcome {
+  padding: 15px; border-radius: 15px;
+  background: linear-gradient(125deg, var(--accent-primary-soft), var(--bg-secondary));
+  border: 1px solid var(--accent-primary-border);
+  display: flex; flex-direction: column; align-items: flex-start; gap: 5px;
+}
+.sarvam-welcome svg { color: var(--accent-primary); }
+.sarvam-welcome strong { font-size: 17px; }
+.sarvam-welcome p { margin: 0; line-height: 1.5; }
+.sarvam-turn {
+  white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px 13px;
+  border-radius: 14px; background: var(--bg-secondary); max-width: 92%;
+}
+.sarvam-turn.user { align-self: flex-end; background: var(--accent-primary-soft); border: 1px solid var(--accent-primary-border); }
+.sarvam-form {
+  padding: 5px; border: 1px solid var(--border-strong);
+  border-radius: 14px; background: var(--bg-secondary);
+}
+.sarvam-form:focus-within { border-color: var(--accent-primary); }
+.sarvam-form input { flex: 1; min-width: 0; padding: 8px; border: 0; background: transparent; color: var(--text-primary); outline: none; }
+.sarvam-form button { display: grid; place-items: center; border: 0; background: var(--accent-primary); color: var(--accent-primary-contrast); }
+.sarvam-consent { font-size: 12px; display: flex; align-items: center; gap: 6px; color: var(--text-secondary); }
+.sarvam-consent input { accent-color: var(--accent-primary); }
+.sarvam-panel :focus-visible, .sarvam-launch:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+@media (max-width: 480px) {
+  .sarvam-panel, .sarvam-tour { right: 12px; width: calc(100vw - 24px); padding: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sarvam-launch, .sarvam-panel button { transition: none; }
+}
 .sarvam-tour-highlight { outline: 2px solid var(--accent-primary); outline-offset: -2px; border-radius: 12px; }
 .investigator-brief { overflow-y: auto; max-height: 60vh; display: flex; flex-direction: column; gap: 9px; font-size: 13px; }
 .brief-card { display: flex; flex-direction: column; gap: 5px; padding: 10px; border: 1px solid var(--border-strong); border-radius: 10px; overflow-wrap: anywhere; }
