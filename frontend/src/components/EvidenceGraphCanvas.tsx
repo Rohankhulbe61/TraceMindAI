@@ -36,8 +36,10 @@ import type { GraphClusterInfo, GraphEdgeData, GraphNodeData } from '../types/ap
 import { GraphNodePreview } from './graph/GraphNodePreview';
 import { GraphRelationshipTooltip } from './graph/GraphRelationshipTooltip';
 import { GraphNodeDetailPanel, type ConnectedRelationship } from './graph/GraphNodeDetailPanel';
+import { AdaptiveEvidenceGraph } from './graph/AdaptiveEvidenceGraph';
+import { defaultGraphLimits, isAdaptiveGraph, type GraphLimits } from './graph/adaptiveGraph';
 
-interface EvidenceGraphCanvasProps {
+export interface EvidenceGraphCanvasProps {
   investigationId: string;
   rawNodes: GraphNodeData[];
   entityCounts?: Record<string, number>;
@@ -51,6 +53,7 @@ interface EvidenceGraphCanvasProps {
   onSelectNode?: (node: GraphNodeData | null) => void;
   onSelectEdge?: (edge: GraphEdgeData | null) => void;
   onExpand?: () => void;
+  graphLimits?: GraphLimits;
 }
 
 function computeShortestBfsPath(
@@ -110,6 +113,8 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
   const navigate = useNavigate();
   const canvasWrapRef = useRef<HTMLDivElement>(null);
   const hoverTimerRef = useRef<number | null>(null);
+  const movingRef = useRef(false);
+  const zoomLevelRef = useRef<'overview' | 'normal' | 'detail'>('normal');
 
   const [internalSelectedNode, setInternalSelectedNode] = useState<GraphNodeData | null>(null);
   const [internalSelectedEdge, setInternalSelectedEdge] = useState<GraphEdgeData | null>(null);
@@ -139,7 +144,7 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
 
   const structured = rawNodes.some(node => node.data?.attack_chain);
   const [mode, setViewMode] = useState<'chain' | 'focused' | 'clustered' | 'full'>('chain');
-  const viewMode = mode === 'chain' && !structured ? 'focused' : mode;
+  const viewMode = mode === 'chain' && !structured ? 'full' : mode;
   const [rankdir, setRankdir] = useState<'LR' | 'TB'>('LR');
   const [graphSearch, setGraphSearch] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -153,7 +158,20 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
   }, [graphSearch]);
   const handleMove = useCallback((_: unknown, viewport: { zoom: number }) => {
     const level = viewport.zoom < 0.55 ? 'overview' : viewport.zoom > 1.15 ? 'detail' : 'normal';
-    setZoomLevel(prev => prev === level ? prev : level);
+    if (zoomLevelRef.current !== level) {
+      zoomLevelRef.current = level;
+      setZoomLevel(level);
+    }
+  }, []);
+  const handleMoveStart = useCallback(() => {
+    movingRef.current = true;
+    if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
+    setHoveredNode(null);
+    setHoveredEdge(null);
+  }, []);
+  const handleMoveEnd = useCallback(() => { movingRef.current = false; }, []);
+  useEffect(() => () => {
+    if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
   }, []);
   const [showEdges, setShowEdges] = useState(true);
   const [hiddenCategories, setHiddenCategories] = useState<Record<string, boolean>>({});
@@ -491,7 +509,7 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
     const height = Math.max(...selected.map(n => n.y + n.height)) - top;
     const availableWidth = Math.max(1, canvas.clientWidth - 48);
     const availableHeight = Math.max(1, canvas.clientHeight - 48);
-    const zoom = reset ? 1 : Math.min(id ? 1.25 : 1.1, Math.max(automatic ? 0.55 : 0.1,
+    const zoom = reset ? 1 : Math.min(id ? 1.25 : 1.1, Math.max(automatic ? 0.2 : 0.1,
       Math.min(availableWidth / width, availableHeight / height)));
     void setViewport({ x: (canvas.clientWidth - width * zoom) / 2 - left * zoom,
       y: (canvas.clientHeight - height * zoom) / 2 - top * zoom, zoom }, { duration: 240 });
@@ -522,17 +540,21 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
         hoverTimerRef.current = null;
       }
       const raw = node.data?.rawNode as GraphNodeData | undefined;
-      if (!raw) return;
+      if (!raw || movingRef.current) return;
       const { pos, size } = getRelativePointerPos(evt);
-      setHoveredEdge(null);
-      setContainerBounds(size);
-      setHoverAnchor(pos);
-      setHoveredNode(raw);
+      hoverTimerRef.current = window.setTimeout(() => {
+        if (movingRef.current) return;
+        setHoveredEdge(null);
+        setContainerBounds(size);
+        setHoverAnchor(pos);
+        setHoveredNode(raw);
+      }, 160);
     },
     [getRelativePointerPos]
   );
 
   const handleNodeMouseLeave = useCallback(() => {
+    if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
     hoverTimerRef.current = window.setTimeout(() => {
       setHoveredNode(null);
     }, 120);
@@ -541,7 +563,7 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
   const handleEdgeMouseEnter = useCallback(
     (evt: React.MouseEvent, edge: Edge) => {
       const raw = edge.data?.rawEdge as GraphEdgeData | undefined;
-      if (!raw) return;
+      if (!raw || movingRef.current) return;
       const { pos, size } = getRelativePointerPos(evt);
       setHoveredNode(null);
       setContainerBounds(size);
@@ -773,6 +795,8 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
                   nodeTypes={graphNodeTypes}
                   edgeTypes={graphEdgeTypes}
                   onMove={handleMove}
+                  onMoveStart={handleMoveStart}
+                  onMoveEnd={handleMoveEnd}
                   minZoom={0.1}
                   maxZoom={2}
                   nodesDraggable={false}
@@ -1156,6 +1180,8 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
               nodeTypes={graphNodeTypes}
               edgeTypes={graphEdgeTypes}
               onMove={handleMove}
+              onMoveStart={handleMoveStart}
+              onMoveEnd={handleMoveEnd}
               minZoom={0.1}
               maxZoom={2}
               attributionPosition="bottom-left"
@@ -1230,6 +1256,8 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
 
 export const EvidenceGraphCanvas: React.FC<EvidenceGraphCanvasProps> = (props) => (
   <ReactFlowProvider>
-    <InnerGraphCanvas {...props} />
+    {isAdaptiveGraph(props.rawNodes.length, props.rawEdges.length, props.graphLimits || defaultGraphLimits)
+      ? <AdaptiveEvidenceGraph key={props.investigationId} {...props} />
+      : <InnerGraphCanvas {...props} />}
   </ReactFlowProvider>
 );

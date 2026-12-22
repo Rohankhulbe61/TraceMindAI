@@ -15,7 +15,7 @@ const rank: Record<string, number> = {
 export function nodeSize(n: GraphNodeData) {
   const width = Math.min(266, Math.max(170, 54 + Math.min(n.label.length, 30) * 6.8));
   const lines = n.label.length > (width - 30) / 7 ? 2 : 1;
-  const status = Boolean(n.data?.verification_status || n.data?.resolution_status);
+  const status = Boolean(n.data?.verification_status || n.data?.resolution_status || n.data?.cluster_count);
   const description = typeof n.data?.description === 'string' && Boolean(n.data.description.trim());
   return { width: Math.round(width), height: 43 + lines * 19 + (status ? 17 : 0) + (description ? 36 : 0) };
 }
