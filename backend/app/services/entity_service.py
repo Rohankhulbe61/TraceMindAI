@@ -2,6 +2,7 @@
 
 from app.services.performance import timed
 import re
+from decimal import Decimal, InvalidOperation
 from difflib import SequenceMatcher
 import threading
 from typing import Any, Dict, List, Optional, Tuple
@@ -106,6 +107,19 @@ def _is_valid_ipv4(ip: str) -> bool:
         return False
 
 
+def _normalize_amount(value: str) -> str:
+    match = re.fullmatch(r"(₹|INR|Rs\.?|USD|\$)?\s*(\d[\d,]*(?:\.\d{1,2})?)", value.strip(), re.I)
+    if not match:
+        return value.upper()
+    currency = (match.group(1) or "").upper()
+    currency = {"₹": "INR", "RS": "INR", "RS.": "INR", "$": "USD"}.get(currency, currency)
+    try:
+        number = format(Decimal(match.group(2).replace(",", "")).normalize(), "f")
+    except InvalidOperation:
+        return value.upper()
+    return f"{currency} {number}".strip()
+
+
 def extract_entities_for_record(
     content: str,
     structured_json: Optional[Dict[str, Any]] = None,
@@ -151,6 +165,8 @@ def extract_entities_for_record(
         if ent_type == "LOCATION" and ("=" in cleaned or LOG_NOISE_TOKEN_RE.search(cleaned) or HOST_OR_EVENT_PREFIX_RE.match(cleaned)):
             return
         norm = low_clean if ent_type in {"EMAIL", "PERSON", "ORGANISATION", "LOCATION"} else cleaned.upper()
+        if ent_type == "AMOUNT":
+            norm = _normalize_amount(cleaned)
         key = (ent_type, norm)
         if key in seen:
             return
