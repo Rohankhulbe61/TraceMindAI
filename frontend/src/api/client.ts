@@ -249,7 +249,7 @@ async function executeAuthorizedFetch(path: string, opts?: RequestOptions): Prom
   return res;
 }
 
-async function request<T>(path: string, opts?: RequestOptions): Promise<T> {
+export async function request<T>(path: string, opts?: RequestOptions): Promise<T> {
   const res = await executeAuthorizedFetch(path, opts);
   if (!res.ok) {
     const err = await buildErrorFromResponse(res);
@@ -262,7 +262,7 @@ async function request<T>(path: string, opts?: RequestOptions): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-async function fetchBlob(path: string, method = 'GET'): Promise<Blob> {
+export async function fetchBlob(path: string, method = 'GET'): Promise<Blob> {
   const res = await executeAuthorizedFetch(path, { method });
   if (!res.ok) {
     const err = await buildErrorFromResponse(res);

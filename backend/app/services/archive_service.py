@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.models.entities import ArchiveStagingSession, EvidenceFile, Investigation
-from app.services.ingestion_service import ALLOWED_EXTENSIONS, ingest_evidence_bytes, validate_upload_payload
+from app.services.ingestion_service import allowed_extensions, ingest_evidence_bytes, validate_upload_payload
 from app.services.integrity_service import compute_sha256_bytes
 from app.services.provenance_service import log_provenance_event
 from app.services.storage_service import (
@@ -42,6 +42,8 @@ ZIP_LOCAL_MAGIC = (b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08")
 
 FORMAT_DEFAULT_MIME = {
     "PDF": "application/pdf",
+    "JPEG": "image/jpeg",
+    "PNG": "image/png",
     "EML": "message/rfc822",
     "TXT": "text/plain",
     "CSV": "text/csv",
@@ -161,7 +163,7 @@ def _validate_extracted_content_strict(
     max_single_file_bytes: Optional[int] = None,
 ) -> Tuple[Optional[str], Optional[str]]:
     """Strictly validate file content/magic bytes against declared extension without trusting name alone."""
-    fmt, _ = ALLOWED_EXTENSIONS[ext]
+    fmt, _ = allowed_extensions()[ext]
     mime = FORMAT_DEFAULT_MIME.get(fmt, "application/octet-stream")
 
     if len(raw_bytes) == 0:
@@ -387,7 +389,7 @@ def _inspect_zip_entries(
                 )
                 continue
 
-            if ext not in ALLOWED_EXTENSIONS:
+            if ext not in allowed_extensions():
                 entries.append(
                     {
                         "archive_path": safe_rel_path,
@@ -407,7 +409,7 @@ def _inspect_zip_entries(
                     {
                         "archive_path": safe_rel_path,
                         "filename": base_name,
-                        "detected_format": ALLOWED_EXTENSIONS[ext][0],
+                        "detected_format": allowed_extensions()[ext][0],
                         "compressed_size": int(info.compress_size or 0),
                         "file_size": int(info.file_size or 0),
                         "sha256_hash": None,
@@ -441,7 +443,7 @@ def _inspect_zip_entries(
                     {
                         "archive_path": safe_rel_path,
                         "filename": base_name,
-                        "detected_format": ALLOWED_EXTENSIONS[ext][0],
+                        "detected_format": allowed_extensions()[ext][0],
                         "compressed_size": int(info.compress_size or 0),
                         "file_size": eff_max_single,
                         "sha256_hash": None,
@@ -500,7 +502,7 @@ def _inspect_zip_entries(
                     {
                         "archive_path": safe_rel_path,
                         "filename": base_name,
-                        "detected_format": ALLOWED_EXTENSIONS[ext][0],
+                        "detected_format": allowed_extensions()[ext][0],
                         "compressed_size": int(info.compress_size or 0),
                         "file_size": actual_len,
                         "sha256_hash": None,

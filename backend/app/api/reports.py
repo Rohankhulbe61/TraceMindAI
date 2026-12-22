@@ -39,6 +39,9 @@ def generate_report(
     with workspace_operation(db, current_user, "REPORT", inv.id):
         reserve_report_quota(db, current_user, inv.id)
         pdf_path = generate_investigation_pdf(db, inv)
+        if settings.historical_case_linking_enabled and current_user.account_type != "guest":
+            from app.services.historical_links import append_report_links
+            append_report_links(db, inv, pdf_path)
 
     record_activity(
         db,

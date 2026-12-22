@@ -56,6 +56,11 @@ class Settings(BaseSettings):
     env: str = "production" if IS_VERCEL else "development"
     db_url: str = _resolve_default_db_url()
     upload_dir: str = str(RUNTIME_WRITABLE_DIR / "uploads")
+    image_ocr_enabled: bool = Field(default=False, validation_alias=AliasChoices("IMAGE_OCR_ENABLED", "TRACEMIND_IMAGE_OCR_ENABLED"))
+    historical_case_linking_enabled: bool = Field(default=False, validation_alias=AliasChoices("HISTORICAL_CASE_LINKING_ENABLED", "TRACEMIND_HISTORICAL_CASE_LINKING_ENABLED"))
+    ocr_languages: str = "eng"
+    ocr_timeout_seconds: int = Field(default=30, ge=1, le=120)
+    ocr_max_pixels: int = Field(default=16000000, ge=1000, le=40000000)
     max_file_size_mb: int = 50
     # IPDR lead thresholds. Volumes are bytes, and ratios compare with the same subscriber.
     ipdr_upload_ratio: float = 8.0

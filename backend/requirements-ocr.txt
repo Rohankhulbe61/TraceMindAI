@@ -1,0 +1,2 @@
+# Optional image decoding. Install the Tesseract executable and language packs separately.
+Pillow>=10,<13
