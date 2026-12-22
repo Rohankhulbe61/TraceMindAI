@@ -31,7 +31,7 @@ jobs:
           set -euo pipefail
           test -n "$SARVAM_API_KEY"
           python - <<'PY'
-          import json, os, subprocess, urllib.request, urllib.error
+          import json, os, subprocess, time, urllib.request, urllib.error
           token = json.loads(subprocess.check_output([
               'az', 'account', 'get-access-token', '--resource', 'https://management.azure.com/', '-o', 'json'
           ]))['accessToken']
@@ -42,13 +42,18 @@ jobs:
               req = urllib.request.Request(root + path + version,
                   data=json.dumps(body).encode() if body is not None else None,
                   headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'}, method=method)
-              try:
-                  with urllib.request.urlopen(req, timeout=120) as response:
-                      raw = response.read()
-                      return json.loads(raw) if raw else {}
-              except urllib.error.HTTPError as exc:
-                  error = json.loads(exc.read()).get('error', {})
-                  raise RuntimeError('Azure request failed: ' + str(exc.code) + ' ' + str(error.get('code', ''))) from None
+              for attempt in range(60):
+                  try:
+                      with urllib.request.urlopen(req, timeout=120) as response:
+                          raw = response.read()
+                          return json.loads(raw) if raw else {}
+                  except urllib.error.HTTPError as exc:
+                      error = json.loads(exc.read()).get('error', {})
+                      if exc.code == 409 and error.get('code') == 'ContainerAppOperationInProgress':
+                          time.sleep(10)
+                          continue
+                      raise RuntimeError('Azure request failed: ' + str(exc.code) + ' ' + str(error.get('code', ''))) from None
+              raise TimeoutError('Azure app operation did not complete.')
           app = request('GET')
           assert len(app['properties']['template']['containers']) == 1
           secrets = request('POST', '/listSecrets', {})['value']
