@@ -27,9 +27,10 @@ import {
 import { api } from '../api/client';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { StatusBadge } from '../components/StatusBadge';
-import { EvidenceGraphCanvas } from '../components/EvidenceGraphCanvas';
+import { lazy, Suspense } from 'react';
 import { GlassTooltip } from '../components/GlassUI';
-import { CaseAnalyticsSection } from '../components/analytics/CaseAnalyticsSection';
+const EvidenceGraphCanvas = lazy(() => import('../components/EvidenceGraphCanvas').then(m => ({ default: m.EvidenceGraphCanvas })));
+const CaseAnalyticsSection = lazy(() => import('../components/analytics/CaseAnalyticsSection').then(m => ({ default: m.CaseAnalyticsSection })));
 import type {
   DashboardMetrics,
   GraphEdgeData,
@@ -536,7 +537,7 @@ export const DashboardPage: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
         <div className="lg:col-span-8 min-h-[265px]">
           {activeInvestigationId ? (
-            <EvidenceGraphCanvas
+            <Suspense fallback={<div className="h-64 animate-pulse tm-surface rounded-2xl" />}><EvidenceGraphCanvas
               investigationId={activeInvestigationId}
               entityCounts={entityCounts}
               rawNodes={graphNodes}
@@ -545,7 +546,7 @@ export const DashboardPage: React.FC = () => {
               loading={graphLoading}
               compact
               onExpand={() => navigate('/intelligence')}
-            />
+            /></Suspense>
           ) : (
             <div className="h-full rounded-2xl p-6 tm-surface flex items-center justify-center text-xs" style={{ color: 'var(--text-muted)' }}>
               Select an investigation to view the Evidence Relationship Graph.
@@ -752,14 +753,14 @@ export const DashboardPage: React.FC = () => {
         </button>
 
         {showMoreAnalytics && (
-          <CaseAnalyticsSection
+          <Suspense fallback={<div className="h-48 animate-pulse tm-surface rounded-2xl" />}><CaseAnalyticsSection
             metrics={metrics}
             onSelectInvestigation={(invId) => {
               setActiveInvestigationId(invId);
               navigate('/intelligence');
             }}
             onOpenEvidence={(evId) => openEvidenceViewer(evId)}
-          />
+          /></Suspense>
         )}
       </div>
     </div>
