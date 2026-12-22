@@ -1,6 +1,6 @@
 import hashlib
 import io
-from PIL import Image
+import pytest
 
 from app.config import settings
 from app.models.entities import EvidenceFile, EvidenceRecord
@@ -10,6 +10,7 @@ from tests.test_archive_import import _create_case
 
 
 def png():
+    Image = pytest.importorskip("PIL.Image")
     b = io.BytesIO()
     Image.new("RGB", (160, 80), "white").save(b, format="PNG")
     return b.getvalue()
@@ -180,3 +181,60 @@ def test_additive_sqlite_migration_preserves_existing_rows(tmp_path):
             "Existing case", "local-default")
     assert {"ocr_work", "ocr_observations", "identifier_observations", "historical_links", "ocr_cache"} <= set(inspect(engine).get_table_names())
     engine.dispose()
+
+
+def test_mixed_structured_log_and_image(test_ctx, monkeypatch):
+    monkeypatch.setattr(settings, "image_ocr_enabled", True)
+    client = test_ctx["client"]
+    case = _create_case(client, "EXT-LOG")
+    lines = "\n".join(
+        f"[2026-01-01T09:{i:02}:00+00:00] event_id=EVT-{i:05} source=Proxy type=PROXY_CONN "
+        'severity=INFO message="Check in" client=10.0.0.1 dst=192.0.2.12 '
+        'url=https://example.test/check method=POST ua=test bytes_out=123'
+        for i in range(12))
+    log = upload(client, case, "events.txt", lines.encode(), "text/plain")
+    assert log.status_code == 201
+    assert log.json()[0]["metadata_json"].get("is_structured_log")
+    assert upload(client, case, "screen.png", png(), "image/png").status_code == 201
+    class Provider:
+        def extract(self, data):
+            return [{"text": "Contact alice@example.com", "box": [1, 1, 100, 20], "confidence": 90}], {"engine": "fixture"}
+    process_one(test_ctx["SessionLocal"], Provider())
+    run = client.post("/api/analysis/" + case + "/run", json={})
+    assert run.status_code == 200, run.text
+    from app.models.entities import OcrObservation, ExtractedEntity
+    with test_ctx["SessionLocal"]() as db:
+        obs = db.query(OcrObservation).filter_by(investigation_id=case).one()
+        assert db.query(ExtractedEntity).filter_by(record_id=obs.record_id).count() > 0
+
+
+def test_owner_scope_and_reviewed_report(test_ctx, monkeypatch, tmp_path):
+    from app.services.historical_links import append_report_links, visible_links
+    from app.models.entities import Investigation
+    import pymupdf
+    monkeypatch.setattr(settings, "historical_case_linking_enabled", True)
+    other_uid = "33333333-3333-3333-3333-333333333333"
+    monkeypatch.setattr(settings, "allowed_user_ids", test_ctx["investigator_uid"] + "," + other_uid)
+    client = test_ctx["client"]
+    other = test_ctx["make_client"](test_ctx["make_token"](sub=other_uid))
+    a, b = (_create_case(client, x) for x in ("OWNER-A", "OWNER-B"))
+    other_case = _create_case(other, "OWNER-OTHER")
+    for c, case in ((client, a), (client, b), (other, other_case)):
+        assert upload(c, case, "note.txt", b"Contact alice@example.com", "text/plain").status_code == 201
+        assert c.post("/api/evidence-extensions/index/" + case).status_code == 200
+    links = client.get("/api/evidence-extensions/links/" + b).json()
+    assert links and all(other_case not in [s["investigation_id"] for s in x["sources"]] for x in links)
+    assert other.get("/api/evidence-extensions/links/" + b).status_code == 404
+    link = next(x for x in links if x["kind"] == "email")
+    assert client.post("/api/evidence-extensions/links/" + b + "/" + link["id"],
+                       json={"status": "ACCEPTED"}).status_code == 200
+    path = tmp_path / "report.pdf"
+    doc = pymupdf.open()
+    doc.new_page().insert_text((30, 30), "Original report")
+    doc.save(path)
+    doc.close()
+    with test_ctx["SessionLocal"]() as db:
+        append_report_links(db, db.get(Investigation, b), path)
+    with pymupdf.open(path) as doc:
+        assert "Reviewed historical relationships" in doc[-1].get_text()
+        assert link["sources"][0]["record_id"] in doc[-1].get_text()
