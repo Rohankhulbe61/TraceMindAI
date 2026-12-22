@@ -21,6 +21,37 @@ def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
 
+class TranscriptionJob(Base):
+    __tablename__ = "transcription_jobs"
+
+    id = Column(String(64), primary_key=True)
+    investigation_id = Column(String(64), ForeignKey("investigations.id", ondelete="CASCADE"), nullable=False, index=True)
+    owner_uid = Column(String(128), nullable=False, index=True)
+    filename = Column(String(180), nullable=False)
+    extension = Column(String(12), nullable=False)
+    media_type = Column(String(16), nullable=False)
+    size_bytes = Column(Integer, nullable=False)
+    sha256 = Column(String(64), nullable=False)
+    storage_ref = Column(Text, nullable=True)
+    preview_ref = Column(Text, nullable=True)
+    has_preview = Column(Boolean, nullable=False, default=False)
+    preview_size = Column(Integer, nullable=False, default=0)
+    preview_error = Column(String(255), nullable=True)
+    status = Column(String(24), nullable=False, default="QUEUED", index=True)
+    progress = Column(Integer, nullable=False, default=0)
+    language = Column(String(16), nullable=True)
+    requested_language = Column(String(16), nullable=True)
+    word_timestamps = Column(Boolean, nullable=False, default=False)
+    diarize = Column(Boolean, nullable=False, default=False)
+    duration = Column(Float, nullable=True)
+    segments = Column(JSON, nullable=False, default=list)
+    error = Column(String(255), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+    started_at = Column(DateTime(timezone=True), nullable=True)
+    heartbeat_at = Column(DateTime(timezone=True), nullable=True)
+    completed_at = Column(DateTime(timezone=True), nullable=True)
+
+
 class UserProfile(Base):
     __tablename__ = "user_profiles"
 

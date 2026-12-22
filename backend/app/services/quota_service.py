@@ -19,6 +19,7 @@ from app.models.entities import (
     EvidenceRecord,
     Investigation,
     QuotaReservation,
+    TranscriptionJob,
     WorkspaceOperation,
 )
 from app.services.evidence_classification import classify_evidence_role
@@ -316,6 +317,7 @@ def enforce_upload_quota(
     if replacing_stage:
         staged = staged.filter(ArchiveStagingSession.id != replacing_stage)
     existing_files += staged.filter_by(investigation_id=investigation_id).count()
+    existing_files += db.query(TranscriptionJob).filter_by(investigation_id=investigation_id, owner_uid=user.uid).count()
     max_files = limits["max_files_per_investigation"]
     if max_files is not None and (existing_files + new_files_count) > max_files:
         raise HTTPException(
@@ -342,9 +344,13 @@ def enforce_upload_quota(
         )
         used_bytes += staged.filter_by(owner_uid=user.uid).with_entities(
             func.coalesce(func.sum(ArchiveStagingSession.expected_size), 0)).scalar()
+        used_bytes += db.query(func.coalesce(func.sum(TranscriptionJob.size_bytes + TranscriptionJob.preview_size), 0)).filter_by(
+            owner_uid=user.uid).scalar()
         guest_ids = db.query(GuestWorkspace.uid)
         stored = db.query(func.coalesce(func.sum(EvidenceFile.file_size), 0)).filter(
             EvidenceFile.owner_uid.in_(guest_ids)).scalar()
+        stored += db.query(func.coalesce(func.sum(TranscriptionJob.size_bytes + TranscriptionJob.preview_size), 0)).filter(
+            TranscriptionJob.owner_uid.in_(guest_ids)).scalar()
         pending = staged.filter(ArchiveStagingSession.owner_uid.in_(guest_ids)).with_entities(
             func.coalesce(func.sum(ArchiveStagingSession.expected_size), 0)).scalar()
         if stored + pending + new_bytes > settings.global_guest_storage_mb * 1024**2:
@@ -609,6 +615,8 @@ def get_usage_summary(db: Session, user: WorkspaceUser) -> Dict[str, Any]:
         .scalar()
         or 0
     )
+    storage_used_bytes += int(db.query(func.coalesce(func.sum(TranscriptionJob.size_bytes + TranscriptionJob.preview_size), 0))
+                              .filter_by(owner_uid=user.uid).scalar() or 0)
     analyses_hr_used, analyses_hr_reset = _window_reset_info(
         db, owner_uid=user.uid, account_type=None, resource_type="ANALYSIS", window=timedelta(hours=1), now=now
     )

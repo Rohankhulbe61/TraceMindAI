@@ -195,3 +195,7 @@ npx.cmd vitest run
 
 - **Lead Developer & System Architect:** [@Rohankhulbe61](https://github.com/Rohankhulbe61)
 - Developed for **Surakshit Bharat Innovation Challenge 2026** (BPR&D – CDTI Ghaziabad & Amity University Uttar Pradesh)
+
+## Audio and video transcription
+
+The authenticated workspace includes background transcription, playback, editing and export. See [the installation and deployment guide](backend/TRANSCRIPTION.md) for FFmpeg, model and optional speaker identification setup.

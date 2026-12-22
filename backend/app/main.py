@@ -20,7 +20,7 @@ from app.api import (
     timeline,
     verification,
 )
-from app.api import chat, sarvam_tools, evidence_extensions
+from app.api import chat, sarvam_tools, evidence_extensions, transcriptions
 from app.config import BASE_DIR, IS_VERCEL, settings
 from app.services.analysis_job_service import poll_queue
 from app.database import SessionLocal, engine, ensure_runtime_initialized
@@ -41,6 +41,17 @@ def _poll_ocr_queue(stopped: threading.Event) -> None:
         except Exception:
             logger.exception("OCR queue polling failed")
         stopped.wait(5)
+
+
+def _poll_transcriptions(stopped: threading.Event) -> None:
+    from app.services.transcription_service import process_one
+    while not stopped.is_set():
+        try:
+            if process_one(SessionLocal):
+                continue
+        except Exception:
+            logger.exception("Transcription queue polling failed")
+        stopped.wait(3)
 
 
 def _preload_ml_models() -> None:
@@ -71,10 +82,13 @@ async def lifespan(app: FastAPI):
     stopped = threading.Event()
     dispatcher = threading.Thread(target=poll_queue, args=(SessionLocal, stopped), daemon=True)
     ocr_dispatcher = threading.Thread(target=_poll_ocr_queue, args=(stopped,), daemon=True, name="ocr-worker")
+    transcription_dispatcher = threading.Thread(target=_poll_transcriptions, args=(stopped,), daemon=True, name="transcription-worker")
     if not app.dependency_overrides:
         dispatcher.start()
         if settings.image_ocr_enabled and not IS_VERCEL:
             ocr_dispatcher.start()
+        if settings.transcription_worker_enabled and not IS_VERCEL:
+            transcription_dispatcher.start()
     try:
         yield
     finally:
@@ -83,6 +97,8 @@ async def lifespan(app: FastAPI):
             dispatcher.join(timeout=5)
         if ocr_dispatcher.is_alive():
             ocr_dispatcher.join(timeout=5)
+        if transcription_dispatcher.is_alive():
+            transcription_dispatcher.join(timeout=5)
 
 
 app = FastAPI(
@@ -128,3 +144,4 @@ app.include_router(intelligence.router)
 app.include_router(reports.router)
 
 app.include_router(evidence_extensions.router)
+app.include_router(transcriptions.router)
