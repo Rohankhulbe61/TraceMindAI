@@ -57,6 +57,20 @@ class Settings(BaseSettings):
     db_url: str = _resolve_default_db_url()
     upload_dir: str = str(RUNTIME_WRITABLE_DIR / "uploads")
     max_file_size_mb: int = 50
+    # IPDR lead thresholds. Volumes are bytes, and ratios compare with the same subscriber.
+    ipdr_upload_ratio: float = 8.0
+    ipdr_min_session_upload_bytes: int = 50 * 1024 * 1024
+    ipdr_min_daily_upload_bytes: int = 100 * 1024 * 1024
+    ipdr_night_start_hour: int = 0
+    ipdr_night_end_hour: int = 5
+    ipdr_night_min_sessions: int = 3
+    ipdr_night_min_bytes: int = 10 * 1024 * 1024
+    ipdr_night_baseline_fraction: float = 0.1
+    ipdr_rare_destination_max_subscribers: int = 3
+    ipdr_rare_destination_min_bytes: int = 10 * 1024 * 1024
+    ipdr_beacon_min_sessions: int = 5
+    ipdr_beacon_min_bytes: int = 1024 * 1024
+    ipdr_beacon_max_interval_cv: float = 0.15
     max_archive_compressed_mb: int = 50
     max_archive_uncompressed_mb: int = 100
     max_archive_file_count: int = 100

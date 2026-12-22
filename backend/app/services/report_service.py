@@ -121,6 +121,11 @@ def _latest_runtime_telemetry(
 
 def generate_investigation_pdf(db: Session, investigation: Investigation) -> Path:
     """Generate a TraceMind AI forensic intelligence dossier PDF with cover, executive summary, and 12 sections."""
+    ipdr_narrative = db.query(InvestigationNarrative).filter_by(investigation_id=investigation.id).first()
+    ipdr_analysis = (ipdr_narrative.sections_json or {}).get("ipdr_analysis") if ipdr_narrative else None
+    if ipdr_analysis:
+        from app.services.ipdr_report_service import build_ipdr_pdf
+        return build_ipdr_pdf(investigation, ipdr_analysis)
     settings.reports_dir.mkdir(parents=True, exist_ok=True)
     generated_at = datetime.now(timezone.utc)
     ts_slug = generated_at.strftime("%Y%m%d_%H%M%S_%f")

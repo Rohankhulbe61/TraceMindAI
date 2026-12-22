@@ -347,6 +347,7 @@ class AnalysisRunSummary(BaseModel):
     timeline_events_created: int
     consistency_findings_created: int
     ecve_findings_created: int
+    ipdr_leads_created: int = 0
     entity_candidates_created: int = 0
     finding_groups_created: int = 0
     evidence_gaps_detected: int = 0

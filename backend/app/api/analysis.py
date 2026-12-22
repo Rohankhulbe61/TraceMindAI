@@ -18,6 +18,7 @@ from app.models.entities import (
     EvidenceRecord,
     ExtractedEntity,
     TimelineEvent,
+    InvestigationNarrative,
 )
 from app.schemas.schemas import (
     AnalysisJobResponse,
@@ -45,6 +46,71 @@ from app.services.interactive_guard import (
 )
 
 router = APIRouter(prefix="/api/analysis", tags=["Analysis"])
+
+
+def _ipdr_analysis(db: Session, investigation_id: str, owner_uid: str):
+    get_owned_investigation(db, investigation_id, owner_uid)
+    narrative = db.query(InvestigationNarrative).filter_by(investigation_id=investigation_id).first()
+    analysis = (narrative.sections_json or {}).get("ipdr_analysis") if narrative else None
+    if analysis is None:
+        raise HTTPException(status_code=404, detail="No IPDR analysis found. Run analysis first.")
+    return analysis
+
+
+def _ipdr_records(db: Session, investigation_id: str):
+    files = db.query(EvidenceFile).filter_by(investigation_id=investigation_id).all()
+    ids = [ev.id for ev in files if (ev.metadata_json or {}).get("is_ipdr")]
+    if not ids:
+        return []
+    return db.query(EvidenceRecord).filter(EvidenceRecord.evidence_id.in_(ids)).all()
+
+
+@router.get("/{investigation_id}/ipdr")
+def get_ipdr_results(investigation_id: str, db: Session = Depends(get_db),
+                     current_user: WorkspaceUser = Depends(get_current_user)):
+    analysis = _ipdr_analysis(db, investigation_id, current_user.uid)
+    return {key: value for key, value in analysis.items() if key != "profiles"}
+
+
+@router.get("/{investigation_id}/ipdr/subscriber/{msisdn}")
+def get_ipdr_subscriber(investigation_id: str, msisdn: str,
+                        db: Session = Depends(get_db),
+                        current_user: WorkspaceUser = Depends(get_current_user)):
+    from app.services.ipdr_service import subscriber_graph
+    analysis = _ipdr_analysis(db, investigation_id, current_user.uid)
+    profile = analysis["profiles"].get(msisdn)
+    if profile is None:
+        raise HTTPException(status_code=404, detail="Subscriber not found in IPDR")
+    return {"profile": profile, "graph": subscriber_graph(_ipdr_records(db, investigation_id), msisdn)}
+
+
+@router.get("/{investigation_id}/ipdr/attribution")
+def get_ipdr_attribution(investigation_id: str,
+                         public_ip: str = Query(...), public_port: int = Query(..., ge=0, le=65535),
+                         protocol: str = Query(..., min_length=1), at_ist: str = Query(..., min_length=1),
+                         db: Session = Depends(get_db),
+                         current_user: WorkspaceUser = Depends(get_current_user)):
+    from app.services.ipdr_service import attribute
+    _ipdr_analysis(db, investigation_id, current_user.uid)
+    try:
+        return attribute(_ipdr_records(db, investigation_id), public_ip, public_port, protocol, at_ist)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/{investigation_id}/ipdr/rows")
+def get_ipdr_source_rows(investigation_id: str, numbers: str = Query(..., min_length=1),
+                         db: Session = Depends(get_db),
+                         current_user: WorkspaceUser = Depends(get_current_user)):
+    _ipdr_analysis(db, investigation_id, current_user.uid)
+    requested = {int(x) for x in numbers.split(",") if x.strip().isdigit()}
+    if not requested or len(requested) > 50:
+        raise HTTPException(status_code=422, detail="Request 1 to 50 source row numbers")
+    rows = [r for r in _ipdr_records(db, investigation_id)
+            if (r.structured_json or {}).get("source_row") in requested]
+    return {"rows": [{"source_file": r.source_filename, "source_row": r.structured_json["source_row"],
+                       "fields": {k: v for k, v in r.structured_json.items() if k not in {"source_row", "is_duplicate"}}}
+                      for r in rows]}
 
 
 class MappingConfirmation(BaseModel):
@@ -113,12 +179,16 @@ def run_analysis(
         db,
         owner_uid=current_user.uid,
         event_type="ANALYSIS_COMPLETED",
-        title=f"AI analysis completed on {inv.id} ({result['ecve_findings_created']} ECVE findings)",
+        title=(f"IPDR analysis completed on {inv.id} ({result['ipdr_leads_created']} review leads)"
+               if result.get("ipdr_leads_created") is not None
+               else f"AI analysis completed on {inv.id} ({result['ecve_findings_created']} ECVE findings)"),
         actor_email=current_user.email,
         investigation_id=inv.id,
         target_id=inv.id,
         notify_level="info",
         notify_message=(
+            f"Analyzed {result['records_analyzed']:,} IPDR sessions and ranked {result['ipdr_leads_created']} review leads."
+            if result.get("ipdr_leads_created") is not None else
             f"Generated {result['timeline_events_created']} timeline events, "
             f"{result['consistency_findings_created']} consistency flags, and "
             f"{result['ecve_findings_created']} ECVE items requiring verification."

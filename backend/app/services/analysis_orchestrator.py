@@ -1,6 +1,7 @@
 """Pipeline orchestrator executing TraceMind Core, ChronoTrace, EvidenceX, and ECVE."""
 
 from datetime import datetime, timezone
+from collections import Counter
 from typing import Any, Callable, Dict, List, Optional
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
@@ -174,6 +175,57 @@ def _run_investigation_analysis_impl(
     population = split_evidence_population(all_evidence_files)
     evidence_files = population["incident_files"]
     incident_ids = population["incident_evidence_ids"]
+    if evidence_files and all((ev.metadata_json or {}).get("is_ipdr") for ev in evidence_files):
+        from app.services.ipdr_service import analyze_ipdr
+        from app.models.entities import ReadinessAssessment
+
+        _emit_stage("ANALYZING_IPDR")
+        ipdr_records = (
+            db.query(EvidenceRecord)
+            .filter(EvidenceRecord.investigation_id == investigation.id,
+                    EvidenceRecord.evidence_id.in_([ev.id for ev in evidence_files]))
+            .order_by(EvidenceRecord.evidence_id, EvidenceRecord.record_index).all()
+        )
+        rejection_reasons = Counter()
+        for ev in evidence_files:
+            rejection_reasons.update((ev.metadata_json or {}).get("rejection_reasons", {}))
+        quality = {"rows_read": sum((ev.metadata_json or {}).get("rows_read", 0) for ev in evidence_files),
+                   "rows_accepted": sum((ev.metadata_json or {}).get("rows_accepted", 0) for ev in evidence_files),
+                   "rows_rejected": sum((ev.metadata_json or {}).get("rows_rejected", 0) for ev in evidence_files),
+                   "duplicates": sum((ev.metadata_json or {}).get("duplicates", 0) for ev in evidence_files),
+                   "rejection_reasons": dict(rejection_reasons),
+                   "date_start_ist": min((ev.metadata_json or {}).get("date_start_ist") for ev in evidence_files if (ev.metadata_json or {}).get("date_start_ist")) if any((ev.metadata_json or {}).get("date_start_ist") for ev in evidence_files) else None,
+                   "date_end_ist": max((ev.metadata_json or {}).get("date_end_ist") for ev in evidence_files if (ev.metadata_json or {}).get("date_end_ist")) if any((ev.metadata_json or {}).get("date_end_ist") for ev in evidence_files) else None}
+        result = analyze_ipdr(ipdr_records, quality)
+        result["source_files"] = [{"id": ev.id, "filename": ev.original_filename} for ev in evidence_files]
+        for table in (ExtractedEntity, TimelineEvent, ConsistencyFinding, ECVEFinding,
+                      EntityResolutionCandidate, EvidenceGap, FindingGroup, ReadinessAssessment):
+            db.query(table).filter(table.investigation_id == investigation.id).delete()
+        existing = db.query(InvestigationNarrative).filter_by(investigation_id=investigation.id).first()
+        summary = (f"IPDR analysis: {result['totals']['sessions']:,} sessions across "
+                   f"{result['totals']['subscribers']:,} subscribers. "
+                   + (f"{len(result['leads'])} leads for review; highest priority: {result['leads'][0]['title']} "
+                      f"(row {result['leads'][0]['source_rows'][0]})." if result['leads'] else "Nothing stands out under the configured thresholds."))
+        if existing:
+            existing.sections_json = {"ipdr_analysis": result, "generated_summary": summary}
+            existing.edited_summary = summary
+            existing.facts_vs_correlations_json = {}
+        else:
+            db.add(InvestigationNarrative(id=generate_id("NAR"), investigation_id=investigation.id,
+                    sections_json={"ipdr_analysis": result, "generated_summary": summary},
+                    edited_summary=summary, facts_vs_correlations_json={}))
+        now = datetime.now(timezone.utc)
+        investigation.last_analyzed_at = now
+        if auto_commit:
+            db.commit()
+        return {"investigation_id": investigation.id, "evidence_files_processed": len(evidence_files),
+                "records_analyzed": result["totals"]["sessions"], "entities_extracted": 0,
+                "timeline_events_created": 0, "consistency_findings_created": 0,
+                "ecve_findings_created": 0, "ipdr_leads_created": len(result["leads"]),
+                "entity_candidates_created": 0,
+                "finding_groups_created": 0, "evidence_gaps_detected": 0,
+                "readiness_label": "IPDR completeness shown in report", "embedding_backend": "none",
+                "nlp_backend": "none", "weights_used": {}, "ran_at": now}
     all_records = (
         db.query(EvidenceRecord)
         .filter(EvidenceRecord.investigation_id == investigation.id)

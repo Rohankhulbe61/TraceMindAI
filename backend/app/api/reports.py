@@ -8,7 +8,7 @@ from app.auth.local_workspace import WorkspaceUser, get_current_user
 from app.auth.ownership import get_owned_investigation
 from app.config import settings
 from app.database import get_db
-from app.models.entities import InvestigationNarrative
+from app.models.entities import InvestigationNarrative, EvidenceFile
 from app.services.activity_service import record_activity
 from app.services.quota_service import reserve_report_quota, workspace_operation
 from app.services.report_service import generate_investigation_pdf
@@ -16,6 +16,17 @@ from app.services.structured_report_builder import export_series_csv
 from app.utils.security import resolve_safe_path
 
 router = APIRouter(prefix="/api/reports", tags=["Reports"])
+
+
+@router.get("/{investigation_id}/ipdr-source/{evidence_id}.csv")
+def download_ipdr_source(investigation_id: str, evidence_id: str,
+                         db: Session = Depends(get_db),
+                         current_user: WorkspaceUser = Depends(get_current_user)):
+    get_owned_investigation(db, investigation_id, current_user.uid)
+    evidence = db.query(EvidenceFile).filter_by(id=evidence_id, investigation_id=investigation_id).first()
+    if evidence is None or not (evidence.metadata_json or {}).get("is_ipdr"):
+        raise HTTPException(status_code=404, detail="IPDR source not found")
+    return FileResponse(path=evidence.original_path, media_type="text/csv", filename=evidence.original_filename)
 
 
 @router.post("/{investigation_id}/generate")
@@ -100,5 +111,9 @@ def report_outline(investigation_id: str, db: Session = Depends(get_db),
     from app.services.report_service import LEGACY_OUTLINE
     get_owned_investigation(db, investigation_id, current_user.uid)
     narrative = db.query(InvestigationNarrative).filter_by(investigation_id=investigation_id).first()
+    if narrative and (narrative.sections_json or {}).get("ipdr_analysis"):
+        return {"sections": ["Summary", "Data quality", "Traffic overview", "Applications and RAT",
+                             "Priority leads", "Flagged subscriber profiles", "Attribution lookups",
+                             "Gaps and next requests", "Method and limits"]}
     structured = narrative and (narrative.sections_json or {}).get("structured_analysis")
     return {"sections": STRUCTURED_OUTLINE if structured else LEGACY_OUTLINE}

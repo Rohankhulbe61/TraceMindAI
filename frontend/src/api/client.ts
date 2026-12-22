@@ -20,6 +20,9 @@ import type {
   GlobalSearchResponse,
   GraphResponse,
   IntegrityCheck,
+  IpdrAnalysis,
+  IpdrGraph,
+  IpdrProfile,
   Investigation,
   InvestigationNarrative,
   NLSearchResponse,
@@ -544,6 +547,20 @@ export const api = {
     }>(`/api/analysis/${encodeURIComponent(investigationId)}/results`),
   getGraph: (investigationId: string) =>
     request<GraphResponse>(`/api/analysis/${encodeURIComponent(investigationId)}/graph`),
+  getIpdr: (investigationId: string) =>
+    request<IpdrAnalysis>(`/api/analysis/${encodeURIComponent(investigationId)}/ipdr`),
+  getIpdrSubscriber: (investigationId: string, msisdn: string) =>
+    request<{ profile: IpdrProfile; graph: IpdrGraph }>(
+      `/api/analysis/${encodeURIComponent(investigationId)}/ipdr/subscriber/${encodeURIComponent(msisdn)}`),
+  getIpdrAttribution: (investigationId: string, publicIp: string, port: number, protocol: string, atIst: string) =>
+    request<{ subscribers: string[]; ambiguous: boolean; status: string;
+      matches: Array<{ msisdn: string; source_row: number; start_ist: string; end_ist: string }> }>(
+      `/api/analysis/${encodeURIComponent(investigationId)}/ipdr/attribution?public_ip=${encodeURIComponent(publicIp)}&public_port=${port}&protocol=${encodeURIComponent(protocol)}&at_ist=${encodeURIComponent(atIst)}`),
+  getIpdrRows: (investigationId: string, numbers: number[]) =>
+    request<{ rows: Array<{ source_file: string; source_row: number; fields: Record<string, string> }> }>(
+      `/api/analysis/${encodeURIComponent(investigationId)}/ipdr/rows?numbers=${numbers.join(',')}`),
+  downloadIpdrSource: (investigationId: string, evidenceId: string) =>
+    fetchBlob(`/api/reports/${encodeURIComponent(investigationId)}/ipdr-source/${encodeURIComponent(evidenceId)}.csv`),
   searchEvidence: (investigationId: string, q: string, mode = 'hybrid') =>
     request<{ investigation_id: string; query: string; search_mode: string; results: SearchResultItem[] }>(
       `/api/analysis/${encodeURIComponent(investigationId)}/search?q=${encodeURIComponent(q)}&mode=${encodeURIComponent(mode)}`
