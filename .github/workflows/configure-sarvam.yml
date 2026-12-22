@@ -1,0 +1,42 @@
+name: Configure Sarvam backend secret
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: tracemind-azure-production
+  cancel-in-progress: false
+
+jobs:
+  configure:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Set secret and reference it from the backend
+        env:
+          SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$SARVAM_API_KEY"
+          az containerapp secret set -g rg-tracemind -n tracemind-api --secrets "sarvam-api-key=$SARVAM_API_KEY" --output none
+          az containerapp update -g rg-tracemind -n tracemind-api --set-env-vars SARVAM_API_KEY=secretref:sarvam-api-key --output none
+          for i in {1..60}; do
+            state=$(az containerapp show -g rg-tracemind -n tracemind-api --query 'properties.{ready:latestReadyRevisionName,latest:latestRevisionName,state:provisioningState}' -o json)
+            if jq -e '.ready == .latest and .state == "Succeeded"' <<< "$state" >/dev/null; then
+              az containerapp show -g rg-tracemind -n tracemind-api --query properties.configuration.ingress.fqdn -o tsv
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
