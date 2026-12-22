@@ -48,6 +48,9 @@ const EvidenceHistoryPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage }))
 );
+const TranscriptionPage = lazy(() =>
+  import('./pages/TranscriptionPage').then(m => ({ default: m.TranscriptionPage }))
+);
 
 const PageSkeleton: React.FC = () => (
   <div className="space-y-4 py-2">
@@ -133,6 +136,7 @@ export const AppRoutes: React.FC = () => (
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/investigations" element={<InvestigationsPage />} />
         <Route path="/evidence" element={<EvidenceRepositoryPage />} />
+        <Route path="/transcriptions" element={<TranscriptionPage />} />
         <Route path="/intelligence" element={<EvidenceIntelligencePage />} />
         <Route path="/chronotrace" element={<ChronoTracePage />} />
         <Route path="/evidencex" element={<EvidenceXPage />} />

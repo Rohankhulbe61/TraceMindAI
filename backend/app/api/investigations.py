@@ -18,6 +18,7 @@ from app.models.entities import (
     EvidenceFile,
     EvidenceRecord,
     Investigation,
+    TranscriptionJob,
 )
 from app.schemas.schemas import (
     InvestigationCreate,
@@ -206,6 +207,14 @@ def delete_investigation(
         disk_ev_paths = [p for ev in ev_files for p in (ev.original_path, ev.working_path) if p]
         staging_refs = [(s.storage_ref, s.storage_backend, s.expires_at) for s in staging_sessions if s.storage_ref]
         staging_dirs = [s.local_stage_dir for s in staging_sessions if s.local_stage_dir]
+        from types import SimpleNamespace
+        from app.services.transcription_service import remove_media
+        transcription_media = [
+            SimpleNamespace(id=j.id, extension=j.extension, storage_ref=j.storage_ref,
+                            owner_uid=j.owner_uid, investigation_id=j.investigation_id,
+                            preview_ref=j.preview_ref, has_preview=j.has_preview)
+            for j in db.query(TranscriptionJob).filter_by(investigation_id=inv.id, owner_uid=current_user.uid).all()
+        ]
 
         from datetime import datetime, timezone
 
@@ -222,6 +231,12 @@ def delete_investigation(
 
         db.delete(inv)
         db.commit()
+
+        for media in transcription_media:
+            try:
+                remove_media(media)
+            except Exception as exc:
+                logger.warning("Failed to remove transcription media for %s: %s", investigation_id, type(exc).__name__)
 
         # Remove backing files and durable cloud objects only after DB commit succeeds
         owner_seg = sanitize_owner_segment(current_user.uid)

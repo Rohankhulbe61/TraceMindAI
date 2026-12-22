@@ -62,6 +62,13 @@ class Settings(BaseSettings):
     ocr_timeout_seconds: int = Field(default=30, ge=1, le=120)
     ocr_max_pixels: int = Field(default=16000000, ge=1000, le=40000000)
     max_file_size_mb: int = 50
+    transcription_max_mb: int = Field(default=100, ge=1, le=500)
+    transcription_max_seconds: int = Field(default=3600, ge=1, le=14400)
+    transcription_model: str = "small"
+    transcription_device: str = "cpu"
+    transcription_compute_type: str = "int8"
+    transcription_diarization_token: str = ""
+    transcription_worker_enabled: bool = True
     # IPDR lead thresholds. Volumes are bytes, and ratios compare with the same subscriber.
     ipdr_upload_ratio: float = 8.0
     ipdr_min_session_upload_bytes: int = 50 * 1024 * 1024

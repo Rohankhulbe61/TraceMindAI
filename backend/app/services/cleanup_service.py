@@ -21,6 +21,7 @@ from app.models.entities import (
     Investigation,
     NotificationItem,
     QuotaReservation,
+    TranscriptionJob,
     UserProfile,
     WorkspaceMember,
     WorkspaceOperation,
@@ -178,6 +179,7 @@ def cleanup_guest_workspace(
         .filter(AnalysisJob.owner_uid == uid, AnalysisJob.status == "RUNNING")
         .count()
     )
+    running_jobs += db.query(TranscriptionJob).filter_by(owner_uid=uid, status="RUNNING").count()
     if running_jobs > 0:
         return {
             "uid": uid,
@@ -209,6 +211,7 @@ def cleanup_guest_workspace(
     investigations = db.query(Investigation).filter(Investigation.owner_uid == uid).all()
     inv_ids = [inv.id for inv in investigations]
     ev_files = db.query(EvidenceFile).filter(EvidenceFile.owner_uid == uid).all()
+    transcription_jobs = db.query(TranscriptionJob).filter_by(owner_uid=uid).all()
     staging_sessions = db.query(ArchiveStagingSession).filter(ArchiveStagingSession.owner_uid == uid).all()
 
     summary: Dict[str, Any] = {
@@ -235,12 +238,20 @@ def cleanup_guest_workspace(
 
     # Commit the DELETING tombstone before storage I/O. Admissions and operations recheck this state.
     gw.status = "DELETING"
+    db.query(TranscriptionJob).filter_by(owner_uid=uid, status="QUEUED").update(
+        {"status": "FAILED", "error": "Workspace is being deleted."}, synchronize_session=False)
     for job in db.query(AnalysisJob).filter_by(owner_uid=uid, status="QUEUED").all():
         job.status = job.stage = "CANCELLED"
         job.completed_at = _utcnow()
         db.query(QuotaReservation).filter_by(job_id=job.id).update({"status": "RELEASED"})
     db.commit()
     errors: List[str] = []
+    from app.services.transcription_service import remove_media
+    for job in transcription_jobs:
+        try:
+            remove_media(job)
+        except Exception as exc:
+            errors.append(f"transcription:{job.id}:{type(exc).__name__}")
     # 1. Remove durable cloud objects & staging objects first
     for ev in ev_files:
         if ev.cloud_storage_path:

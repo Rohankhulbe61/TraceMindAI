@@ -19,11 +19,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     fonts-dejavu-core \
     tesseract-ocr \
     tesseract-ocr-eng \
+    ffmpeg \
+    fonts-noto-core \
     && rm -rf /var/lib/apt/lists/*
 
 COPY backend/requirements.txt ./
 COPY backend/requirements-full.txt ./
 COPY backend/requirements-ocr.txt ./
+COPY backend/requirements-transcription.txt ./
+COPY backend/requirements-diarization.txt ./
 
 # Install CPU-only PyTorch for Azure Container Apps
 RUN pip install --upgrade pip && \
@@ -32,6 +36,11 @@ RUN pip install --upgrade pip && \
 
 # Install remaining ML dependencies
 RUN pip install --no-cache-dir -r requirements-full.txt -r requirements-ocr.txt
+RUN pip install --no-cache-dir -r requirements-transcription.txt
+
+# Speaker diarization requires accepting the model terms and a Hugging Face token.
+ARG INSTALL_DIARIZATION=false
+RUN if [ "$INSTALL_DIARIZATION" = "true" ]; then pip install --no-cache-dir -r requirements-diarization.txt; fi
 
 # Verify CPU-only installation
 RUN python -c "import torch; assert torch.version.cuda is None; print('CPU-only PyTorch:', torch.__version__)"

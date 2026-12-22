@@ -35,6 +35,7 @@ import {
   LogOut,
   LogIn,
   Compass,
+  AudioLines,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useTheme } from '../contexts/ThemeContext';
@@ -57,6 +58,7 @@ const TOP_NAV: NavEntry[] = [
   { to: '/', label: 'Dashboard', icon: Home, end: true },
   { to: '/investigations', label: 'Investigations', icon: FolderOpen },
   { to: '/evidence', label: 'Evidence Vault', icon: FileCheck2 },
+  { to: '/transcriptions', label: 'Transcription', icon: AudioLines },
 ];
 
 const ENGINE_SUB_NAV: NavEntry[] = [
@@ -78,6 +80,10 @@ const BOTTOM_NAV: NavEntry[] = [
 ];
 
 const ROUTE_META: Record<string, { title: string; subtitle: string }> = {
+  '/transcriptions': {
+    title: 'Audio & Video Transcription',
+    subtitle: 'Transcribe recordings, review timestamps and export transcripts',
+  },
   '/': {
     title: 'Investigation Dashboard',
     subtitle: 'AI-powered digital evidence analysis, correlation and verification',
