@@ -1,7 +1,9 @@
 import { AttackChain } from './graph/AttackChain';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import dagre from '@dagrejs/dagre';
+import { layoutGraph, type LayoutMode } from './graph/graphLayout';
+import { routeEdges, shortRelationship } from './graph/graphRouting';
+import { graphNodeTypes, graphEdgeTypes } from './graph/graphElementTypes';
 import {
   ReactFlow,
   Background,
@@ -23,15 +25,6 @@ import {
   GitFork,
   Search,
   Filter,
-  User,
-  Mail,
-  MessageSquare,
-  FileText,
-  Server,
-  Laptop,
-  Clock,
-  ShieldAlert,
-  Building2,
   ZoomIn,
   ZoomOut,
   Eye,
@@ -58,68 +51,6 @@ interface EvidenceGraphCanvasProps {
   onSelectNode?: (node: GraphNodeData | null) => void;
   onSelectEdge?: (edge: GraphEdgeData | null) => void;
   onExpand?: () => void;
-}
-
-/* Theme-aware Frosted Node Tokens (Red reserved strictly for Missing Evidence gaps) */
-const NODE_COLORS: Record<string, { bg: string; border: string; text: string }> = {
-  'Evidence file': {
-    bg: 'var(--graph-node-hub-bg)',
-    border: 'var(--accent-primary-border)',
-    text: 'var(--text-primary)',
-  },
-  Person: {
-    bg: 'var(--graph-node-bg)',
-    border: 'var(--border-strong)',
-    text: 'var(--text-primary)',
-  },
-  Email: {
-    bg: 'var(--graph-node-bg)',
-    border: 'var(--border-subtle)',
-    text: 'var(--text-primary)',
-  },
-  Account: {
-    bg: 'var(--graph-node-bg)',
-    border: 'var(--border-subtle)',
-    text: 'var(--text-primary)',
-  },
-  Transaction: {
-    bg: 'var(--graph-node-hub-bg)',
-    border: 'var(--accent-primary-border)',
-    text: 'var(--text-primary)',
-  },
-  'IP address': {
-    bg: 'var(--graph-node-bg)',
-    border: 'var(--border-subtle)',
-    text: 'var(--text-secondary)',
-  },
-  Event: {
-    bg: 'var(--graph-node-bg)',
-    border: 'var(--accent-primary-border)',
-    text: 'var(--text-primary)',
-  },
-  'Missing evidence': {
-    bg: 'var(--graph-node-gap-bg)',
-    border: 'var(--status-critical-border)',
-    text: 'var(--text-primary)',
-  },
-  Cluster: {
-    bg: 'var(--graph-node-hub-bg)',
-    border: 'var(--accent-primary-border)',
-    text: 'var(--text-primary)',
-  },
-};
-
-function pickRadialIcon(n: GraphNodeData) {
-  const lbl = n.label.toLowerCase();
-  if (n.category === 'Missing evidence') return ShieldAlert;
-  if (n.category === 'Person') return User;
-  if (n.category === 'Email' || lbl.endsWith('.eml') || lbl.includes('email')) return Mail;
-  if (lbl.includes('chat') || lbl.includes('msg')) return MessageSquare;
-  if (n.category === 'IP address' || lbl.includes('server')) return Server;
-  if (lbl.includes('auth') || lbl.includes('login')) return Laptop;
-  if (n.category === 'Event') return Clock;
-  if (n.category === 'Account' || n.category === 'Transaction') return Building2;
-  return FileText;
 }
 
 function computeShortestBfsPath(
@@ -160,153 +91,6 @@ function computeShortestBfsPath(
   return [];
 }
 
-function computeDagrePositions(
-  nodesToLayout: GraphNodeData[],
-  edgesToLayout: GraphEdgeData[],
-  rankdir: 'LR' | 'TB',
-  clusterSummaryNodes: Set<string>
-): Array<{ id: string; raw: GraphNodeData; x: number; y: number; width: number; isCluster: boolean; isPlaceholder: boolean }> {
-  const chain = nodesToLayout.some(n => n.data?.attack_chain);
-  const g = new dagre.graphlib.Graph();
-  g.setDefaultEdgeLabel(() => ({}));
-  g.setGraph({
-    rankdir,
-    nodesep: chain ? 18 : 48,
-    ranksep: chain ? 68 : 105,
-    edgesep: chain ? 12 : 28,
-    marginx: 32,
-    marginy: 32,
-  });
-
-  nodesToLayout.forEach((n) => {
-    const isWide = n.category === 'Evidence file' || n.category === 'Missing evidence' || clusterSummaryNodes.has(n.id);
-    g.setNode(n.id, { width: isWide ? 232 : 202, height: chain ? 48 : 62 });
-  });
-
-  edgesToLayout.forEach((e) => {
-    if (g.hasNode(e.source) && g.hasNode(e.target)) {
-      g.setEdge(e.source, e.target);
-    }
-  });
-
-  dagre.layout(g);
-
-  return nodesToLayout.map((n) => {
-    const pos = g.node(n.id) || { x: 100, y: 100 };
-    const isCluster = clusterSummaryNodes.has(n.id);
-    const isPlaceholder = n.category === 'Missing evidence' || Boolean(n.data?.is_placeholder);
-    const width = n.category === 'Evidence file' || isPlaceholder || isCluster ? 232 : 202;
-    return {
-      id: n.id,
-      raw: n,
-      x: pos.x - width / 2,
-      y: pos.y - 31,
-      width,
-      isCluster,
-      isPlaceholder,
-    };
-  });
-}
-
-function computeRadialPositions(
-  rawNodes: GraphNodeData[],
-  rawEdges: GraphEdgeData[]
-): {
-  centerId: string | null;
-  satellites: Array<{ raw: GraphNodeData; x: number; y: number; size: number; isHub: boolean }>;
-  edges: GraphEdgeData[];
-} {
-  if (rawNodes.length === 0) return { centerId: null, satellites: [], edges: [] };
-
-  const deg: Record<string, number> = {};
-  rawEdges.forEach((e) => {
-    deg[e.source] = (deg[e.source] || 0) + 1;
-    deg[e.target] = (deg[e.target] || 0) + 1;
-  });
-
-  const sorted = [...rawNodes].sort((a, b) => {
-    const scoreA = (deg[a.id] || 0) + (a.category === 'Person' ? 6 : a.category === 'Transaction' ? 4 : 0);
-    const scoreB = (deg[b.id] || 0) + (b.category === 'Person' ? 6 : b.category === 'Transaction' ? 4 : 0);
-    return scoreB - scoreA;
-  });
-
-  const centerRaw = sorted[0];
-  const neighborIds = new Set<string>();
-  rawEdges.forEach((e) => {
-    if (e.source === centerRaw.id) neighborIds.add(e.target);
-    if (e.target === centerRaw.id) neighborIds.add(e.source);
-  });
-
-  const directNeighbors = sorted.filter((n) => n.id !== centerRaw.id && neighborIds.has(n.id));
-  const otherCore = sorted.filter((n) => n.id !== centerRaw.id && !neighborIds.has(n.id));
-  const ringPool = [...directNeighbors, ...otherCore];
-
-  const satellites: GraphNodeData[] = [];
-  const usedCats = new Set<string>();
-  for (const n of ringPool) {
-    if (satellites.length >= 6) break;
-    if (!usedCats.has(n.category) || satellites.length >= 4) {
-      satellites.push(n);
-      usedCats.add(n.category);
-    }
-  }
-  for (const n of ringPool) {
-    if (satellites.length >= 6) break;
-    if (!satellites.some((s) => s.id === n.id)) satellites.push(n);
-  }
-
-  const cx = 220;
-  const cy = 122;
-  const rx = 136;
-  const ry = 86;
-  const totalRing = Math.max(1, satellites.length);
-
-  const items: Array<{ raw: GraphNodeData; x: number; y: number; size: number; isHub: boolean }> = [
-    { raw: centerRaw, x: cx - 32, y: cy - 32, size: 64, isHub: true },
-  ];
-
-  const radialEdges: GraphEdgeData[] = [];
-  const satIds = new Set(satellites.map((s) => s.id));
-  satellites.forEach((sat, idx) => {
-    const angle = (-Math.PI / 2) + (idx * 2 * Math.PI) / totalRing + 0.35;
-    items.push({
-      raw: sat,
-      x: cx + rx * Math.cos(angle) - 22,
-      y: cy + ry * Math.sin(angle) - 22,
-      size: 44,
-      isHub: false,
-    });
-    const realEdge = rawEdges.find(
-      (e) =>
-        (e.source === centerRaw.id && e.target === sat.id) ||
-        (e.target === centerRaw.id && e.source === sat.id)
-    );
-    radialEdges.push(
-      realEdge || {
-        id: `radial-${centerRaw.id}-${sat.id}`,
-        source: centerRaw.id,
-        target: sat.id,
-        category: sat.category === 'Missing evidence' ? 'Expected evidence' : 'Associated with',
-        label: sat.category === 'Missing evidence' ? 'Expected evidence' : 'Connected entity',
-        data: {
-          relationship_type: sat.category === 'Missing evidence' ? 'Expected evidence' : 'Connected in case graph',
-          is_placeholder_edge: sat.category === 'Missing evidence',
-        },
-      }
-    );
-  });
-
-  rawEdges.forEach((e) => {
-    if (satIds.has(e.source) && satIds.has(e.target) && radialEdges.length < 12) {
-      if (!radialEdges.some((re) => re.id === e.id)) {
-        radialEdges.push(e);
-      }
-    }
-  });
-
-  return { centerId: centerRaw.id, satellites: items, edges: radialEdges };
-}
-
 const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
   investigationId,
   rawNodes,
@@ -321,7 +105,7 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
   onSelectEdge,
   onExpand,
 }) => {
-  const { fitView, zoomIn, zoomOut } = useReactFlow();
+  const { setViewport, zoomIn, zoomOut } = useReactFlow();
   const { openEvidenceViewer } = useWorkspace();
   const navigate = useNavigate();
   const canvasWrapRef = useRef<HTMLDivElement>(null);
@@ -358,6 +142,19 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
   const viewMode = mode === 'chain' && !structured ? 'focused' : mode;
   const [rankdir, setRankdir] = useState<'LR' | 'TB'>('LR');
   const [graphSearch, setGraphSearch] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [layoutMode, setLayoutMode] = useState<LayoutMode>('compact');
+  const [radialFocus, setRadialFocus] = useState<string>();
+  const pendingFocus = useRef<string | null>(null);
+  const [zoomLevel, setZoomLevel] = useState<'overview' | 'normal' | 'detail'>('normal');
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSearchQuery(graphSearch), 180);
+    return () => window.clearTimeout(timer);
+  }, [graphSearch]);
+  const handleMove = useCallback((_: unknown, viewport: { zoom: number }) => {
+    const level = viewport.zoom < 0.55 ? 'overview' : viewport.zoom > 1.15 ? 'detail' : 'normal';
+    setZoomLevel(prev => prev === level ? prev : level);
+  }, []);
   const [showEdges, setShowEdges] = useState(true);
   const [hiddenCategories, setHiddenCategories] = useState<Record<string, boolean>>({});
   const [relTypeFilter, setRelTypeFilter] = useState('');
@@ -484,14 +281,13 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
                 n.data?.is_core ||
                 n.category === 'Evidence file' ||
                 n.category === 'Missing evidence' ||
-                expandedNeighbors.has(n.id) ||
-                effectiveSelectedNodeId === n.id
+                expandedNeighbors.has(n.id)
             )
             .map((n) => n.id)
         );
         filteredEdges.forEach((e) => {
-          if (expandedNeighbors.has(e.source) || effectiveSelectedNodeId === e.source) coreIds.add(e.target);
-          if (expandedNeighbors.has(e.target) || effectiveSelectedNodeId === e.target) coreIds.add(e.source);
+          if (expandedNeighbors.has(e.source)) coreIds.add(e.target);
+          if (expandedNeighbors.has(e.target)) coreIds.add(e.source);
         });
         workingNodes = workingNodes.filter((n) => coreIds.has(n.id));
         workingEdges = filteredEdges.filter((e) => coreIds.has(e.source) && coreIds.has(e.target));
@@ -560,31 +356,14 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
     viewMode,
     collapsedClusters,
     expandedNeighbors,
-    effectiveSelectedNodeId,
   ]);
 
-  const radialBase = useMemo(
-    () => (compact && !structured ? computeRadialPositions(filteredNodesAndEdges.workingNodes, filteredNodesAndEdges.workingEdges) : null),
-    [compact, structured, filteredNodesAndEdges]
-  );
-
-  const dagreBase = useMemo(
-    () =>
-      !compact && viewMode !== 'chain'
-        ? computeDagrePositions(
-            filteredNodesAndEdges.workingNodes,
-            filteredNodesAndEdges.workingEdges,
-            rankdir,
-            filteredNodesAndEdges.clusterNodeIds
-          )
-        : null,
-    [compact, filteredNodesAndEdges, rankdir, viewMode]
-  );
-
-  const visibleEdges = useMemo(
-    () => (compact && radialBase ? radialBase.edges : filteredNodesAndEdges.workingEdges),
-    [compact, radialBase, filteredNodesAndEdges.workingEdges]
-  );
+  const effectiveLayout = viewMode === 'clustered' ? 'clustered' : layoutMode;
+  const layout = useMemo(() => layoutGraph(filteredNodesAndEdges.workingNodes,
+    filteredNodesAndEdges.workingEdges, effectiveLayout, rankdir, radialFocus),
+    [filteredNodesAndEdges, effectiveLayout, rankdir, radialFocus]);
+  const visibleEdges = filteredNodesAndEdges.workingEdges;
+  const routes = useMemo(() => routeEdges(layout.nodes, visibleEdges, rankdir), [layout, visibleEdges, rankdir]);
 
   const shortestPathIds = useMemo(() => {
     if (!effectiveSelectedNodeId || !pathTargetId) return [];
@@ -629,7 +408,7 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
   }, [hoveredNode, hoveredEdge, visibleEdges]);
 
   const focusedHighlightIds = useMemo(() => {
-    const q = graphSearch.trim().toLowerCase();
+    const q = searchQuery.trim().toLowerCase();
     if (!q) return null;
     const matched = new Set<string>();
     filteredNodesAndEdges.workingNodes.forEach((n) => {
@@ -642,200 +421,90 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
       if (matched.has(e.target)) matched.add(e.source);
     });
     return matched;
-  }, [graphSearch, filteredNodesAndEdges.workingNodes, visibleEdges]);
+  }, [searchQuery, filteredNodesAndEdges.workingNodes, visibleEdges]);
 
-  // Style nodes cleanly without recalculating Dagre/Radial positions on hover or selection
   const flowNodes: Node[] = useMemo(() => {
-    const isDimCheck = (id: string) => {
-      if (focusedHighlightIds && focusedHighlightIds.size > 0 && !focusedHighlightIds.has(id)) return true;
-      if (activeNeighborSet && !activeNeighborSet.has(id)) return true;
-      if (hoverFocusSet && !hoverFocusSet.has(id)) return true;
-      return false;
-    };
-
-    if (compact && radialBase) {
-      return radialBase.satellites.map((item) => {
-        const n = item.raw;
-        const Icon = pickRadialIcon(n);
-        const isGap = n.category === 'Missing evidence';
-        const isSelected = effectiveSelectedNodeId === n.id;
-        const isHovered = hoveredNode?.id === n.id;
-        const isPathNode = shortestPathIds.includes(n.id);
-        const isDimmed = isDimCheck(n.id);
-
-        return {
-          id: n.id,
-          position: { x: item.x, y: item.y },
-          data: {
-            rawNode: n,
-            label: (
-              <div className="w-full h-full flex items-center justify-center">
-                <Icon
-                  className={item.isHub ? 'w-6 h-6' : 'w-4 h-4'}
-                  style={{
-                    color: item.isHub || isSelected || isHovered || isPathNode ? 'var(--accent-primary)' : isGap ? 'var(--status-critical)' : 'var(--graph-node-icon)',
-                  }}
-                />
-              </div>
-            ),
-          },
-          style: {
-            width: item.size,
-            height: item.size,
-            borderRadius: '9999px',
-            backgroundColor: item.isHub
-              ? 'var(--graph-node-hub-bg)'
-              : isGap
-                ? 'var(--graph-node-gap-bg)'
-                : 'var(--graph-node-bg)',
-            backdropFilter: 'blur(16px)',
-            border: `${isSelected || isHovered || isPathNode ? '2px' : '1.5px'} ${isGap ? 'dashed' : 'solid'} ${
-              isSelected || isHovered || isPathNode
-                ? 'var(--accent-primary)'
-                : item.isHub
-                  ? 'var(--accent-primary-border)'
-                  : isGap
-                    ? 'var(--status-critical-border)'
-                    : 'var(--graph-node-border)'
-            }`,
-            boxShadow: isSelected
-              ? 'var(--graph-node-selected-shadow)'
-              : 'var(--graph-node-shadow)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 0,
-            cursor: 'pointer',
-            opacity: isDimmed ? 0.36 : 1,
-            transition: 'opacity 150ms ease, border-color 150ms ease, box-shadow 150ms ease',
-          },
-        };
-      });
-    }
-
-    if (!dagreBase) return [];
-    return dagreBase.map((item) => {
+    const nodes: Node[] = layout.nodes.map(item => {
       const n = item.raw;
-      const cfg = NODE_COLORS[item.isCluster ? 'Cluster' : n.category] || {
-        bg: 'var(--graph-node-bg)',
-        border: 'var(--graph-node-border)',
-        text: 'var(--text-primary)',
-      };
-      const isSelected = effectiveSelectedNodeId === n.id;
-      const isHovered = hoveredNode?.id === n.id;
-      const isPathNode = shortestPathIds.includes(n.id);
-      const isDimmed = isDimCheck(n.id);
-
+      const dimmed = Boolean(
+        (focusedHighlightIds && focusedHighlightIds.size && !focusedHighlightIds.has(n.id)) ||
+        (activeNeighborSet && !activeNeighborSet.has(n.id)) ||
+        (hoverFocusSet && !hoverFocusSet.has(n.id)));
       return {
-        id: n.id,
-        position: { x: item.x, y: item.y },
+        id: n.id, type: 'evidenceCard', position: { x: item.x, y: item.y },
         sourcePosition: rankdir === 'LR' ? Position.Right : Position.Bottom,
         targetPosition: rankdir === 'LR' ? Position.Left : Position.Top,
-        data: {
-          label: item.isPlaceholder
-            ? `[GAP] ${n.label}`
-            : item.isCluster
-              ? `[CLUSTER] ${n.label}`
-              : n.data.attack_chain ? n.label : `${n.category}: ${n.label}`,
-          rawNode: n,
-        },
-        style: {
-          background: cfg.bg,
-          backdropFilter: 'blur(16px)',
-          border: `${isSelected || isHovered || isPathNode ? '2px' : '1px'} ${item.isPlaceholder || item.isCluster ? 'dashed' : 'solid'} ${
-            isSelected || isHovered || isPathNode ? 'var(--accent-primary)' : cfg.border
-          }`,
-          color: cfg.text,
-          borderRadius: item.isCluster ? '12px' : '10px',
-          padding: '8px 10px',
-          fontSize: n.data.attack_chain ? '15px' : '11px',
-          overflowWrap: 'anywhere',
-          fontWeight: 600,
-          width: item.width,
-          opacity: isDimmed ? 0.34 : 1,
-          boxShadow: isSelected
-            ? 'var(--graph-node-selected-shadow)'
-            : 'var(--graph-node-shadow)',
-          transition: 'opacity 150ms ease, box-shadow 150ms ease',
-        },
+        style: { width: item.width, height: item.height },
+        data: { rawNode: n, dimmed, detail: zoomLevel === 'detail', overview: zoomLevel === 'overview',
+          cluster: filteredNodesAndEdges.clusterNodeIds.has(n.id),
+          active: effectiveSelectedNodeId === n.id || hoveredNode?.id === n.id || shortestPathIds.includes(n.id) },
       };
     });
-  }, [rankdir, viewMode, compact, radialBase, dagreBase, focusedHighlightIds, activeNeighborSet, hoverFocusSet, effectiveSelectedNodeId, hoveredNode, shortestPathIds]);
+    const groups: Node[] = layout.groups.map(g => ({
+      id: g.id, type: 'layoutGroup', position: { x: g.x, y: g.y },
+      style: { width: g.width, height: g.height }, data: { label: g.label },
+      selectable: false, draggable: false, connectable: false, zIndex: -1,
+    }));
+    return [...groups, ...nodes];
+  }, [layout, rankdir, focusedHighlightIds, activeNeighborSet, hoverFocusSet,
+    filteredNodesAndEdges.clusterNodeIds, effectiveSelectedNodeId, hoveredNode, shortestPathIds, zoomLevel]);
 
   const flowEdges: Edge[] = useMemo(() => {
     if (!showEdges) return [];
-    const hoveredEdgeId = hoveredEdge?.id || null;
-    const hoveredNodeId = hoveredNode?.id || null;
-
-    return visibleEdges.map((e) => {
-      const isSelected = effectiveSelectedEdgeId === e.id;
-      const isEdgeHovered = hoveredEdgeId === e.id;
-      const isConnectedToHover =
-        hoveredNodeId !== null && (e.source === hoveredNodeId || e.target === hoveredNodeId);
-      const isPathEdge = shortestPathEdgeSet.has(e.id);
-      const isConnectedToSel =
-        effectiveSelectedNodeId !== null && (e.source === effectiveSelectedNodeId || e.target === effectiveSelectedNodeId);
-      const isGapEdge = e.category === 'Expected evidence' || Boolean(e.data?.is_placeholder_edge);
-      const isCandidate = e.category === 'Candidate match';
-      const isHighPriority =
-        isSelected || isEdgeHovered || isConnectedToHover || isPathEdge || isConnectedToSel || e.data?.priority === 'high' || isGapEdge || isCandidate;
-
-      let dimmed = false;
-      if (hoveredEdgeId && !isEdgeHovered) dimmed = true;
-      else if (hoveredNodeId && !isConnectedToHover) dimmed = true;
-      else if (focusedHighlightIds && focusedHighlightIds.size > 0 && !(focusedHighlightIds.has(e.source) && focusedHighlightIds.has(e.target))) {
-        dimmed = true;
-      } else if (effectiveSelectedNodeId && !isConnectedToSel && !isPathEdge) {
-        dimmed = true;
-      }
-
-      const stroke = isGapEdge
-        ? 'var(--status-critical)'
-        : isEdgeHovered || isConnectedToHover || isSelected || isPathEdge || isConnectedToSel || isCandidate || e.category === 'Semantically related' || e.category === 'Extracted from'
-          ? 'var(--accent-primary)'
-          : e.category === 'Associated with'
-            ? 'var(--graph-edge-assoc)'
-            : 'var(--graph-edge-default)';
-
-      return {
-        id: e.id,
-        source: e.source,
-        target: e.target,
-        type: compact ? 'straight' : 'smoothstep',
-        label: !compact && (isHighPriority || viewMode === 'chain') ? e.label : undefined,
-        animated: isPathEdge || isCandidate,
+    return visibleEdges.flatMap(e => {
+      const route = routes.get(e.id);
+      if (!route) return [];
+      const selected = effectiveSelectedEdgeId === e.id;
+      const hovered = hoveredEdge?.id === e.id;
+      const connected = Boolean(effectiveSelectedNodeId && (e.source === effectiveSelectedNodeId || e.target === effectiveSelectedNodeId));
+      const hoverConnected = Boolean(hoveredNode && (e.source === hoveredNode.id || e.target === hoveredNode.id));
+      const path = shortestPathEdgeSet.has(e.id);
+      const gap = e.category === 'Expected evidence' || Boolean(e.data?.is_placeholder_edge);
+      const contradiction = /contradict|conflict/i.test(e.data?.relationship_type || e.category);
+      const inferred = e.category === 'Candidate match' || e.category === 'Semantically related';
+      const active = selected || hovered || connected || hoverConnected || path;
+      const dimmed = (hoveredEdge && !hovered) || (hoveredNode && !hoverConnected && !hovered) ||
+        (effectiveSelectedNodeId && !connected && !path) ||
+        (focusedHighlightIds && focusedHighlightIds.size > 0 && !(focusedHighlightIds.has(e.source) && focusedHighlightIds.has(e.target)));
+      const stroke = contradiction ? 'var(--status-critical)' : gap ? '#b58a49' :
+        active ? 'var(--accent-primary)' : 'var(--graph-edge-default)';
+      return [{
+        id: e.id, source: e.source, target: e.target, type: 'routed',
         markerEnd: e.data?.directional ? { type: MarkerType.ArrowClosed, width: 14, height: 14, color: stroke } : undefined,
-        style: {
-          stroke,
-          strokeWidth: isEdgeHovered || isSelected || isPathEdge ? 2.6 : isConnectedToHover || isConnectedToSel ? 2.2 : isHighPriority ? 1.65 : 1.2,
-          strokeDasharray: isGapEdge || isCandidate ? '5 4' : undefined,
-          opacity: dimmed ? 0.18 : 0.92,
-          transition: 'opacity 140ms ease, stroke-width 140ms ease',
-        },
-        labelStyle: { fontSize: 10, fill: 'var(--text-secondary)', fontWeight: 600 },
-        labelBgStyle: { fill: 'var(--graph-label-bg)' },
-        data: { rawEdge: e },
-      };
+        style: { stroke, strokeWidth: active ? 2.5 : 1.5, strokeDasharray: gap ? '2 5' : contradiction || inferred ? '6 4' : undefined,
+          opacity: dimmed ? 0.22 : 0.9 },
+        data: { rawEdge: e, route, labelText: active || zoomLevel === 'detail' ? e.label : shortRelationship(e.label),
+          showLabel: active || zoomLevel === 'detail' || (zoomLevel === 'normal' && e.data?.priority === 'high') },
+      }];
     });
-  }, [
-    showEdges,
-    viewMode,
-    hoveredEdge,
-    hoveredNode,
-    visibleEdges,
-    effectiveSelectedEdgeId,
-    shortestPathEdgeSet,
-    effectiveSelectedNodeId,
-    focusedHighlightIds,
-    compact,
-  ]);
+  }, [showEdges, visibleEdges, routes, effectiveSelectedEdgeId, hoveredEdge, effectiveSelectedNodeId,
+    hoveredNode, shortestPathEdgeSet, focusedHighlightIds, zoomLevel]);
+
+  const fitGraph = useCallback((id?: string, automatic = false, reset = false) => {
+    const canvas = canvasWrapRef.current;
+    const boxes = [...layout.nodes.map(n => ({ ...n, id: n.raw.id })), ...layout.groups];
+    const selected = id ? boxes.filter(n => n.id === id) : boxes;
+    if (!canvas || !selected.length || !canvas.clientWidth || !canvas.clientHeight) return;
+    const left = Math.min(...selected.map(n => n.x));
+    const top = Math.min(...selected.map(n => n.y));
+    const width = Math.max(...selected.map(n => n.x + n.width)) - left;
+    const height = Math.max(...selected.map(n => n.y + n.height)) - top;
+    const availableWidth = Math.max(1, canvas.clientWidth - 48);
+    const availableHeight = Math.max(1, canvas.clientHeight - 48);
+    const zoom = reset ? 1 : Math.min(id ? 1.25 : 1.1, Math.max(automatic ? 0.55 : 0.1,
+      Math.min(availableWidth / width, availableHeight / height)));
+    void setViewport({ x: (canvas.clientWidth - width * zoom) / 2 - left * zoom,
+      y: (canvas.clientHeight - height * zoom) / 2 - top * zoom, zoom }, { duration: 240 });
+  }, [layout, setViewport]);
 
   useEffect(() => {
-    const t = setTimeout(() => {
-      fitView({ padding: structured ? 0.23 : compact ? 0.24 : 0.18, duration: 240 });
-    }, 60);
-    return () => clearTimeout(t);
-  }, [rankdir, viewMode, fitView, investigationId, compact, structured]);
+    const timer = window.setTimeout(() => {
+      const focus = pendingFocus.current;
+      pendingFocus.current = null;
+      fitGraph(focus || undefined, !focus);
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [fitGraph, investigationId]);
 
   const getRelativePointerPos = useCallback((evt: React.MouseEvent) => {
     const rect = canvasWrapRef.current?.getBoundingClientRect();
@@ -957,8 +626,10 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
     setShowEdges(true);
     setExpandedNeighbors(new Set());
     setViewMode('chain');
+    setLayoutMode('compact');
+    setRadialFocus(undefined);
     clearSelection();
-    setTimeout(() => fitView({ padding: compact ? 0.24 : 0.18, duration: 240 }), 50);
+    setTimeout(() => fitGraph(), 150);
   };
 
   const exportGraphJson = (nodes = filteredNodesAndEdges.workingNodes, edges = visibleEdges) => {
@@ -1099,9 +770,11 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
                   onEdgeMouseEnter={handleEdgeMouseEnter}
                   onEdgeMouseLeave={handleEdgeMouseLeave}
                   onPaneClick={clearSelection}
-                  fitView
-                  minZoom={0.05}
-                  fitViewOptions={{ padding: 0.24 }}
+                  nodeTypes={graphNodeTypes}
+                  edgeTypes={graphEdgeTypes}
+                  onMove={handleMove}
+                  minZoom={0.1}
+                  maxZoom={2}
                   nodesDraggable={false}
                   zoomOnScroll={false}
                   panOnDrag
@@ -1224,6 +897,43 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
               </button>
             ))}
 
+            <select aria-label="Graph layout" className="tm-btn-glass px-2 py-1 rounded-lg text-[11px]"
+              value={effectiveLayout} onChange={e => {
+                const next = e.target.value as LayoutMode;
+                setLayoutMode(next);
+                if (next === 'clustered') setViewMode('clustered');
+                else if (viewMode === 'clustered') setViewMode('full');
+              }}>
+              <option value="compact">Compact Hierarchical</option>
+              <option value="balanced">Balanced Hierarchical</option>
+              <option value="clustered">Clustered</option>
+              <option value="radial">Radial Focus</option>
+              <option value="flow">Investigation Flow</option>
+            </select>
+            {effectiveSelectedNodeId && <button type="button" className="tm-btn-glass px-2 py-1 rounded-lg text-[11px]"
+              onClick={() => {
+                if (effectiveLayout === 'radial' && radialFocus === effectiveSelectedNodeId) {
+                  fitGraph(effectiveSelectedNodeId);
+                  return;
+                }
+                pendingFocus.current = effectiveSelectedNodeId;
+                setRadialFocus(effectiveSelectedNodeId);
+                setLayoutMode('radial');
+                if (viewMode === 'clustered') setViewMode('full');
+              }}>Focus selected</button>}
+            {activeSelectedNode && <button type="button" className="tm-btn-glass px-2 py-1 rounded-lg text-[11px]"
+              onClick={() => {
+                const category = activeSelectedNode.category;
+                if (viewMode === 'clustered' && !collapsedClusters[category]) {
+                  fitGraph('layout-group:' + category);
+                  return;
+                }
+                pendingFocus.current = 'layout-group:' + category;
+                setLayoutMode('clustered');
+                setViewMode('clustered');
+                setCollapsedClusters(prev => ({ ...prev, [category]: false }));
+              }}>Focus cluster</button>}
+
             <button
               type="button"
               onClick={() => setRankdir((d) => (d === 'LR' ? 'TB' : 'LR'))}
@@ -1281,12 +991,16 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => fitView({ padding: 0.16, duration: 240 })}
+              onClick={() => fitGraph()}
               className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] tm-btn-glass cursor-pointer"
               title="Fit graph to view"
               aria-label="Fit graph to view"
             >
               <Maximize2 className="w-3 h-3" />
+            </button>
+            <button type="button" onClick={() => fitGraph(undefined, false, true)}
+              className="tm-btn-glass px-2 py-1 rounded-lg text-[11px]" title="Center graph at 100% zoom">
+              Reset viewport
             </button>
             <button
               type="button"
@@ -1439,15 +1153,16 @@ const InnerGraphCanvas: React.FC<EvidenceGraphCanvasProps> = ({
               onPaneClick={clearSelection}
               panOnDrag
               zoomOnPinch
-              fitView
-              fitViewOptions={{ padding: structured ? 0.22 : 0.1 }}
-              minZoom={0.08}
+              nodeTypes={graphNodeTypes}
+              edgeTypes={graphEdgeTypes}
+              onMove={handleMove}
+              minZoom={0.1}
               maxZoom={2}
               attributionPosition="bottom-left"
             >
               <Background gap={20} size={1} color="var(--graph-dot-color)" />
-              <Controls />
-              {!structured && <MiniMap zoomable pannable className="hidden sm:block" />}
+              <Controls showFitView={false} />
+              <MiniMap zoomable pannable className="hidden sm:block" />
             </ReactFlow>
           )}
 

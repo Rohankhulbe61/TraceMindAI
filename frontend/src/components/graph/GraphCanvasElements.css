@@ -1,0 +1,24 @@
+.react-flow__node-evidenceCard { padding: 0; border: 0; background: transparent; }
+.tm-graph-card {
+  box-sizing: border-box; width: 100%; height: 100%; padding: 8px 11px;
+  border: 1px solid var(--graph-node-border, #45535c); border-radius: 9px;
+  background: var(--graph-node-bg, #202b32); color: var(--text-primary, #e6edf1);
+  display: flex; flex-direction: column; justify-content: center; gap: 2px;
+  transition: opacity 140ms, border-color 140ms;
+}
+.tm-graph-card.is-file { background: var(--graph-node-hub-bg, #203239); border-color: var(--accent-primary-border, #416b70); }
+.tm-graph-card.is-gap { border-color: #b58a49; border-style: dashed; }
+.tm-graph-card.is-active, .tm-graph-card:hover { border-color: var(--accent-primary, #58b9b0); }
+.tm-graph-card.is-dimmed { opacity: .4; }
+.tm-graph-card-type { display: flex; align-items: center; gap: 6px; color: var(--graph-node-icon, #72bdb6); font-size: 11px; font-weight: 600; line-height: 15px; }
+.tm-graph-card.is-gap .tm-graph-card-type { color: #d5a25a; }
+.tm-graph-card-name { font-size: 14px; font-weight: 600; line-height: 19px; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.tm-graph-card-status { font-size: 10px; line-height: 15px; color: var(--text-secondary, #aab8c0); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tm-graph-card-description { font-size: 11px; line-height: 16px; color: var(--text-secondary, #aab8c0); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.tm-graph-card-description.is-hidden { visibility: hidden; }
+.tm-graph-card.is-overview .tm-graph-card-status { visibility: hidden; }
+.tm-graph-card .react-flow__handle { width: 6px; height: 6px; background: #628b8b; border: 0; }
+.react-flow__node-layoutGroup { pointer-events: none; }
+.tm-graph-group { box-sizing: border-box; height: 100%; width: 100%; border: 1px solid var(--border-subtle, #43515a); border-radius: 12px; background: rgba(92, 145, 146, .055); }
+.tm-graph-group span { display: inline-block; padding: 5px 12px; font-size: 12px; font-weight: 600; color: var(--text-secondary, #aab8c0); }
+.tm-graph-edge-label { position: absolute; pointer-events: none; padding: 3px 7px; border-radius: 5px; background: var(--graph-label-bg, #26343c); color: var(--text-secondary, #c0ccd3); font-size: 11px; font-weight: 600; line-height: 16px; white-space: nowrap; border: 1px solid var(--border-subtle, #43515a); }
