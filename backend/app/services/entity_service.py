@@ -39,6 +39,15 @@ NON_PERSON_PAIRS = {
     "objective", "objectives", "note", "notes", "warning", "disclaimer", "evidence files",
     "tracemind ai",
 }
+
+OCR_FIELD_RE = re.compile(r"^\s*([\w ]{2,40})\s*:\s*(.+)$")
+OCR_FIELD_TYPES = {
+    "reported by": "PERSON", "affected employee": "PERSON", "employee name": "PERSON",
+    "customer name": "PERSON", "beneficiary name": "PERSON", "account holder": "PERSON",
+    "bank": "ORGANISATION", "organisation": "ORGANISATION", "organization": "ORGANISATION",
+    "transaction id": "TRANSACTION_ID", "transaction reference": "TRANSACTION_ID",
+    "account number": "ACCOUNT_ID", "account id": "ACCOUNT_ID",
+}
 NON_PERSON_HEAD_WORDS = {
     "synthetic", "evidence", "dataset", "scenario", "workflow", "account", "verification",
     "report", "statement", "phishing", "access", "network", "records", "findings",
@@ -152,6 +161,29 @@ def extract_entities_for_record(
         )
 
     text = content or ""
+
+    # OCR lines contain form labels. Labels are not identities. Only explicit
+    # field values and validated identifiers are extracted from these lines.
+    if structured_json and structured_json.get("kind") == "ocr_displayed_text":
+        displayed = re.sub(r"^(?:Displayed text|Reviewer transcription of displayed text):\s*", "", text, flags=re.I)
+        for value in EMAIL_RE.findall(displayed):
+            add_ent("EMAIL", value, "ocr_regex")
+        for value in IPV4_RE.findall(displayed):
+            if _is_valid_ipv4(value):
+                add_ent("IP_ADDRESS", value, "ocr_regex")
+        for value in TXN_RE.findall(displayed):
+            add_ent("TRANSACTION_ID", value, "ocr_regex")
+        for value in AMOUNT_RE.findall(displayed):
+            add_ent("AMOUNT", value, "ocr_regex")
+        match = OCR_FIELD_RE.match(displayed)
+        if match:
+            kind = OCR_FIELD_TYPES.get(match.group(1).strip().lower())
+            value = match.group(2).strip()
+            if kind == "PERSON" and not re.fullmatch(r"[A-Z][a-z]+(?: [A-Z][a-z]+){1,3}", value):
+                kind = None
+            if kind and len(value) <= 100 and "@" not in value:
+                add_ent(kind, value, "ocr_explicit_field")
+        return found, "ocr_explicit_fields"
 
     # Fast, clean structured-log entity extraction (avoids spaCy noise on templated logs)
     if structured_json and structured_json.get("structured_log"):

@@ -727,4 +727,12 @@ def analyze_consistency(
             f"MISSING_TS_FILE:{ev_id}",
         )
 
+    # Compare explicit claims only when both records identify the same transaction.
+    # OCR often separates a transaction reference and its fields into lines.
+    from app.services.claim_comparison import compare_claims
+    for a, b, kind, severity, detail in compare_claims(records):
+        add_finding(kind, f"{kind.replace('_', ' ').title()} ({a.source_filename}, {b.source_filename})",
+                    detail, severity, "REVIEW_REQUIRED (explicit claims; verify source context)",
+                    a, b, "Transaction scoped claim comparison",
+                    f"CLAIM:{kind}:{min(a.id, b.id)}:{max(a.id, b.id)}")
     return findings
