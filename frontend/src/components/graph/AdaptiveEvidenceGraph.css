@@ -1,0 +1,35 @@
+.tm-adaptive-graph { color: var(--text-primary); border-radius: 14px; overflow: hidden; }
+.tm-adaptive-toolbar, .tm-adaptive-status, .tm-adaptive-actions {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 14px;
+}
+.tm-adaptive-toolbar, .tm-adaptive-status { background: var(--graph-toolbar-bg); border-bottom: 1px solid var(--border-subtle); font-size: 12px; }
+.tm-adaptive-toolbar strong { font-size: 15px; }
+.tm-adaptive-graph button, .tm-adaptive-graph select, .tm-adaptive-search {
+  border: 1px solid var(--border-subtle); background: var(--bg-input); color: var(--text-secondary);
+  border-radius: 7px; padding: 5px 9px;
+}
+.tm-adaptive-graph button { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.tm-adaptive-graph button:disabled { opacity: .45; cursor: default; }
+.tm-adaptive-graph button:hover:not(:disabled) { border-color: var(--accent-primary); }
+.tm-adaptive-toolbar label, .tm-adaptive-search { display: inline-flex; align-items: center; gap: 6px; }
+.tm-adaptive-search input { background: transparent; color: var(--text-primary); outline: none; width: 155px; }
+.tm-adaptive-toolbar details { position: relative; }
+.tm-adaptive-toolbar summary { cursor: pointer; }
+.tm-adaptive-filters, .tm-adaptive-results {
+  background: var(--graph-node-bg); border: 1px solid var(--border-subtle); padding: 10px;
+  border-radius: 8px; display: flex; flex-direction: column; gap: 6px; font-size: 12px;
+}
+.tm-adaptive-filters { position: absolute; z-index: 10; min-width: 180px; max-height: 320px; overflow: auto; }
+.tm-adaptive-results { max-height: 220px; overflow: auto; }
+.tm-adaptive-body { display: flex; min-width: 0; background: var(--graph-canvas-bg); }
+.tm-adaptive-canvas { flex: 1; min-width: 0; height: 560px; position: relative; }
+.tm-adaptive-canvas.is-compact { height: 300px; }
+.tm-adaptive-panel { width: min(360px, 38%); min-width: 240px; max-height: 560px; overflow: auto; border-left: 1px solid var(--border-subtle); background: var(--graph-node-bg); }
+.tm-adaptive-list > button { display: flex; margin: 6px 10px; text-align: left; }
+.tm-adaptive-graph footer { padding: 8px 14px; font-size: 11px; color: var(--text-muted); border-top: 1px solid var(--border-subtle); }
+@media (max-width: 700px) {
+  .tm-adaptive-body { flex-direction: column; }
+  .tm-adaptive-canvas { flex: none; width: 100%; height: 420px; }
+  .tm-adaptive-panel { width: 100%; min-width: 0; max-height: 360px; border-left: 0; border-top: 1px solid var(--border-subtle); }
+  .tm-adaptive-minimap { display: none; }
+}

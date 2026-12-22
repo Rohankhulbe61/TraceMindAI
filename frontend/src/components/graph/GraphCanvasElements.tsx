@@ -21,7 +21,8 @@ export type CardData = Record<string, unknown> & {
 export const GraphCard = memo(function GraphCard({ data, sourcePosition, targetPosition }: NodeProps<Node<CardData>>) {
   const n = data.rawNode;
   const Icon = data.cluster ? Layers : icons[n.category] || FileText;
-  const status = String(n.data?.verification_status || n.data?.resolution_status || '');
+  const status = data.cluster && n.data?.cluster_count ? String(n.data.cluster_count) + ' records'
+    : String(n.data?.verification_status || n.data?.resolution_status || '');
   return <div className={['tm-graph-card', data.active && 'is-active', data.dimmed && 'is-dimmed',
     n.category === 'Evidence file' && 'is-file', n.category === 'Missing evidence' && 'is-gap',
     data.overview && 'is-overview'].filter(Boolean).join(' ')}
