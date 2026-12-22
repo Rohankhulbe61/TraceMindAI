@@ -2,6 +2,7 @@
 
 from app.services.performance import timed
 import re
+from decimal import Decimal, InvalidOperation
 from difflib import SequenceMatcher
 import threading
 from typing import Any, Dict, List, Optional, Tuple
@@ -47,7 +48,12 @@ OCR_FIELD_TYPES = {
     "bank": "ORGANISATION", "organisation": "ORGANISATION", "organization": "ORGANISATION",
     "transaction id": "TRANSACTION_ID", "transaction reference": "TRANSACTION_ID",
     "account number": "ACCOUNT_ID", "account id": "ACCOUNT_ID",
+    "investigating officer": "PERSON", "officer name": "PERSON", "name": "PERSON",
+    "beneficiary": "PERSON", "complainant": "PERSON", "contact": "PERSON",
+    "device id": "DEVICE_ID", "device identifier": "DEVICE_ID",
 }
+LOCATION_RE = re.compile(r"\bSector\s+\d{1,4}(?:\s*,\s*|\s+)[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?\b")
+CASE_RE = re.compile(r"\b(?:CASE|INV|FIR)[-_]\d[A-Z0-9_-]{2,}\b", re.I)
 NON_PERSON_HEAD_WORDS = {
     "synthetic", "evidence", "dataset", "scenario", "workflow", "account", "verification",
     "report", "statement", "phishing", "access", "network", "records", "findings",
@@ -101,6 +107,19 @@ def _is_valid_ipv4(ip: str) -> bool:
         return False
 
 
+def _normalize_amount(value: str) -> str:
+    match = re.fullmatch(r"(₹|INR|Rs\.?|USD|\$)?\s*(\d[\d,]*(?:\.\d{1,2})?)", value.strip(), re.I)
+    if not match:
+        return value.upper()
+    currency = (match.group(1) or "").upper()
+    currency = {"₹": "INR", "RS": "INR", "RS.": "INR", "$": "USD"}.get(currency, currency)
+    try:
+        number = format(Decimal(match.group(2).replace(",", "")).normalize(), "f")
+    except InvalidOperation:
+        return value.upper()
+    return f"{currency} {number}".strip()
+
+
 def extract_entities_for_record(
     content: str,
     structured_json: Optional[Dict[str, Any]] = None,
@@ -146,6 +165,8 @@ def extract_entities_for_record(
         if ent_type == "LOCATION" and ("=" in cleaned or LOG_NOISE_TOKEN_RE.search(cleaned) or HOST_OR_EVENT_PREFIX_RE.match(cleaned)):
             return
         norm = low_clean if ent_type in {"EMAIL", "PERSON", "ORGANISATION", "LOCATION"} else cleaned.upper()
+        if ent_type == "AMOUNT":
+            norm = _normalize_amount(cleaned)
         key = (ent_type, norm)
         if key in seen:
             return
@@ -175,6 +196,12 @@ def extract_entities_for_record(
             add_ent("TRANSACTION_ID", value, "ocr_regex")
         for value in AMOUNT_RE.findall(displayed):
             add_ent("AMOUNT", value, "ocr_regex")
+        for value in LOCATION_RE.findall(displayed):
+            add_ent("LOCATION", value, "ocr_regex")
+        for value in CASE_RE.findall(displayed):
+            add_ent("CASE_ID", value, "ocr_regex")
+        for value in re.findall(r"\b(?:Inspector|Officer|Dr|Mr|Mrs|Ms)\.?\s+([A-Z][a-z]+(?: [A-Z][a-z]+){1,2})\b", displayed):
+            add_ent("PERSON", value, "ocr_title_pattern")
         match = OCR_FIELD_RE.match(displayed)
         if match:
             kind = OCR_FIELD_TYPES.get(match.group(1).strip().lower())
@@ -183,6 +210,16 @@ def extract_entities_for_record(
                 kind = None
             if kind and len(value) <= 100 and "@" not in value:
                 add_ent(kind, value, "ocr_explicit_field")
+        # Numbered lists and prose can mention people without a field label.
+        # Require a name in a person role or a conjunction of name-like tokens.
+        for pattern in (
+            r"^\s*\d+[.)]\s*([A-Z][a-z]+(?: [A-Z][a-z]+){1,2})\s*[-–]",
+            r"\b([A-Z][a-z]+(?: [A-Z][a-z]+){1,2})\s+(?:contacted|emailed|informed|told)\b",
+            r"\b(?:contacted|emailed|informed|told)\s+([A-Z][a-z]+(?: [A-Z][a-z]+){1,2})\b",
+        ):
+            for value in re.findall(pattern, displayed):
+                if value.lower() not in NON_PERSON_PAIRS:
+                    add_ent("PERSON", value, "ocr_name_context")
         return found, "ocr_explicit_fields"
 
     # Fast, clean structured-log entity extraction (avoids spaCy noise on templated logs)

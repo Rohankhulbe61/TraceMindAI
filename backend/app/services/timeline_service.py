@@ -14,6 +14,8 @@ from app.services.ai_models import (
     extract_nlp_signals,
 )
 from app.services.evidence_classification import filter_incident_records
+from app.services.timestamp_utils import extract_timestamp_from_text, parse_timestamp_to_utc
+import re
 from app.utils.security import generate_id
 
 
@@ -49,6 +51,75 @@ _STAGE_ORDER = {
     "EXECUTION": 2,
     "CONFIRMATION": 3,
 }
+
+
+def _ocr_timestamp_events(records):
+    """Recover explicitly labelled adjacent OCR date/time fields within one page.
+
+    A report's date/time describes the report, not the underlying incident.
+    The date record is retained in the event description for source review.
+    """
+    by_file = {}
+    for rec in records:
+        if (rec.structured_json or {}).get("kind") == "ocr_displayed_text":
+            by_file.setdefault(rec.evidence_id, []).append(rec)
+    recovered = {}
+    date_re = re.compile(r"^(?:(transaction|report|incident|statement)\s+)?date\s*:\s*(\d{1,2}/\d{1,2}/\d{4}|\d{4}-\d{2}-\d{2}|\d{1,2}\s+[A-Za-z]+\s+\d{4})\s*$", re.I)
+    time_re = re.compile(r"^(?:(transaction|report|incident|statement)\s+)?time\s*:\s*(\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM)(?:\s*(?:IST|UTC|GMT|[+-]\d{2}:?\d{2}))?)\s*$", re.I)
+    for group in by_file.values():
+        group.sort(key=lambda r: r.record_index)
+        strip = lambda r: re.sub(r"^(?:Displayed text|Reviewer transcription of displayed text):\s*", "", r.content or "", flags=re.I).strip()
+        header = " ".join(strip(r) for r in group[:12])
+        is_report = bool(re.search(r"\b(?:incident|police)\s+report\b", header, re.I))
+        is_email = bool(re.search(r"\bfrom\s*:", header, re.I) and re.search(r"\bto\s*:", header, re.I))
+        for rec in group:
+            # A dated email header or explicitly dated report describes the
+            # communication/report itself. Other date metadata is not an event.
+            match = re.fullmatch(
+                r"(?:date|report date)\s*:\s*(\d{1,2}/\d{1,2}/\d{4}|\d{1,2}\s+[A-Za-z]+\s+\d{4})"
+                r"(?:\s*,\s*|\s+time\s*:\s*|\s+)(\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM))",
+                strip(rec), re.I,
+            )
+            if match and (is_report or is_email):
+                raw = f"{match.group(1)} {match.group(2)}"
+                dt, zone = parse_timestamp_to_utc(raw)
+                if dt:
+                    recovered[rec.id] = (raw, dt, zone, rec)
+        # Chat exports often show a date separator followed by individual
+        # clock-labelled messages. Never repair damaged digits or guess an
+        # ambiguous numeric date.
+        if re.search(r"\b(?:exported chat|chat export|messaging application)\b", header, re.I):
+            chat_date = None
+            previous_page = None
+            for rec in group:
+                page = (rec.page_or_row or "").split(" line ")[0]
+                if page != previous_page:
+                    chat_date = None
+                    previous_page = page
+                line = strip(rec)
+                if re.fullmatch(r"\d{1,2}/\d{1,2}/\d{4}", line):
+                    parts = list(map(int, line.split("/")))
+                    chat_date = rec if parts[0] > 12 and parts[0] <= 31 else None
+                    continue
+                message = re.match(r"^((?:0?[1-9]|1[0-2]):[0-5]\d(?::[0-5]\d)?\s*(?:AM|PM))\s*[-–]\s*[^:]+:", line, re.I)
+                if chat_date and message:
+                    raw = f"{strip(chat_date)} {message.group(1)}"
+                    dt, zone = parse_timestamp_to_utc(raw)
+                    if dt:
+                        recovered[rec.id] = (raw, dt, zone, chat_date)
+        for date_rec, time_rec in zip(group, group[1:]):
+            if time_rec.record_index != date_rec.record_index + 1:
+                continue
+            if (date_rec.page_or_row or "").split(" line ")[0] != (time_rec.page_or_row or "").split(" line ")[0]:
+                continue
+            d, t = date_re.fullmatch(strip(date_rec)), time_re.fullmatch(strip(time_rec))
+            if not d or not t or (d.group(1) or "").lower() != (t.group(1) or "").lower():
+                continue
+            raw = f"{d.group(2)} {t.group(2)}"
+            dt, zone = parse_timestamp_to_utc(raw)
+            if dt:
+                recovered[time_rec.id] = (raw, dt, zone, date_rec)
+    return recovered
 
 
 def _source_prior_category(record: EvidenceRecord, evidence: Optional[EvidenceFile]) -> Dict[str, float]:
@@ -100,6 +171,17 @@ def classify_event_category(record: EvidenceRecord, evidence: Optional[EvidenceF
 def is_event_worthy_record(record: EvidenceRecord, nlp_signals: Optional[Dict] = None) -> bool:
     """Determine if a record represents a timeline event via timestamps, NER dates, or action verbs."""
     structured = record.structured_json or {}
+    if structured.get("kind") == "ocr_displayed_text":
+        text = re.sub(r"^(?:Displayed text|Reviewer transcription of displayed text):\s*", "", record.content or "", flags=re.I)
+        # Form labels and document metadata are not events, even when dated.
+        if re.match(r"^[\w ]{1,40}:\s*", text):
+            return False
+        raw, normalized, _ = extract_timestamp_from_text(text)
+        if raw and normalized and re.search(r"\b(?:discussion|conversation|meeting|login|transfer|received|sent|recorded|completed|initiated|approved|submitted)\b", text, re.I):
+            return True
+        # OCR lines can be fragments of a wrapped paragraph. Do not create
+        # separate undated events from individual action words in those lines.
+        return bool(re.match(r"^(?:event|activity)\s*:\s*\S", text, re.I))
     # Email body paragraphs without an independent timestamp inherit email date only for search/correlation;
     # Email Header already anchors the email's timestamp in ChronoTrace without duplicate entries.
     if structured.get("kind") == "email_body" and structured.get("inherited_email_date") and not record.timestamp_raw:
@@ -135,6 +217,8 @@ def reconstruct_timeline(
     if not incident_records:
         return events
 
+    recovered_times = _ocr_timestamp_events(incident_records)
+
     # Batch AI category classification across all eligible incident records
     cat_preds = classify_domain_texts(
         "chronotrace_category",
@@ -144,15 +228,28 @@ def reconstruct_timeline(
 
     for rec, (_, _, probs, cat_backend) in zip(incident_records, cat_preds):
         nlp_sig = nlp_by_rec[rec.id] if nlp_by_rec is not None else extract_nlp_signals(rec.content or "")
-        if not is_event_worthy_record(rec, nlp_signals=nlp_sig):
+        recovered = recovered_times.get(rec.id)
+        if not recovered and not is_event_worthy_record(rec, nlp_signals=nlp_sig):
             continue
 
         ev = ev_map.get(rec.evidence_id)
         category, cat_conf = _blend_category_decision(rec, ev, probs)
+        if (rec.structured_json or {}).get("kind") == "ocr_displayed_text":
+            text = re.sub(r"^Displayed text:\s*", "", rec.content or "", flags=re.I)
+            if re.search(r"\btransaction\s+(?:recorded|completed|initiated)\b|^transaction time\s*:", text, re.I):
+                category = "TRANSACTION"
+            elif re.search(r"\b(?:email received|chat discussion)\b", text, re.I):
+                category = "COMMUNICATION"
+            elif recovered and category == "GENERAL":
+                category = "INCIDENT_REPORT" if re.search(r"\bincident report\b", (ev.original_filename if ev else "").replace("_", " "), re.I) else "COMMUNICATION"
 
         raw_ts = rec.timestamp_raw
         norm_ts = rec.timestamp_normalized
         tz_info = rec.timezone_detected or "UNKNOWN"
+        if recovered:
+            raw_ts, norm_ts, tz_info, date_rec = recovered
+        if not raw_ts:
+            raw_ts, norm_ts, tz_info = extract_timestamp_from_text(rec.content or "")
 
         # Check explicit missing timestamp indicators in structured CSV or text
         structured = rec.structured_json or {}
@@ -164,7 +261,7 @@ def reconstruct_timeline(
 
         temporal_mentions = nlp_sig.get("temporal_mentions") or []
         if not raw_ts or norm_ts is None or explicit_missing:
-            ts_status = "MISSING_TIMESTAMP"
+            ts_status = "PARTIAL_TIMESTAMP" if raw_ts and norm_ts is None else "MISSING_TIMESTAMP"
             if temporal_mentions and not raw_ts:
                 uncertainty_note = (
                     f"Partial natural-language temporal cue ({', '.join(temporal_mentions[:2])}) detected via NER, "
@@ -199,7 +296,7 @@ def reconstruct_timeline(
                 record_id=rec.id,
                 source_filename=(rec.source_filename or "")[:255],
                 source_location=(rec.page_or_row or "")[:64],
-                description=(rec.content or "")[:500],
+                description=((rec.content or "") + (f" | Date field: {date_rec.page_or_row}: {date_rec.content}" if recovered and date_rec.id != rec.id else ""))[:500],
                 event_category=(category or "")[:64],
                 original_timestamp=raw_ts[:128] if raw_ts else None,
                 normalized_timestamp=_as_utc(norm_ts),

@@ -104,7 +104,7 @@ DATETIME_PATTERNS = [
     ),
     # DD/MM/YYYY HH:MM(:SS) TZ or DD MMM YYYY HH:MM(:SS) TZ
     re.compile(
-        r"\b(\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:AM|PM|IST|UTC|GMT|[+-]\d{2}:?\d{2}))?)\b",
+        r"\b(\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4},?\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:AM|PM|IST|UTC|GMT|[+-]\d{2}:?\d{2}))?)\b",
         re.IGNORECASE,
     ),
     re.compile(
@@ -181,6 +181,12 @@ def parse_timestamp_to_utc(raw_ts: Optional[str], default_tz_name: str = "IST") 
             if offset_match:
                 detected_tz = f"UTC{offset_match.group(1)}"
 
+    # Slash-separated dates in displayed records use day/month/year when the
+    # first component cannot be a month. Preserve ISO and unambiguous US dates.
+    slash_date = re.match(r"^(\d{1,2})/(\d{1,2})/(\d{4})(?=\s|$)", text)
+    if slash_date and int(slash_date.group(1)) > 12:
+        day, month, year = map(int, slash_date.groups())
+        text = f"{year:04d}-{month:02d}-{day:02d}" + text[slash_date.end():]
     try:
         dt = dateutil_parser.parse(text, tzinfos=TZ_INFOS, fuzzy=True)
         if dt.tzinfo is None:

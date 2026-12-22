@@ -350,6 +350,7 @@ def get_analysis_graph(
     )
 
     from app.models.entities import InvestigationNarrative
+    from app.models.entities import ConsistencyFinding
     from app.services.correlation_service import distinct_counts
     narrative = db.query(InvestigationNarrative).filter_by(investigation_id=investigation_id).first()
     graph_data = build_evidence_graph(
@@ -362,6 +363,7 @@ def get_analysis_graph(
         ecve_findings=ecve_findings,
         entity_candidates=entity_candidates,
         evidence_gaps=evidence_gaps,
+        consistency_findings=db.query(ConsistencyFinding).filter_by(investigation_id=investigation_id).all(),
     )
     graph_data["stats"]["entity_counts_distinct"] = distinct_counts(entities)
     return GraphResponse(**graph_data)

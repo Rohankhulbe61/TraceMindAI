@@ -3,6 +3,8 @@
 from app.services.performance import timed
 from datetime import datetime, timezone
 import math
+import re
+from difflib import SequenceMatcher
 from typing import Any, Dict, List
 
 from fastapi import HTTPException, status
@@ -20,6 +22,17 @@ from app.schemas.schemas import ReviewActionRequest
 from app.services.ai_models import CHRONOTRACE_EXEMPLARS, classify_domain_text
 from app.services.provenance_service import log_provenance_event
 from app.utils.security import generate_id
+
+
+def _source_dependency(a: EvidenceRecord, b: EvidenceRecord) -> str:
+    """Text overlap can suggest copying. Distinct files alone cannot prove independence."""
+    if a.evidence_id == b.evidence_id:
+        return "SAME_EVIDENCE_FILE"
+    normalize = lambda text: re.sub(r"\W+", " ", (text or "").casefold()).strip()
+    left, right = normalize(a.content), normalize(b.content)
+    if min(len(left), len(right)) >= 20 and SequenceMatcher(None, left, right, autojunk=False).ratio() >= .90:
+        return "POSSIBLY_DERIVED_OR_DUPLICATED"
+    return "INDEPENDENCE_UNVERIFIED"
 
 
 @timed("build_ecve_findings")
@@ -128,7 +141,7 @@ def build_ecve_findings(
         elif score >= 0.68 and active_signals >= 2 and ent_val >= 0.35 and sem_val >= 0.55:
             correlation_strength = "STRONG_CORROBORATION"
             uncertainty = "LOW_UNCERTAINTY"
-            strength_label = "Multi-signal overlap across independent entity, semantic, and temporal attributes"
+            strength_label = "Strong multi-signal overlap requiring independent source verification"
         else:
             correlation_strength = "MODERATE_CORROBORATION"
             uncertainty = "MODERATE_UNCERTAINTY"
@@ -145,6 +158,8 @@ def build_ecve_findings(
         breakdown["active_signals"] = active_list
         breakdown["signal_dispersion"] = round(dispersion, 4)
         breakdown["correlation_strength"] = correlation_strength
+        breakdown["source_dependency"] = _source_dependency(ra, rb)
+        breakdown["independent_corroboration_verified"] = False
         breakdown["evidence_quality"] = ev_quality
         breakdown["confidence_formula"] = (
             "Weighted overlap S = wE*E + wM*M + wT*T; uncertainty reflects active signal agreement "

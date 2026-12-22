@@ -396,27 +396,8 @@ def detect_evidence_gaps(
                 fp_keys=[acc_id, ",".join(missing_stages)],
             )
 
-    if has_txn and not has_auth:
-        first_txn_rec = next((rec_by_id[te.record_id] for te in timeline_events if te.event_category == "TRANSACTION" and te.record_id in rec_by_id), records[0] if records else None)
-        if first_txn_rec:
-            add_gap(
-                category="INCOMPLETE_EVENT_SEQUENCE",
-                title="Investigation has transaction records without authentication/session login logs",
-                description=(
-                    "ChronoTrace detected financial transaction events, but no preceding authentication or session "
-                    "login records were found in the uploaded evidence collection."
-                ),
-                severity="HIGH",
-                expected_evidence_type="Identity provider / VPN / banking portal authentication logs",
-                related_entities=[{"type": "WORKFLOW_STAGE", "value": "AUTHENTICATION"}],
-                related_records=[first_txn_rec],
-                detection_method="Investigation-level workflow stage coverage check",
-                confidence=0.88,
-                uncertainty_note="Authentication logs may not have been exported in this evidence package.",
-                fp_keys=["INV_NO_AUTH_WITH_TXN"],
-            )
-    elif has_auth and has_comm_event and not has_txn and log_records:
-        pass
+    # A transaction alone does not establish that an interactive login was
+    # required. Account-scoped sequence checks above retain contextual gaps.
 
     # 5. UNRESOLVED_ENTITY_REFERENCE
     for cand in entity_candidates:
