@@ -54,25 +54,43 @@ jobs:
                           continue
                       raise RuntimeError('Azure request failed: ' + str(exc.code) + ' ' + str(error.get('code', ''))) from None
               raise TimeoutError('Azure app operation did not complete.')
-          app = request('GET')
-          assert len(app['properties']['template']['containers']) == 1
-          secrets = request('POST', '/listSecrets', {})['value']
-          secrets = [s for s in secrets if s['name'] != 'sarvam-api-key']
-          secrets.append({'name': 'sarvam-api-key', 'value': os.environ['SARVAM_API_KEY']})
-          request('PATCH', body={'properties': {'configuration': {'secrets': secrets}}})
-          containers = app['properties']['template']['containers']
+          app = request('GET')['properties']
+          previous = app['latestReadyRevisionName']
+          containers = app['template']['containers']
+          assert len(containers) == 1
+          image = containers[0]['image']
+          assert image.startswith('tracemindregistry.azurecr.io/tracemind-backend:')
+          print('Redeploying', image, 'previous ready revision:', previous, flush=True)
+          key = os.environ['SARVAM_API_KEY']
+          def get_secrets():
+              return request('POST', '/listSecrets', {})['value']
+          def matches(secrets):
+              return any(s['name'] == 'sarvam-api-key' and s.get('value') == key for s in secrets)
+          secrets = get_secrets()
+          if not matches(secrets):
+              secrets = [s for s in secrets if s['name'] != 'sarvam-api-key']
+              secrets.append({'name': 'sarvam-api-key', 'value': key})
+              request('PATCH', body={'properties': {'configuration': {'secrets': secrets}}})
+          assert matches(get_secrets()), 'Azure secret verification failed'
+          print('Azure secret verified.', flush=True)
           env = [v for v in containers[0].get('env', []) if v['name'] != 'SARVAM_API_KEY']
           env.append({'name': 'SARVAM_API_KEY', 'secretRef': 'sarvam-api-key'})
           containers[0]['env'] = env
-          request('PATCH', body={'properties': {'template': {'containers': containers}}})
-          print('Sarvam secret and backend reference configured.')
+          suffix = 'sarvam-' + os.environ['GITHUB_RUN_ID'] + '-' + os.environ['GITHUB_RUN_ATTEMPT']
+          revision = 'tracemind-api--' + suffix
+          request('PATCH', body={'properties': {'template': {'revisionSuffix': suffix, 'containers': containers}}})
+          for _ in range(60):
+              state = request('GET')['properties']
+              print(state['provisioningState'], state.get('latestRevisionName'), state.get('latestReadyRevisionName'), flush=True)
+              if state.get('latestReadyRevisionName') == state.get('latestRevisionName') == revision and state['provisioningState'] == 'Succeeded':
+                  deployed = state['template']['containers'][0]
+                  assert deployed['image'] == image
+                  assert any(v['name'] == 'SARVAM_API_KEY' and v.get('secretRef') == 'sarvam-api-key' for v in deployed['env'])
+                  print('Verified image and Sarvam secret reference on', revision)
+                  break
+              if state['provisioningState'] == 'Failed' and state.get('latestRevisionName') == revision:
+                  raise RuntimeError('Azure revision failed')
+              time.sleep(10)
+          else:
+              raise TimeoutError('New revision did not become ready')
           PY
-          for i in {1..60}; do
-            state=$(az containerapp show -g rg-tracemind -n tracemind-api --query 'properties.{ready:latestReadyRevisionName,latest:latestRevisionName,state:provisioningState}' -o json)
-            if jq -e '.ready == .latest and .state == "Succeeded"' <<< "$state" >/dev/null; then
-              az containerapp show -g rg-tracemind -n tracemind-api --query properties.configuration.ingress.fqdn -o tsv
-              exit 0
-            fi
-            sleep 10
-          done
-          exit 1
