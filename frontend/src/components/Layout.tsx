@@ -41,7 +41,7 @@ import { useTheme } from '../contexts/ThemeContext';
 import { useOptionalAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { GlassSearchPalette } from './GlassSearchPalette';
-import { EvidenceViewerModal } from './EvidenceViewerModal';
+const EvidenceViewerModal = React.lazy(() => import('./EvidenceViewerModal').then(m => ({ default: m.EvidenceViewerModal })));
 import { AnalysisQueueBanner } from './AnalysisQueueBanner';
 import { GuestUsagePanel, formatRemainingLifetime } from './guest/GuestUsagePanel';
 
@@ -144,6 +144,7 @@ export const Layout: React.FC = () => {
   const auth = useOptionalAuth();
   const {
     userProfile,
+    evidencePreviewTarget,
     updateWorkspaceProfile,
     syncState,
     investigations,
@@ -853,7 +854,7 @@ export const Layout: React.FC = () => {
       </div>
 
       <GlassSearchPalette />
-      <EvidenceViewerModal />
+      {evidencePreviewTarget && <React.Suspense fallback={null}><EvidenceViewerModal /></React.Suspense>}
     </div>
   );
 };
