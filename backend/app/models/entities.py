@@ -681,3 +681,67 @@ class InteractiveCache(Base):
     payload_json = Column(JSON, default=dict, nullable=False)
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
     expires_at = Column(DateTime(timezone=True), nullable=False, index=True)
+class OcrWork(Base):
+    """Durable, leased OCR work. Originals remain in evidence storage."""
+    __tablename__ = "ocr_work"
+    id = Column(String(64), primary_key=True)
+    evidence_id = Column(String(64), ForeignKey("evidence_files.id", ondelete="CASCADE"), unique=True, nullable=False)
+    investigation_id = Column(String(64), ForeignKey("investigations.id", ondelete="CASCADE"), nullable=False)
+    status = Column(String(24), default="PENDING", nullable=False, index=True)
+    attempts = Column(Integer, default=0, nullable=False)
+    lease_until = Column(DateTime(timezone=True), nullable=True)
+    lease_token = Column(String(64), nullable=True)
+    error = Column(Text, default="", nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+class OcrObservation(Base):
+    __tablename__ = "ocr_observations"
+    id = Column(String(64), primary_key=True)
+    work_id = Column(String(64), ForeignKey("ocr_work.id", ondelete="CASCADE"), nullable=False, index=True)
+    evidence_id = Column(String(64), ForeignKey("evidence_files.id", ondelete="CASCADE"), nullable=False, index=True)
+    investigation_id = Column(String(64), ForeignKey("investigations.id", ondelete="CASCADE"), nullable=False)
+    record_id = Column(String(64), ForeignKey("evidence_records.id", ondelete="CASCADE"), nullable=False)
+    original_text = Column(Text, nullable=False)
+    normalized_value = Column(Text, nullable=False)
+    observation_type = Column(String(32), default="DISPLAYED_TEXT", nullable=False)
+    confidence = Column(Float, nullable=True)
+    provenance = Column(JSON, default=dict, nullable=False)
+    review_history = Column(JSON, default=list, nullable=False)
+    corrected_text = Column(Text, nullable=True)
+
+
+class IdentifierObservation(Base):
+    __tablename__ = "identifier_observations"
+    __table_args__ = (Index("ix_identifier_lookup", "owner_uid", "kind", "normalized"),)
+    id = Column(String(64), primary_key=True)
+    owner_uid = Column(String(128), nullable=False)
+    investigation_id = Column(String(64), ForeignKey("investigations.id", ondelete="CASCADE"), nullable=False, index=True)
+    evidence_id = Column(String(64), ForeignKey("evidence_files.id", ondelete="CASCADE"), nullable=False, index=True)
+    record_id = Column(String(64), ForeignKey("evidence_records.id", ondelete="CASCADE"), nullable=True)
+    kind = Column(String(32), nullable=False)
+    original = Column(String(255), nullable=False)
+    normalized = Column(String(255), nullable=False)
+    version = Column(String(32), default="identifiers-v1", nullable=False)
+    active = Column(Boolean, default=True, nullable=False)
+    suppressed = Column(Boolean, default=False, nullable=False)
+    review_history = Column(JSON, default=list, nullable=False)
+
+
+class HistoricalLink(Base):
+    __tablename__ = "historical_links"
+    id = Column(String(64), primary_key=True)
+    owner_uid = Column(String(128), nullable=False, index=True)
+    left_observation_id = Column(String(64), ForeignKey("identifier_observations.id", ondelete="CASCADE"), nullable=False)
+    right_observation_id = Column(String(64), ForeignKey("identifier_observations.id", ondelete="CASCADE"), nullable=False)
+    status = Column(String(24), default="PENDING", nullable=False)
+    history = Column(JSON, default=list, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+class OcrCache(Base):
+    __tablename__ = "ocr_cache"
+    __table_args__ = (Index("ix_ocr_cache_owner_key", "owner_uid", "cache_key", unique=True),)
+    id = Column(String(64), primary_key=True)
+    owner_uid = Column(String(128), nullable=False, index=True)
+    cache_key = Column(String(64), nullable=False)
+    result = Column(JSON, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)

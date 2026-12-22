@@ -1,3 +1,4 @@
+import { RelatedCases } from '../components/RelatedCases';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Archive,
@@ -12,7 +13,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { api } from '../api/client';
+import { api, request } from '../api/client';
 import { useOptionalAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { ArchiveImportModal } from '../components/ArchiveImportModal';
@@ -49,6 +50,13 @@ export const EvidenceRepositoryPage: React.FC = () => {
     startAnalysisJob,
   } = useWorkspace();
 
+  const [imageOcrEnabled, setImageOcrEnabled] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void request<{ image_ocr: boolean }>('/api/evidence-extensions/capabilities', { skipGlobalErrorHandling: true })
+      .then(c => { if (live) setImageOcrEnabled(c.image_ocr); }).catch(() => {});
+    return () => { live = false; };
+  }, []);
   const [items, setItems] = useState<EvidenceFile[]>([]);
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -411,7 +419,7 @@ export const EvidenceRepositoryPage: React.FC = () => {
             <input
               type="file"
               multiple
-              accept=".pdf,.eml,.txt,.csv,.docx"
+              accept={imageOcrEnabled ? ".pdf,.eml,.txt,.csv,.docx,.jpg,.jpeg,.png" : ".pdf,.eml,.txt,.csv,.docx"}
               disabled={!activeInvestigationId || uploading || archiveScanning || archiveImporting}
               onChange={(e) => void handleFileUpload(e)}
               className="hidden"
@@ -484,6 +492,7 @@ export const EvidenceRepositoryPage: React.FC = () => {
         </div>
       )}
 
+      {activeInvestigationId && <RelatedCases investigationId={activeInvestigationId} />}
       {lastSummary && lastSummary.summary.investigation_id === activeInvestigationId && analysisStart === null && (
         <div className="rounded-lg p-3.5 tm-surface space-y-2 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">

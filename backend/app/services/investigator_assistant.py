@@ -45,9 +45,12 @@ def case_brief(db: Session, case) -> dict:
     return {"title": case.title, "items": items}
 
 
-def chat_context(db: Session, case) -> str:
+def chat_context(db: Session, case, include_links=False) -> str:
     narrative = db.query(InvestigationNarrative).filter_by(investigation_id=case.id).first()
     summary = (narrative.edited_summary if narrative else "") or case.description or ""
     brief = case_brief(db, case)
-    return json.dumps({"title": case.title, "summary": summary[:3000],
-                       "findings": brief["items"]}, ensure_ascii=False)
+    data = {"title": case.title, "summary": summary[:3000], "findings": brief["items"]}
+    if include_links:
+        from app.services.historical_links import serialize, visible_links
+        data["historical_links"] = [serialize(row) for row in visible_links(db, case, 20)]
+    return json.dumps(data, ensure_ascii=False, default=str)

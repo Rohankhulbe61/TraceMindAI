@@ -19,7 +19,7 @@ from app.api import (
     timeline,
     verification,
 )
-from app.api import chat, sarvam_tools
+from app.api import chat, sarvam_tools, evidence_extensions
 from app.config import BASE_DIR, IS_VERCEL, settings
 from app.services.analysis_job_service import poll_queue
 from app.database import SessionLocal, engine, ensure_runtime_initialized
@@ -104,3 +104,5 @@ app.include_router(consistency.router)
 app.include_router(verification.router)
 app.include_router(intelligence.router)
 app.include_router(reports.router)
+
+app.include_router(evidence_extensions.router)

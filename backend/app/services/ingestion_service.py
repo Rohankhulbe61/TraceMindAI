@@ -32,6 +32,11 @@ ALLOWED_EXTENSIONS = {
 }
 
 
+def allowed_extensions():
+    images = {".jpg": ("JPEG", {"image/jpeg"}), ".jpeg": ("JPEG", {"image/jpeg"}), ".png": ("PNG", {"image/png"})}
+    return {**ALLOWED_EXTENSIONS, **(images if settings.image_ocr_enabled else {})}
+
+
 def validate_upload_payload(
     filename: str,
     content_type: str,
@@ -42,13 +47,14 @@ def validate_upload_payload(
     """Validate file extension, MIME type, size limit, and magic-byte structure."""
     safe_name = sanitize_filename(filename)
     ext = Path(safe_name).suffix.lower()
-    if ext not in ALLOWED_EXTENSIONS:
+    allowed = allowed_extensions()
+    if ext not in allowed:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Unsupported file extension '{ext}'. Allowed formats: PDF, EML, TXT, CSV, DOCX.",
         )
 
-    file_format, allowed_mimes = ALLOWED_EXTENSIONS[ext]
+    file_format, allowed_mimes = allowed[ext]
     mime = (content_type or "application/octet-stream").split(";")[0].strip().lower()
     if mime not in allowed_mimes:
         raise HTTPException(
@@ -86,6 +92,15 @@ def validate_upload_payload(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Binary null bytes detected in text-based {file_format} upload.",
         )
+
+    if file_format in {"JPEG", "PNG"}:
+        try:
+            from app.services.image_ocr import validate_image
+            validate_image(raw_bytes, file_format)
+        except ImportError as exc:
+            raise HTTPException(503, "Image decoding support is unavailable.") from exc
+        except Exception as exc:
+            raise HTTPException(400, "Invalid or oversized image.") from exc
 
     return safe_name, file_format
 
@@ -232,7 +247,10 @@ def ingest_evidence_bytes(
     )
 
     try:
-        full_text, metadata, extracted_records = extract_evidence_content(working_path, file_format)
+        if file_format in {"JPEG", "PNG"}:
+            full_text, metadata, extracted_records = "", {"ocr_status": "PENDING"}, []
+        else:
+            full_text, metadata, extracted_records = extract_evidence_content(working_path, file_format)
         if parent_archive_id:
             metadata = {
                 **metadata,
@@ -289,6 +307,10 @@ def ingest_evidence_bytes(
             actor="TraceMind Extractor",
             details={"error": str(exc)},
         )
+
+    if settings.image_ocr_enabled and evidence.processing_status != "FAILED":
+        from app.services.image_ocr import enqueue
+        enqueue(db, evidence)
 
     if auto_commit:
         db.commit()

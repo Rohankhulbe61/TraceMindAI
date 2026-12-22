@@ -79,7 +79,12 @@ def run_investigation_analysis(
 ) -> Dict:
     """Execute the complete AI processing pipeline on an investigation's working evidence."""
     with profile("analysis"), db_write_lock, reuse_record_vectors():
-        return _run_investigation_analysis_impl(
+        revisions = {}
+        if settings.image_ocr_enabled:
+            revisions = {e.id: (e.metadata_json or {}).get("analysis_revision")
+                         for e in db.query(EvidenceFile).filter_by(investigation_id=investigation.id)
+                         if (e.metadata_json or {}).get("analysis_stale")}
+        result = _run_investigation_analysis_impl(
             db=db,
             investigation=investigation,
             w_e=w_e,
@@ -90,6 +95,27 @@ def run_investigation_analysis(
             detached_inference=detached_inference,
             progress_callback=progress_callback,
         )
+        if revisions:
+            for ev in db.query(EvidenceFile).filter(EvidenceFile.id.in_(revisions)).populate_existing():
+                meta = ev.metadata_json or {}
+                if meta.get("analysis_revision") == revisions[ev.id]:
+                    ev.metadata_json = {**meta, "analysis_stale": False}
+            if auto_commit:
+                db.commit()
+        if settings.historical_case_linking_enabled:
+            from app.models.entities import GuestWorkspace
+            from app.services.historical_links import index_case
+            if not db.get(GuestWorkspace, investigation.owner_uid):
+                import logging
+                try:
+                    with db.begin_nested():
+                        records = db.query(EvidenceRecord).filter_by(investigation_id=investigation.id).all()
+                        index_case(db, investigation, records)
+                    if auto_commit:
+                        db.commit()
+                except Exception:
+                    logging.getLogger(__name__).exception("Historical indexing failed; use the backfill endpoint.")
+        return result
 
 
 def filter_analyzable_evidence(evidence_files: List[EvidenceFile]) -> List[EvidenceFile]:
@@ -175,7 +201,11 @@ def _run_investigation_analysis_impl(
     population = split_evidence_population(all_evidence_files)
     evidence_files = population["incident_files"]
     incident_ids = population["incident_evidence_ids"]
-    if evidence_files and all((ev.metadata_json or {}).get("is_ipdr") for ev in evidence_files):
+    ipdr_files = [ev for ev in evidence_files if (ev.metadata_json or {}).get("is_ipdr")]
+    ocr_files = [ev for ev in evidence_files if settings.image_ocr_enabled and ev.file_format in {"JPEG", "PNG"}]
+    if evidence_files and (all((ev.metadata_json or {}).get("is_ipdr") for ev in evidence_files)
+                           or (ipdr_files and ocr_files and len(ipdr_files)+len(ocr_files) == len(evidence_files))):
+        evidence_files = ipdr_files
         from app.services.ipdr_service import analyze_ipdr
         from app.models.entities import ReadinessAssessment
 
@@ -198,6 +228,13 @@ def _run_investigation_analysis_impl(
                    "date_end_ist": max((ev.metadata_json or {}).get("date_end_ist") for ev in evidence_files if (ev.metadata_json or {}).get("date_end_ist")) if any((ev.metadata_json or {}).get("date_end_ist") for ev in evidence_files) else None}
         result = analyze_ipdr(ipdr_records, quality)
         result["source_files"] = [{"id": ev.id, "filename": ev.original_filename} for ev in evidence_files]
+        prior_ocr_reviews = {}
+        if ocr_files:
+            prior_ocr_reviews = {
+                (f.source_record_id, f.title, f.ecve_level): (f.review_status, f.reviewer_notes, f.reviewed_at)
+                for f in db.query(ECVEFinding).filter_by(investigation_id=investigation.id)
+                if f.review_status != "PENDING" or f.reviewer_notes
+            }
         for table in (ExtractedEntity, TimelineEvent, ConsistencyFinding, ECVEFinding,
                       EntityResolutionCandidate, EvidenceGap, FindingGroup, ReadinessAssessment):
             db.query(table).filter(table.investigation_id == investigation.id).delete()
@@ -214,6 +251,27 @@ def _run_investigation_analysis_impl(
             db.add(InvestigationNarrative(id=generate_id("NAR"), investigation_id=investigation.id,
                     sections_json={"ipdr_analysis": result, "generated_summary": summary},
                     edited_summary=summary, facts_vs_correlations_json={}))
+        if ocr_files:
+            ocr_records = db.query(EvidenceRecord).filter(
+                EvidenceRecord.investigation_id == investigation.id,
+                EvidenceRecord.evidence_id.in_([e.id for e in ocr_files])).all()
+            # Bound the shared bridge independently of the specialist IPDR analysis.
+            bridge = ipdr_records[:256]
+            rows, _, _ = _extract_entities(investigation.id, ocr_records + bridge)
+            db.add_all(rows)
+            pairs, _ = discover_cross_source_correlations(
+                ocr_records + bridge, w_e=eff_we, w_m=eff_wm, w_t=eff_wt, threshold=eff_thr)
+            pairs = [p for p in pairs if any(p[k].evidence_id in {r.evidence_id for r in ocr_records}
+                                             for k in ("record_a", "record_b"))]
+            findings = build_ecve_findings(investigation.id, ocr_records, pairs, [], [])
+            for finding in findings:
+                previous = prior_ocr_reviews.get((finding.source_record_id, finding.title, finding.ecve_level))
+                if previous:
+                    finding.review_status, finding.reviewer_notes, finding.reviewed_at = previous
+            db.add_all(findings)
+            result["ocr_entities_extracted"] = len(rows)
+            result["ocr_findings_created"] = len(findings)
+            result["ocr_record_ids"] = [r.id for r in ocr_records]
         now = datetime.now(timezone.utc)
         investigation.last_analyzed_at = now
         if auto_commit:
@@ -225,7 +283,10 @@ def _run_investigation_analysis_impl(
                 "entity_candidates_created": 0,
                 "finding_groups_created": 0, "evidence_gaps_detected": 0,
                 "readiness_label": "IPDR completeness shown in report", "embedding_backend": "none",
-                "nlp_backend": "none", "weights_used": {}, "ran_at": now}
+                "nlp_backend": "none", "weights_used": {}, "ran_at": now,
+                **({"ocr_entities_extracted": result["ocr_entities_extracted"],
+                    "ocr_findings_created": result["ocr_findings_created"],
+                    "ocr_record_ids": result["ocr_record_ids"]} if ocr_files else {})}
     all_records = (
         db.query(EvidenceRecord)
         .filter(EvidenceRecord.investigation_id == investigation.id)

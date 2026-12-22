@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Download, FileText, ShieldCheck, X, AlertTriangle } from 'lucide-react';
 import { api } from '../api/client';
+import { OcrInspector } from './OcrInspector';
 import { useWorkspace } from '../context/WorkspaceContext';
 import {
   cacheIntegrity,
@@ -234,6 +235,9 @@ export const EvidenceViewerModal: React.FC = () => {
             </button>
           </div>
         )}
+
+        {preview && ['JPEG', 'PNG', 'PDF'].includes(preview.evidence.file_format) &&
+          <OcrInspector evidenceId={preview.evidence.id} format={preview.evidence.file_format} />}
 
         {/* Tabs */}
         <div className="px-4 sm:px-6 border-b flex gap-5 text-xs sm:text-sm overflow-x-auto no-scrollbar" style={{ borderColor: 'var(--border-subtle)' }}>
