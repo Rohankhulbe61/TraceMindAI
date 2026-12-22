@@ -1,0 +1,44 @@
+.sarvam-launch, .sarvam-panel, .sarvam-tour {
+  position: fixed;
+  z-index: 45;
+  right: max(16px, env(safe-area-inset-right));
+  color: var(--text-primary);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 8px 30px #0004;
+}
+.sarvam-launch {
+  bottom: max(16px, env(safe-area-inset-bottom));
+  width: 48px; height: 48px; border-radius: 50%;
+  display: grid; place-items: center; color: var(--accent-primary);
+  cursor: pointer;
+}
+.sarvam-panel, .sarvam-tour {
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  width: min(380px, calc(100vw - 32px));
+  max-height: calc(100dvh - 100px);
+  border-radius: 16px; padding: 14px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.sarvam-head, .sarvam-form, .sarvam-actions { display: flex; align-items: center; gap: 8px; }
+.sarvam-head { justify-content: space-between; }
+.sarvam-panel button, .sarvam-tour button { cursor: pointer; border-radius: 8px; padding: 6px 9px; }
+.sarvam-actions { flex-wrap: wrap; }
+.sarvam-actions button, .sarvam-form button { border: 1px solid var(--border-strong); }
+.sarvam-panel button:disabled, .sarvam-tour button:disabled { opacity: .45; cursor: default; }
+.sarvam-messages { overflow-y: auto; min-height: 70px; max-height: 42vh; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.sarvam-turn { white-space: pre-wrap; overflow-wrap: anywhere; padding: 9px; border-radius: 10px; background: var(--bg-primary); }
+.sarvam-turn.user { align-self: flex-end; border: 1px solid var(--border-strong); }
+.sarvam-form input { flex: 1; min-width: 0; padding: 8px; border: 1px solid var(--border-strong); border-radius: 8px; }
+.sarvam-consent { font-size: 12px; display: flex; align-items: center; gap: 6px; }
+.sarvam-tour-highlight { outline: 2px solid var(--accent-primary); outline-offset: -2px; border-radius: 12px; }
+.investigator-brief { overflow-y: auto; max-height: 60vh; display: flex; flex-direction: column; gap: 9px; font-size: 13px; }
+.brief-card { display: flex; flex-direction: column; gap: 5px; padding: 10px; border: 1px solid var(--border-strong); border-radius: 10px; overflow-wrap: anywhere; }
+.brief-card small, .investigator-brief > small { color: var(--text-secondary); }
+.brief-card button, .investigator-brief > button { border: 1px solid var(--border-strong); text-align: left; }
+.sarvam-tools { overflow-y: auto; max-height: 65vh; display: flex; flex-direction: column; gap: 9px; font-size: 13px; }
+.sarvam-tools input, .sarvam-tools select, .sarvam-tools textarea, .sarvam-tools > button {
+  border: 1px solid var(--border-strong); border-radius: 8px; padding: 8px; min-width: 0;
+}
+.sarvam-tools pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; }
+.sarvam-tools small { color: var(--text-secondary); }
