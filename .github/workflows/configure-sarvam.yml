@@ -25,12 +25,43 @@ jobs:
       - name: Set secret and reference it from the backend
         env:
           SARVAM_API_KEY: ${{ secrets.SARVAM_API_KEY }}
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
         shell: bash
         run: |
           set -euo pipefail
           test -n "$SARVAM_API_KEY"
-          az containerapp secret set -g rg-tracemind -n tracemind-api --secrets "sarvam-api-key=$SARVAM_API_KEY" --output none
-          az containerapp update -g rg-tracemind -n tracemind-api --set-env-vars SARVAM_API_KEY=secretref:sarvam-api-key --output none
+          python - <<'PY'
+          import json, os, subprocess, urllib.request, urllib.error
+          token = json.loads(subprocess.check_output([
+              'az', 'account', 'get-access-token', '--resource', 'https://management.azure.com/', '-o', 'json'
+          ]))['accessToken']
+          root = ('https://management.azure.com/subscriptions/' + os.environ['AZURE_SUBSCRIPTION_ID']
+                  + '/resourceGroups/rg-tracemind/providers/Microsoft.App/containerApps/tracemind-api')
+          version = '?api-version=2025-07-01'
+          def request(method, path='', body=None):
+              req = urllib.request.Request(root + path + version,
+                  data=json.dumps(body).encode() if body is not None else None,
+                  headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'}, method=method)
+              try:
+                  with urllib.request.urlopen(req, timeout=120) as response:
+                      raw = response.read()
+                      return json.loads(raw) if raw else {}
+              except urllib.error.HTTPError as exc:
+                  error = json.loads(exc.read()).get('error', {})
+                  raise RuntimeError('Azure request failed: ' + str(exc.code) + ' ' + str(error.get('code', ''))) from None
+          app = request('GET')
+          assert len(app['properties']['template']['containers']) == 1
+          secrets = request('POST', '/listSecrets', {})['value']
+          secrets = [s for s in secrets if s['name'] != 'sarvam-api-key']
+          secrets.append({'name': 'sarvam-api-key', 'value': os.environ['SARVAM_API_KEY']})
+          request('PATCH', body={'properties': {'configuration': {'secrets': secrets}}})
+          containers = app['properties']['template']['containers']
+          env = [v for v in containers[0].get('env', []) if v['name'] != 'SARVAM_API_KEY']
+          env.append({'name': 'SARVAM_API_KEY', 'secretRef': 'sarvam-api-key'})
+          containers[0]['env'] = env
+          request('PATCH', body={'properties': {'template': {'containers': containers}}})
+          print('Sarvam secret and backend reference configured.')
+          PY
           for i in {1..60}; do
             state=$(az containerapp show -g rg-tracemind -n tracemind-api --query 'properties.{ready:latestReadyRevisionName,latest:latestRevisionName,state:provisioningState}' -o json)
             if jq -e '.ready == .latest and .state == "Succeeded"' <<< "$state" >/dev/null; then
