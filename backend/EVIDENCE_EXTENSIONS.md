@@ -1,7 +1,8 @@
 # OCR and historical linking
 
-Both features default to off. Settings are independent and can be changed with
-environment variables before restarting the API and OCR worker.
+OCR is enabled in the Azure backend image and off by default in other runtimes.
+Historical linking is off by default. Settings can be changed with environment
+variables before restarting the API and OCR worker.
 
 ## Image OCR
 
@@ -12,8 +13,10 @@ plus-separated installed language list. Optional settings include
 `TRACEMIND_OCR_TIMEOUT_SECONDS` (1–120, default 30) and
 `TRACEMIND_OCR_MAX_PIXELS` (default 16000000).
 
-Run a supervised worker from the backend directory with the same database,
-storage configuration and environment as the API.
+The Azure backend image includes Pillow, Tesseract and the English language
+pack. It runs one OCR worker thread alongside the API with the same database
+and object storage configuration. Local installations can run a supervised
+worker from the backend directory:
 
 ```sh
 python -m app.services.image_ocr worker

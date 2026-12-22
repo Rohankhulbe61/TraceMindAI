@@ -29,6 +29,7 @@ During digital investigations, critical evidence is fragmented across heterogene
 - **Evidence Gap Detection (8 Categories):** Reproducible rule, entity-graph, and timeline checks identifying `MISSING_REFERENCED_RECORD`, `MISSING_TRANSACTION_CONFIRMATION`, `MISSING_SUPPORTING_COMMUNICATION`, `INCOMPLETE_EVENT_SEQUENCE`, `UNRESOLVED_ENTITY_REFERENCE`, `MISSING_TIMESTAMP`, `MISSING_SOURCE_INFORMATION`, and `MISSING_CORROBORATION` with non-accusatory phrasing and preserved review history.
 - **Natural Language Investigation Search:** Translates plain-English forensic questions into structured and hybrid searches scoped to the active investigation across records, gaps, timeline events, and entity links.
 - **Evidence Provenance & History:** Application-level log tracking upload, SHA-256 recording, isolated working-copy creation, extraction, analysis, human review, on-demand SHA-256 re-verification, and report generation (with explicit non-custody disclaimer).
+- **Image OCR:** Scanned PDFs, JPEGs, and PNGs can be transcribed into source-linked records with reviewable text and coordinates. The Azure backend runs the OCR queue automatically; see [OCR setup](backend/EVIDENCE_EXTENSIONS.md) for local configuration and limits.
 - **Investigation Narrative Builder & Readiness Assessment:** Source-cited, editable investigative summary separating Observed Facts, Algorithmic Correlations, Hypotheses, and Unresolved Gaps, paired with a quantitative readiness score (`Ready for review`, `Review recommended`, `Significant evidence gaps`).
 - **Finding Deduplication Groups:** Reversible clustering of overlapping ECVE and EvidenceX findings while preserving all original finding IDs.
 - **Responsive Glassmorphism UI:** Desktop, laptop, tablet, and mobile layouts (`320px` to `1440px+`) with Dark (frosted-white smoked glass over obsidian `#090909`), Light (Smoky Mauve Stone `#B9ADAC` canvas, plum-taupe frosted sidebar `#817373`, and frosted ivory glass panels), and System themes, collapsible mobile navigation drawer, horizontal ChronoTrace sequence strip, global frosted search palette (`Ctrl+K`), interactive graph hover bubbles/tooltips, and ReportLab PDF dossier export.
@@ -186,7 +187,6 @@ npx.cmd vitest run
 
 - Multi-user authentication and role-based access control (RBAC) for shared investigative teams.
 - Pluggable connectors for enterprise SIEMs, cloud mail archives, and forensic disk image extractors.
-- Optical character recognition (OCR) pipeline for scanned PDFs and image attachments.
 - Configurable PDF dossier templates and digital signature verification support.
 
 ---
