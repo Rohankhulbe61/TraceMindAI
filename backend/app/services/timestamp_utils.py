@@ -104,7 +104,7 @@ DATETIME_PATTERNS = [
     ),
     # DD/MM/YYYY HH:MM(:SS) TZ or DD MMM YYYY HH:MM(:SS) TZ
     re.compile(
-        r"\b(\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:AM|PM|IST|UTC|GMT|[+-]\d{2}:?\d{2}))?)\b",
+        r"\b(\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4},?\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:AM|PM|IST|UTC|GMT|[+-]\d{2}:?\d{2}))?)\b",
         re.IGNORECASE,
     ),
     re.compile(

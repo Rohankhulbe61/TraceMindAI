@@ -47,7 +47,11 @@ OCR_FIELD_TYPES = {
     "bank": "ORGANISATION", "organisation": "ORGANISATION", "organization": "ORGANISATION",
     "transaction id": "TRANSACTION_ID", "transaction reference": "TRANSACTION_ID",
     "account number": "ACCOUNT_ID", "account id": "ACCOUNT_ID",
+    "investigating officer": "PERSON", "officer name": "PERSON", "name": "PERSON",
+    "device id": "DEVICE_ID", "device identifier": "DEVICE_ID",
 }
+LOCATION_RE = re.compile(r"\bSector\s+\d{1,4}(?:\s*,\s*|\s+)[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?\b")
+CASE_RE = re.compile(r"\b(?:CASE|INV|FIR)[-_]\d[A-Z0-9_-]{2,}\b", re.I)
 NON_PERSON_HEAD_WORDS = {
     "synthetic", "evidence", "dataset", "scenario", "workflow", "account", "verification",
     "report", "statement", "phishing", "access", "network", "records", "findings",
@@ -175,6 +179,12 @@ def extract_entities_for_record(
             add_ent("TRANSACTION_ID", value, "ocr_regex")
         for value in AMOUNT_RE.findall(displayed):
             add_ent("AMOUNT", value, "ocr_regex")
+        for value in LOCATION_RE.findall(displayed):
+            add_ent("LOCATION", value, "ocr_regex")
+        for value in CASE_RE.findall(displayed):
+            add_ent("CASE_ID", value, "ocr_regex")
+        for value in re.findall(r"\b(?:Inspector|Officer|Dr|Mr|Mrs|Ms)\.?\s+([A-Z][a-z]+(?: [A-Z][a-z]+){1,2})\b", displayed):
+            add_ent("PERSON", value, "ocr_title_pattern")
         match = OCR_FIELD_RE.match(displayed)
         if match:
             kind = OCR_FIELD_TYPES.get(match.group(1).strip().lower())

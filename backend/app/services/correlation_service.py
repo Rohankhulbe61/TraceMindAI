@@ -323,6 +323,7 @@ def build_evidence_graph(
     entity_candidates: Optional[List[Any]] = None,
     evidence_gaps: Optional[List[Any]] = None,
     structured_analysis=None,
+    consistency_findings=None,
 ) -> Dict[str, Any]:
     """Construct a structured, deduplicated forensic graph with clusters and gap placeholders."""
     if structured_analysis:
@@ -337,6 +338,13 @@ def build_evidence_graph(
         "ACCOUNT_ID": "Account",
         "TRANSACTION_ID": "Transaction",
         "IP_ADDRESS": "IP address",
+        "ORGANISATION": "Organisation",
+        "LOCATION": "Location",
+        "DATE": "Date",
+        "TIME": "Time",
+        "AMOUNT": "Amount",
+        "CASE_ID": "Case ID",
+        "DEVICE_ID": "Device",
     }
     LAYER_RANK = {
         "Evidence file": 0,
@@ -664,6 +672,47 @@ def build_evidence_graph(
                             "priority": "high",
                         },
                     )
+
+    # Include EvidenceX findings and their source links in the exported graph.
+    for finding in consistency_findings or []:
+        fid = f"finding:{finding.id}"
+        from app.services.claim_comparison import claims
+        from decimal import Decimal
+        values = []
+        for rid in (finding.record_a_id, finding.record_b_id):
+            rec = rec_map.get(rid)
+            if rec and finding.inconsistency_type == "AMOUNT_CONTRADICTION":
+                amounts = [v for k, v in claims(rec.content or "") if k == "AMOUNT"]
+                if len(amounts) == 1:
+                    values.append({"value": str(amounts[0]), "record_id": rid, "evidence_id": rec.evidence_id,
+                                   "source_filename": rec.source_filename, "location": rec.page_or_row})
+        difference = str(abs(Decimal(values[0]["value"]) - Decimal(values[1]["value"]))) if len(values) == 2 else None
+        G.add_node(fid, category="Finding", label=finding.title, data={
+            "finding_id": finding.id, "inconsistency_type": finding.inconsistency_type,
+            "severity": finding.severity, "explanation": finding.explanation,
+            "verification_status": finding.review_status, "is_core": True,
+            "record_ids": [finding.record_a_id, finding.record_b_id],
+            "attribute_values": values, "absolute_difference": difference,
+        })
+        for rid in (finding.record_a_id, finding.record_b_id):
+            rec = rec_map.get(rid)
+            if rec and G.has_node(f"ev:{rec.evidence_id}"):
+                G.add_edge(fid, f"ev:{rec.evidence_id}", category="Supported by", label="Supported by", data={
+                    "relationship_type": "Supported by", "directional": True,
+                    "supporting_evidence": [{"record_id": rec.id, "evidence_id": rec.evidence_id,
+                    "source_filename": rec.source_filename, "location": rec.page_or_row,
+                    "excerpt": rec.content[:200]}],
+                })
+        for nid, attrs in list(G.nodes(data=True)):
+            if (nid.startswith("ent:TRANSACTION_ID:")
+                and attrs["data"].get("normalized_value", "").upper().replace("-", "").replace("_", "")
+                    in finding.explanation.upper().replace("-", "").replace("_", "")
+                and any(
+                m["evidence_id"] in (finding.record_a_evidence_id, finding.record_b_evidence_id)
+                for m in attrs["data"].get("mentions", [])
+            )):
+                G.add_edge(fid, nid, category="About", label="About", data={
+                    "relationship_type": "About", "directional": True})
 
     nodes_out = [
         {

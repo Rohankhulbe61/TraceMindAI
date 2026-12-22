@@ -14,6 +14,8 @@ from app.services.ai_models import (
     extract_nlp_signals,
 )
 from app.services.evidence_classification import filter_incident_records
+from app.services.timestamp_utils import extract_timestamp_from_text
+import re
 from app.utils.security import generate_id
 
 
@@ -100,6 +102,12 @@ def classify_event_category(record: EvidenceRecord, evidence: Optional[EvidenceF
 def is_event_worthy_record(record: EvidenceRecord, nlp_signals: Optional[Dict] = None) -> bool:
     """Determine if a record represents a timeline event via timestamps, NER dates, or action verbs."""
     structured = record.structured_json or {}
+    if structured.get("kind") == "ocr_displayed_text":
+        text = re.sub(r"^(?:Displayed text|Reviewer transcription of displayed text):\s*", "", record.content or "", flags=re.I)
+        # Form labels and document metadata are not events, even when dated.
+        if re.match(r"^[\w ]{1,40}:\s*", text):
+            return False
+        return bool(re.search(r"\b(?:received|sent|transferred|initiated|recorded|submitted|approved|accessed|logged|reported|blocked|completed)\b", text, re.I))
     # Email body paragraphs without an independent timestamp inherit email date only for search/correlation;
     # Email Header already anchors the email's timestamp in ChronoTrace without duplicate entries.
     if structured.get("kind") == "email_body" and structured.get("inherited_email_date") and not record.timestamp_raw:
@@ -153,6 +161,8 @@ def reconstruct_timeline(
         raw_ts = rec.timestamp_raw
         norm_ts = rec.timestamp_normalized
         tz_info = rec.timezone_detected or "UNKNOWN"
+        if not raw_ts:
+            raw_ts, norm_ts, tz_info = extract_timestamp_from_text(rec.content or "")
 
         # Check explicit missing timestamp indicators in structured CSV or text
         structured = rec.structured_json or {}
@@ -164,7 +174,7 @@ def reconstruct_timeline(
 
         temporal_mentions = nlp_sig.get("temporal_mentions") or []
         if not raw_ts or norm_ts is None or explicit_missing:
-            ts_status = "MISSING_TIMESTAMP"
+            ts_status = "PARTIAL_TIMESTAMP" if raw_ts and norm_ts is None else "MISSING_TIMESTAMP"
             if temporal_mentions and not raw_ts:
                 uncertainty_note = (
                     f"Partial natural-language temporal cue ({', '.join(temporal_mentions[:2])}) detected via NER, "
