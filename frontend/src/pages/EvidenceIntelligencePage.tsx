@@ -10,9 +10,10 @@ import {
   MessageSquare,
   Network,
 } from 'lucide-react';
-import { api } from '../api/client';
+import { api, ApiError } from '../api/client';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { EvidenceGraphCanvas } from '../components/EvidenceGraphCanvas';
+import { IpdrIntelligencePanel } from '../components/IpdrIntelligencePanel';
 import { PaginationBar } from '../components/PaginationBar';
 import { StatusBadge } from '../components/StatusBadge';
 import type {
@@ -21,6 +22,7 @@ import type {
   GraphClusterInfo,
   GraphEdgeData,
   GraphNodeData,
+  IpdrAnalysis,
   NLSearchHit,
   SearchResultItem,
 } from '../types/api';
@@ -42,6 +44,7 @@ export const EvidenceIntelligencePage: React.FC = () => {
   const [entityCandidates, setEntityCandidates] = useState<EntityResolutionCandidate[]>([]);
   const [entityCounts, setEntityCounts] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(false);
+  const [ipdrAnalysis, setIpdrAnalysis] = useState<IpdrAnalysis | null>(null);
 
   const [activeTab, setActiveTab] = useState<'graph' | 'entity-resolution' | 'nl-search'>('graph');
   const [erFilter, setErFilter] = useState('');
@@ -61,6 +64,7 @@ export const EvidenceIntelligencePage: React.FC = () => {
 
   const loadAll = useCallback(async () => {
     if (!activeInvestigationId) {
+      setIpdrAnalysis(null);
       setGraphNodes([]);
       setGraphEdges([]);
       setCorrelatedFindings([]);
@@ -69,6 +73,14 @@ export const EvidenceIntelligencePage: React.FC = () => {
     }
     setLoading(true);
     try {
+      try {
+        const ipdr = await api.getIpdr(activeInvestigationId);
+        setIpdrAnalysis(ipdr);
+        return;
+      } catch (err) {
+        if (!(err instanceof ApiError) || err.status !== 404) throw err;
+        setIpdrAnalysis(null);
+      }
       const [g, res, cands] = await Promise.all([
         api.getGraph(activeInvestigationId),
         api.getAnalysisResults(activeInvestigationId),
@@ -145,6 +157,10 @@ export const EvidenceIntelligencePage: React.FC = () => {
 
   const filteredCandidates = entityCandidates.filter((c) => !erFilter || c.verification_status === erFilter);
   const pendingErCount = entityCandidates.filter((c) => c.verification_status === 'PENDING').length;
+
+  if (ipdrAnalysis && activeInvestigationId) {
+    return <IpdrIntelligencePanel investigationId={activeInvestigationId} analysis={ipdrAnalysis} />;
+  }
 
   return (
     <div className="space-y-5">

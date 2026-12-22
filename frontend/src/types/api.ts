@@ -344,6 +344,36 @@ export interface GraphNodeData {
   data: Record<string, unknown>;
 }
 
+export interface IpdrLead {
+  id: string; rank: number; score: number; kind: string; msisdn: string; title: string;
+  what_happened: string; compared_with: string; why_it_matters: string;
+  innocent_explanation: string; ipdr_limit: string; next_record: string;
+  source_rows: number[]; source_row_count: number; ranking_reason: string;
+}
+
+export interface IpdrAnalysis {
+  kind: 'ipdr'; quality: Record<string, unknown>;
+  totals: { sessions: number; subscribers: number; uplink_bytes: number; downlink_bytes: number };
+  overview: Record<string, Array<{ value: string; sessions: number; uplink_bytes: number; downlink_bytes: number }>>;
+  leads: IpdrLead[]; method: string; source_files: Array<{ id: string; filename: string }>;
+}
+
+export interface IpdrProfile {
+  msisdn: string; sessions: number; uplink_bytes: number; downlink_bytes: number;
+  median_session_upload_bytes: number; median_session_downlink_bytes: number;
+  median_session_duration_sec: number; median_daily_upload_bytes: number;
+  distinct_destinations: number; distinct_cells: number; distinct_handsets: number;
+  active_hours: number[]; destinations: Array<{ value: string; sessions: number }>;
+  cells: Array<{ value: string; sessions: number }>;
+  handsets: Array<{ value: string; sessions: number }>;
+}
+
+export interface IpdrGraph {
+  msisdn: string; shown: number; total: number;
+  edges: Array<{ kind: string; value: string; sessions: number; uplink_bytes: number;
+    downlink_bytes: number; first_seen_ist: string; last_seen_ist: string; source_rows: number[] }>;
+}
+
 export interface GraphEdgeData {
   id: string;
   source: string;
@@ -415,6 +445,7 @@ export interface AnalysisRunSummary {
   timeline_events_created: number;
   consistency_findings_created: number;
   ecve_findings_created: number;
+  ipdr_leads_created?: number;
   entity_candidates_created?: number;
   finding_groups_created?: number;
   evidence_gaps_detected?: number;
