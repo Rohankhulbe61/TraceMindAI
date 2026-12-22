@@ -19,6 +19,7 @@ from app.api import (
     timeline,
     verification,
 )
+from app.api import chat, sarvam_tools
 from app.config import BASE_DIR, IS_VERCEL, settings
 from app.services.analysis_job_service import poll_queue
 from app.database import SessionLocal, engine, ensure_runtime_initialized
@@ -92,6 +93,8 @@ async def add_security_headers(request, call_next):
     return response
 
 app.include_router(auth.router)
+app.include_router(chat.router)
+app.include_router(sarvam_tools.router)
 app.include_router(system.router)
 app.include_router(investigations.router)
 app.include_router(evidence.router)

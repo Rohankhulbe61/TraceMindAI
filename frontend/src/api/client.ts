@@ -269,6 +269,52 @@ async function fetchBlob(path: string, method = 'GET'): Promise<Blob> {
   return res.blob();
 }
 
+export const sarvamTools = {
+  translate: (text: string, language: string) => request<{ text: string }>('/api/sarvam/translate', {
+    method: 'POST', body: JSON.stringify({ text, language }), skipGlobalErrorHandling: true }),
+  speak: (text: string, language: string) => request<{ audio: string }>('/api/sarvam/speak', {
+    method: 'POST', body: JSON.stringify({ text, language }), skipGlobalErrorHandling: true }),
+  search: (id: string, query: string) => request<{ considered: number; sent: number;
+    results: { record_id: string; evidence_id: string; source: string; location: string; text: string; score: number }[] }>(
+    '/api/sarvam/search', { method: 'POST', body: JSON.stringify({ investigation_id: id, query }), skipGlobalErrorHandling: true }),
+  document: (id: string, mode: 'parse' | 'extract') => request<{ ticket: string; status: string }>(
+    '/api/sarvam/document', { method: 'POST', body: JSON.stringify({ evidence_id: id, mode }), skipGlobalErrorHandling: true }),
+  audio: (file: File) => {
+    const form = new FormData(); form.append('file', file);
+    return request<{ ticket: string; status: string }>('/api/sarvam/audio', {
+      method: 'POST', body: form, skipGlobalErrorHandling: true });
+  },
+  job: (ticket: string) => request<{ status: string; result: unknown }>('/api/sarvam/job', {
+    method: 'POST', body: JSON.stringify({ ticket }), skipGlobalErrorHandling: true }),
+};
+
+export type InvestigatorBriefItem = {
+  id: string; kind: 'gap' | 'conflict' | 'link' | 'finding' | 'event'; title: string; detail: string;
+  status: string; route: string; check: string;
+};
+export type InvestigatorSuggestion = {
+  kind: 'clue' | 'possibility' | 'gap'; title: string; explanation: string;
+  next_check: string; source_ids: string[]; routes: string[];
+};
+export const investigatorBrief = (id: string) =>
+  request<{ title: string; items: InvestigatorBriefItem[] }>(
+    `/api/assistant/brief/${encodeURIComponent(id)}`, { skipGlobalErrorHandling: true });
+export const investigatorSuggestions = (id: string) =>
+  request<{ suggestions: InvestigatorSuggestion[] }>('/api/assistant/suggestions', {
+    method: 'POST', body: JSON.stringify({ investigation_id: id }), skipGlobalErrorHandling: true,
+  });
+
+export async function assistantChat(
+  messages: { role: 'user' | 'assistant'; content: string }[], investigationId?: string
+): Promise<string> {
+  const result = await request<{ reply: string }>('/api/assistant/chat', {
+    method: 'POST',
+    body: JSON.stringify({ messages, investigation_id: investigationId }),
+    skipGlobalErrorHandling: true,
+  });
+  return result.reply;
+}
+
 export const api = {
   health: () =>
     request<{

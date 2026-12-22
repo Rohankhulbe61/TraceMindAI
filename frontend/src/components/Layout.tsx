@@ -43,6 +43,7 @@ import { useWorkspace } from '../context/WorkspaceContext';
 import { GlassSearchPalette } from './GlassSearchPalette';
 const EvidenceViewerModal = React.lazy(() => import('./EvidenceViewerModal').then(m => ({ default: m.EvidenceViewerModal })));
 import { AnalysisQueueBanner } from './AnalysisQueueBanner';
+import { SarvamAssistant } from './SarvamAssistant';
 import { GuestUsagePanel, formatRemainingLifetime } from './guest/GuestUsagePanel';
 
 interface NavEntry {
@@ -524,7 +525,7 @@ export const Layout: React.FC = () => {
       {/* Main Content Shell */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Single Unified Top Header Matching Reference */}
-        <header className="px-4 sm:px-7 pt-3.5 sm:pt-4 pb-2 flex items-center justify-between gap-3 safe-pt">
+        <header data-tour-heading className="px-4 sm:px-7 pt-3.5 sm:pt-4 pb-2 flex items-center justify-between gap-3 safe-pt">
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <button
               type="button"
@@ -806,6 +807,7 @@ export const Layout: React.FC = () => {
         </main>
       </div>
 
+      <SarvamAssistant />
       {/* Toast Notifications (Max 2 visible FIFO stack, Level 3 glass-readable) */}
       <div
         className="fixed bottom-4 right-4 left-4 sm:left-auto z-50 flex flex-col gap-2 sm:w-96 sm:max-w-sm pointer-events-none safe-pb"
