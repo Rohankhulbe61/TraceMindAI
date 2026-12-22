@@ -1,6 +1,7 @@
 """FastAPI entrypoint for TraceMind AI."""
 
 from contextlib import asynccontextmanager
+import logging
 import os
 import threading
 
@@ -24,6 +25,22 @@ from app.config import BASE_DIR, IS_VERCEL, settings
 from app.services.analysis_job_service import poll_queue
 from app.database import SessionLocal, engine, ensure_runtime_initialized
 from app.services.demo_service import write_sample_files_to_disk
+
+
+logger = logging.getLogger(__name__)
+
+
+def _poll_ocr_queue(stopped: threading.Event) -> None:
+    """Process OCR jobs in the API container while it is running."""
+    from app.services.image_ocr import process_one
+
+    while not stopped.is_set():
+        try:
+            if process_one(SessionLocal):
+                continue
+        except Exception:
+            logger.exception("OCR queue polling failed")
+        stopped.wait(5)
 
 
 def _preload_ml_models() -> None:
@@ -53,14 +70,19 @@ async def lifespan(app: FastAPI):
             threading.Thread(target=_preload_ml_models, name="ml-preload", daemon=True).start()
     stopped = threading.Event()
     dispatcher = threading.Thread(target=poll_queue, args=(SessionLocal, stopped), daemon=True)
+    ocr_dispatcher = threading.Thread(target=_poll_ocr_queue, args=(stopped,), daemon=True, name="ocr-worker")
     if not app.dependency_overrides:
         dispatcher.start()
+        if settings.image_ocr_enabled and not IS_VERCEL:
+            ocr_dispatcher.start()
     try:
         yield
     finally:
         stopped.set()
         if dispatcher.is_alive():
             dispatcher.join(timeout=5)
+        if ocr_dispatcher.is_alive():
+            ocr_dispatcher.join(timeout=5)
 
 
 app = FastAPI(

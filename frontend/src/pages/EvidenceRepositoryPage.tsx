@@ -415,7 +415,7 @@ export const EvidenceRepositoryPage: React.FC = () => {
             }}
           >
             <Upload className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">{uploading ? 'Uploading & Hashing...' : 'Upload Evidence (PDF, EML, TXT, CSV, DOCX)'}</span>
+            <span className="truncate">{uploading ? 'Uploading & Hashing...' : `Upload Evidence (PDF, EML, TXT, CSV, DOCX${imageOcrEnabled ? ', JPG, PNG' : ''})`}</span>
             <input
               type="file"
               multiple

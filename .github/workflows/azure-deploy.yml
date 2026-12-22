@@ -62,13 +62,34 @@ jobs:
             -v "$GITHUB_WORKSPACE/backend/tests:/app/backend/tests:ro" \
             "$IMAGE" python -m pytest -q -p no:cacheprovider tests/test_engines.py
 
+      - name: Verify OCR runtime in the built image
+        run: |
+          set -euo pipefail
+          docker run --rm --network none "$IMAGE" python -c '
+          import io
+          from PIL import Image, ImageDraw, ImageFont
+          from app.config import settings
+          from app.services.image_ocr import TesseractProvider
+          assert settings.image_ocr_enabled
+          provider = TesseractProvider()
+          assert provider.cache_identity()
+          image = Image.new("RGB", (540, 110), "white")
+          draw = ImageDraw.Draw(image)
+          font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 48)
+          draw.text((20, 20), "HELLO OCR", font=font, fill="black")
+          output = io.BytesIO()
+          image.save(output, format="PNG")
+          rows, _ = provider.extract(output.getvalue())
+          assert "HELLO OCR" in " ".join(row["text"] for row in rows).upper(), rows
+          '
+
       - name: Check local API startup without production credentials
         run: |
           set -euo pipefail
           cid=$(docker run -d --network none -e HF_HUB_OFFLINE=1 "$IMAGE")
           trap 'docker rm -f "$cid" >/dev/null' EXIT
           for i in {1..60}; do
-            if docker exec "$cid" curl -fsS --max-time 4 http://127.0.0.1:8000/api/health 2>/dev/null | jq -e '.status == "healthy"' >/dev/null; then
+            if docker exec "$cid" curl -fsS --max-time 4 http://127.0.0.1:8000/api/health 2>/dev/null | jq -e '.status == "healthy" and .image_ocr_enabled == true' >/dev/null; then
               docker exec "$cid" python -c '
           import json, urllib.request, urllib.error
           base="http://127.0.0.1:8000"
@@ -118,7 +139,7 @@ jobs:
           az acr login --name "$REGISTRY"
           docker push "$IMAGE"
 
-      - name: Update only the image and verify Azure revision readiness
+      - name: Enable OCR and verify Azure revision readiness
         run: |
           set -euo pipefail
           app=(--resource-group "$GROUP" --name "$APP")
@@ -126,11 +147,12 @@ jobs:
           test -n "$previous"
           echo "Previous ready revision: $previous" >> "$GITHUB_STEP_SUMMARY"
           echo "Image: $IMAGE" >> "$GITHUB_STEP_SUMMARY"
-          az containerapp update "${app[@]}" --image "$IMAGE" --revision-suffix "$SUFFIX" --output none
+          az containerapp update "${app[@]}" --image "$IMAGE" --set-env-vars IMAGE_OCR_ENABLED=true --revision-suffix "$SUFFIX" --output none
           for i in {1..60}; do
-            state=$(az containerapp show "${app[@]}" --query 'properties.{ready:latestReadyRevisionName,latest:latestRevisionName,image:template.containers[0].image,state:provisioningState}' -o json)
+            state=$(az containerapp show "${app[@]}" --query 'properties.{ready:latestReadyRevisionName,latest:latestRevisionName,image:template.containers[0].image,env:template.containers[0].env,state:provisioningState}' -o json)
             if jq -e --arg rev "$APP--$SUFFIX" --arg image "$IMAGE" '
               .ready == $rev and .latest == $rev and .image == $image and .state == "Succeeded"
+              and any(.env[]; .name == "IMAGE_OCR_ENABLED" and .value == "true")
             ' <<< "$state" >/dev/null; then
               echo "Azure ready: $APP--$SUFFIX" >> "$GITHUB_STEP_SUMMARY"
               exit 0
