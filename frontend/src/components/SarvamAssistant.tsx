@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { Bot, Compass, Send, X } from 'lucide-react';
+import { Bot, Compass, Send, Sparkles, X } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { assistantChat } from '../api/client';
 import { useWorkspace } from '../context/WorkspaceContext';
@@ -89,19 +89,20 @@ export function SarvamAssistant() {
 
   return <>
     <button className="sarvam-launch" type="button" aria-label="Open TraceMind assistant"
-      onClick={() => { setOpen(v => !v); setStep(null); }}><Bot size={22} /></button>
+      aria-expanded={open} onClick={() => { setOpen(v => !v); setStep(null); }}>{open ? <X size={23}/> : <Bot size={25} />}</button>
     <AnimatePresence>
       {open && <motion.section className="sarvam-panel" aria-label="TraceMind assistant"
         initial={{ opacity: 0, y: reduced ? 0 : 12 }} animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: reduced ? 0 : 8 }} transition={{ duration: reduced ? 0 : 0.18 }}>
-        <div className="sarvam-head"><strong>TraceMind Assistant</strong>
+        <div className="sarvam-head"><span className="sarvam-avatar"><Sparkles size={20}/></span>
+          <div className="sarvam-title"><strong>TraceMind Assistant</strong><small>AI workspace companion</small></div>
           <button onClick={() => setOpen(false)} aria-label="Close assistant"><X size={18}/></button></div>
         {toolsOpen ? <SarvamTools key={activeInvestigationId} caseId={activeInvestigationId} initialText={toolText}
           onChat={text => { setInput(text); setToolsOpen(false); }} /> :
         briefOpen ? <InvestigatorBrief key={activeInvestigationId} id={activeInvestigationId}
           onClose={() => { setBriefOpen(false); setOpen(false); }} /> : <>
         <div className="sarvam-messages" aria-live="polite">
-          {!turns.length && <p>Ask for a case summary or an explanation of the workspace.</p>}
+          {!turns.length && <div className="sarvam-welcome"><Sparkles size={18}/><strong>How can I help?</strong><p>Summarize a case, explore analysis logic, or take a guided tour.</p></div>}
           {turns.map((t, i) => <div key={i} className={`sarvam-turn ${t.role}`}>{t.content}</div>)}
           {busy && <p>Thinking…</p>}
           {error && <p role="alert">{error}</p>}
