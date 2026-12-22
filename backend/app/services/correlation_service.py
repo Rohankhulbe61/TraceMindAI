@@ -530,6 +530,7 @@ def build_evidence_graph(
     # 4. Key Timeline Events (discrepancies or high-signal events)
     flagged_or_key_events = [
         ev for ev in timeline_events if ev.timestamp_status == "DISCREPANCY_FLAGGED" or ev.event_category in {"TRANSACTION", "AUTHENTICATION"}
+        or (rec_map.get(ev.record_id) and (rec_map[ev.record_id].structured_json or {}).get("kind") == "ocr_displayed_text")
     ][:12]
     for te in flagged_or_key_events:
         ev_node = f"ev:{te.evidence_id}"
@@ -628,9 +629,11 @@ def build_evidence_graph(
         )
         # Connect placeholder to related evidence or entity nodes
         linked = False
+        linked_evidence = set()
         for src in (gap.supporting_sources_json or [])[:2]:
             ev_nid = f"ev:{src.get('evidence_id')}"
-            if G.has_node(ev_nid):
+            if G.has_node(ev_nid) and ev_nid not in linked_evidence:
+                linked_evidence.add(ev_nid)
                 G.add_edge(
                     ev_nid,
                     gap_node_id,
@@ -712,7 +715,8 @@ def build_evidence_graph(
                 for m in attrs["data"].get("mentions", [])
             )):
                 G.add_edge(fid, nid, category="About", label="About", data={
-                    "relationship_type": "About", "directional": True})
+                    "relationship_type": "About", "directional": True,
+                    "supporting_evidence": attrs["data"].get("mentions", [])})
 
     nodes_out = [
         {

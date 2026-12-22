@@ -48,6 +48,7 @@ OCR_FIELD_TYPES = {
     "transaction id": "TRANSACTION_ID", "transaction reference": "TRANSACTION_ID",
     "account number": "ACCOUNT_ID", "account id": "ACCOUNT_ID",
     "investigating officer": "PERSON", "officer name": "PERSON", "name": "PERSON",
+    "beneficiary": "PERSON", "complainant": "PERSON", "contact": "PERSON",
     "device id": "DEVICE_ID", "device identifier": "DEVICE_ID",
 }
 LOCATION_RE = re.compile(r"\bSector\s+\d{1,4}(?:\s*,\s*|\s+)[A-Z][a-z]+(?:\s+[A-Z][a-z]+)?\b")
@@ -193,6 +194,16 @@ def extract_entities_for_record(
                 kind = None
             if kind and len(value) <= 100 and "@" not in value:
                 add_ent(kind, value, "ocr_explicit_field")
+        # Numbered lists and prose can mention people without a field label.
+        # Require a name in a person role or a conjunction of name-like tokens.
+        for pattern in (
+            r"^\s*\d+[.)]\s*([A-Z][a-z]+(?: [A-Z][a-z]+){1,2})\s*[-–]",
+            r"\b([A-Z][a-z]+(?: [A-Z][a-z]+){1,2})\s+(?:contacted|emailed|informed|told)\b",
+            r"\b(?:contacted|emailed|informed|told)\s+([A-Z][a-z]+(?: [A-Z][a-z]+){1,2})\b",
+        ):
+            for value in re.findall(pattern, displayed):
+                if value.lower() not in NON_PERSON_PAIRS:
+                    add_ent("PERSON", value, "ocr_name_context")
         return found, "ocr_explicit_fields"
 
     # Fast, clean structured-log entity extraction (avoids spaCy noise on templated logs)

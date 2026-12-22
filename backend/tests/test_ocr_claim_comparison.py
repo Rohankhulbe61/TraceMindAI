@@ -12,6 +12,9 @@ def test_ocr_form_labels_are_not_people():
     entities, _ = extract_entities_for_record('Displayed text: Reported by: Amit Sharma',
                                             {'kind': 'ocr_displayed_text'})
     assert [(e['entity_type'], e['value']) for e in entities] == [('PERSON', 'Amit Sharma')]
+    for text in ('1. Amit Sharma - Complainant', 'Amit Sharma contacted Rahul Verma.'):
+        entities, _ = extract_entities_for_record('Displayed text: ' + text, {'kind': 'ocr_displayed_text'})
+        assert any(e['value'] == 'Amit Sharma' for e in entities)
 
 
 def test_transaction_scoped_conflicts():
