@@ -107,6 +107,9 @@ def is_event_worthy_record(record: EvidenceRecord, nlp_signals: Optional[Dict] =
         # Form labels and document metadata are not events, even when dated.
         if re.match(r"^[\w ]{1,40}:\s*", text):
             return False
+        raw, normalized, _ = extract_timestamp_from_text(text)
+        if raw and normalized and re.search(r"\b(?:discussion|conversation|meeting|login|transfer)\b", text, re.I):
+            return True
         return bool(re.search(r"\b(?:received|sent|transferred|initiated|recorded|submitted|approved|accessed|logged|reported|blocked|completed)\b", text, re.I))
     # Email body paragraphs without an independent timestamp inherit email date only for search/correlation;
     # Email Header already anchors the email's timestamp in ChronoTrace without duplicate entries.

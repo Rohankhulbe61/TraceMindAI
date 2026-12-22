@@ -38,6 +38,7 @@ def test_ocr_metadata_is_not_an_event():
     assert not is_event_worthy_record(row('Incident Date: 19 Dec 2026'))
     assert not is_event_worthy_record(row('Officer details: Rajesh Kumar'))
     assert is_event_worthy_record(row('19 Dec 2026, 10:32 AM — Suspicious email received.'))
+    assert is_event_worthy_record(row('19 Dec 2026, 10:41 AM — Chat discussion regarding files.'))
     from app.services.timestamp_utils import extract_timestamp_from_text
     raw, normalized, _ = extract_timestamp_from_text('19 Dec 2026, 10:32 AM — Suspicious email received.')
     assert raw == '19 Dec 2026, 10:32 AM' and normalized is not None
