@@ -356,6 +356,10 @@ export interface IpdrAnalysis {
   totals: { sessions: number; subscribers: number; uplink_bytes: number; downlink_bytes: number };
   overview: Record<string, Array<{ value: string; sessions: number; uplink_bytes: number; downlink_bytes: number }>>;
   leads: IpdrLead[]; method: string; source_files: Array<{ id: string; filename: string }>;
+  attribution_summary?: { ambiguous_interval_events: number; examples: Array<{
+    public_ip: string; public_port: string; protocol: string; at_ist: string;
+    subscribers: string[]; source_rows: number[] }> };
+  gaps?: Array<{ lead_id: string; reason: string; request: string }>;
 }
 
 export interface IpdrProfile {

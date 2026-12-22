@@ -1,14 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Scale, Eye, Check, X, HelpCircle } from 'lucide-react';
-import { api } from '../api/client';
+import { api, ApiError } from '../api/client';
+import { IpdrAnalysisViews } from '../components/IpdrAnalysisViews';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { PaginationBar } from '../components/PaginationBar';
 import { StatusBadge } from '../components/StatusBadge';
-import type { ConsistencyResponse } from '../types/api';
+import type { ConsistencyResponse, IpdrAnalysis } from '../types/api';
 
 export const EvidenceXPage: React.FC = () => {
   const { activeInvestigationId, userProfile, openEvidenceViewer, notify } = useWorkspace();
   const [data, setData] = useState<ConsistencyResponse | null>(null);
+  const [ipdr, setIpdr] = useState<{ investigationId: string; analysis: IpdrAnalysis } | null>(null);
   const [loading, setLoading] = useState(false);
   const [typeFilter, setTypeFilter] = useState('');
   const [severityFilter, setSeverityFilter] = useState('');
@@ -19,10 +21,18 @@ export const EvidenceXPage: React.FC = () => {
   const loadConsistency = useCallback(async () => {
     if (!activeInvestigationId) {
       setData(null);
+      setIpdr(null);
       return;
     }
     setLoading(true);
     try {
+      try {
+        setIpdr({ investigationId: activeInvestigationId, analysis: await api.getIpdr(activeInvestigationId) });
+        return;
+      } catch (err) {
+        if (!(err instanceof ApiError) || err.status !== 404) throw err;
+        setIpdr(null);
+      }
       const res = await api.getConsistency(activeInvestigationId, {
         inconsistency_type: typeFilter || undefined,
         severity: severityFilter || undefined,
@@ -66,6 +76,8 @@ export const EvidenceXPage: React.FC = () => {
       notify('error', `Review update failed: ${err instanceof Error ? err.message : 'Error'}`);
     }
   };
+
+  if (ipdr?.investigationId === activeInvestigationId) return <IpdrAnalysisViews investigationId={activeInvestigationId} analysis={ipdr.analysis} view="consistency" />;
 
   return (
     <div className="space-y-5">
