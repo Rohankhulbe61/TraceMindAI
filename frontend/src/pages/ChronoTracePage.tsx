@@ -9,15 +9,17 @@ import {
   CartesianGrid,
 } from 'recharts';
 import { Clock, AlertTriangle, HelpCircle, Eye, ArrowUpDown, Check } from 'lucide-react';
-import { api } from '../api/client';
+import { api, ApiError } from '../api/client';
+import { IpdrAnalysisViews } from '../components/IpdrAnalysisViews';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { PaginationBar } from '../components/PaginationBar';
 import { StatusBadge } from '../components/StatusBadge';
-import type { TimelineResponse } from '../types/api';
+import type { TimelineResponse, IpdrAnalysis } from '../types/api';
 
 export const ChronoTracePage: React.FC = () => {
   const { activeInvestigationId, openEvidenceViewer, notify } = useWorkspace();
   const [timeline, setTimeline] = useState<TimelineResponse | null>(null);
+  const [ipdr, setIpdr] = useState<{ investigationId: string; analysis: IpdrAnalysis } | null>(null);
   const [loading, setLoading] = useState(false);
 
   const [searchQ, setSearchQ] = useState('');
@@ -33,10 +35,18 @@ export const ChronoTracePage: React.FC = () => {
   const loadTimeline = useCallback(async () => {
     if (!activeInvestigationId) {
       setTimeline(null);
+      setIpdr(null);
       return;
     }
     setLoading(true);
     try {
+      try {
+        setIpdr({ investigationId: activeInvestigationId, analysis: await api.getIpdr(activeInvestigationId) });
+        return;
+      } catch (err) {
+        if (!(err instanceof ApiError) || err.status !== 404) throw err;
+        setIpdr(null);
+      }
       const data = await api.getTimeline(activeInvestigationId, {
         source_filename: sourceFilter || undefined,
         timestamp_status: statusFilter || undefined,
@@ -94,6 +104,8 @@ export const ChronoTracePage: React.FC = () => {
     });
     return Object.values(buckets);
   }, [filteredEvents]);
+
+  if (ipdr?.investigationId === activeInvestigationId) return <IpdrAnalysisViews investigationId={activeInvestigationId} analysis={ipdr.analysis} view="timeline" />;
 
   return (
     <div className="space-y-5">

@@ -2,16 +2,18 @@ import { apiTime } from '../lib/apiTime';
 import React, { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { CheckCircle2, XCircle, HelpCircle, Eye, History, ShieldCheck, Layers } from 'lucide-react';
-import { api } from '../api/client';
+import { api, ApiError } from '../api/client';
+import { IpdrAnalysisViews } from '../components/IpdrAnalysisViews';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { PaginationBar } from '../components/PaginationBar';
 import { StatusBadge } from '../components/StatusBadge';
-import type { ECVEFinding, FindingGroup, VerificationOverview } from '../types/api';
+import type { ECVEFinding, FindingGroup, VerificationOverview, IpdrAnalysis } from '../types/api';
 
 export const VerificationCentrePage: React.FC = () => {
   const { userProfile, activeInvestigationId, refreshInvestigations, openEvidenceViewer, notify } = useWorkspace();
   const [searchParams] = useSearchParams();
   const [data, setData] = useState<VerificationOverview | null>(null);
+  const [ipdr, setIpdr] = useState<{ investigationId: string; analysis: IpdrAnalysis } | null>(null);
   const [groups, setGroups] = useState<FindingGroup[]>([]);
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState<'EXPLAINED' | 'OBSERVED_FACT' | 'CORRELATED_FINDING' | 'INVESTIGATIVE_HYPOTHESIS' | 'GROUPS' | 'AUDIT'>('CORRELATED_FINDING');
@@ -38,10 +40,18 @@ export const VerificationCentrePage: React.FC = () => {
   const loadVerification = useCallback(async () => {
     if (!activeInvestigationId) {
       setData(null);
+      setIpdr(null);
       return;
     }
     setLoading(true);
     try {
+      try {
+        setIpdr({ investigationId: activeInvestigationId, analysis: await api.getIpdr(activeInvestigationId) });
+        return;
+      } catch (err) {
+        if (!(err instanceof ApiError) || err.status !== 404) throw err;
+        setIpdr(null);
+      }
       const [res, grpRes] = await Promise.all([
         api.getVerification(activeInvestigationId, statusFilter || undefined),
         api.getFindingGroups(activeInvestigationId),
@@ -218,6 +228,8 @@ export const VerificationCentrePage: React.FC = () => {
 
   const explained = data?.observed_facts.filter(f => f.score_breakdown_json?.label === 'explained') ?? [];
   const facts = data?.observed_facts.filter(f => f.score_breakdown_json?.label !== 'explained') ?? [];
+  if (ipdr?.investigationId === activeInvestigationId) return <IpdrAnalysisViews investigationId={activeInvestigationId} analysis={ipdr.analysis} view="verification" />;
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">

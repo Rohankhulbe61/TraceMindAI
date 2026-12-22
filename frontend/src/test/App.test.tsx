@@ -16,7 +16,7 @@ import { StatusBadge } from '../components/StatusBadge';
 import { CaseAnalyticsSection, CHART_PALETTE } from '../components/analytics/CaseAnalyticsSection';
 import { EvidenceViewerModal } from '../components/EvidenceViewerModal';
 import { EvidenceRepositoryPage } from '../pages/EvidenceRepositoryPage';
-import { api } from '../api/client';
+import { api, ApiError } from '../api/client';
 import { cacheUploadedFile } from '../services/sessionEvidenceCache';
 
 vi.mock('../context/AuthContext', () => ({
@@ -154,6 +154,7 @@ describe('TraceMind AI Direct Local Workspace Tests', () => {
   });
 
   it('renders Verification Centre and submits human review decision', async () => {
+    vi.spyOn(api, 'getIpdr').mockRejectedValue(new ApiError({ status: 404, message: 'No IPDR analysis' }));
     const reviewMock = vi.fn();
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -223,6 +224,7 @@ describe('TraceMind AI Direct Local Workspace Tests', () => {
   });
 
   it('renders ChronoTrace discrepancies and opens Evidence Source Inspector on click', async () => {
+    vi.spyOn(api, 'getIpdr').mockRejectedValue(new ApiError({ status: 404, message: 'No IPDR analysis' }));
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes('/api/profile')) return new Response(JSON.stringify(mockProfile), { status: 200 });
@@ -323,6 +325,7 @@ describe('TraceMind AI Direct Local Workspace Tests', () => {
   });
 
   it('renders EvidenceX side-by-side comparison cards', async () => {
+    vi.spyOn(api, 'getIpdr').mockRejectedValue(new ApiError({ status: 404, message: 'No IPDR analysis' }));
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes('/api/profile')) return new Response(JSON.stringify(mockProfile), { status: 200 });
