@@ -100,9 +100,13 @@ export function TranscriptionPage() {
 
   useEffect(() => {
     if (!file) { setUploadPreview(''); return; }
-    const url = URL.createObjectURL(file);
-    setUploadPreview(url);
-    return () => URL.revokeObjectURL(url);
+    const objectUrl = URL.createObjectURL(file);
+    // Only use the browser-generated UUID with the current origin for media src.
+    const id = objectUrl.match(/\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i)?.[1];
+    const safeUrl = id ? 'blob:' + window.location.origin + '/' + encodeURIComponent(id) : '';
+    setUploadPreview(safeUrl.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;'));
+    return () => URL.revokeObjectURL(objectUrl);
   }, [file]);
 
   const reload = useCallback(async () => {
