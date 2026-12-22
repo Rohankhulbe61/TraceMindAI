@@ -218,6 +218,14 @@ def generate_entity_resolution_candidates(
             b = nodes[j]
             ta, tb = a["entity_type"], b["entity_type"]
             na, nb = a["normalized_value"], b["normalized_value"]
+            # Legacy OCR runs may have stored form labels as people. Exclude
+            # those labels even before the investigation is re-extracted.
+            from app.services.entity_service import OCR_FIELD_TYPES
+            if any(t == "PERSON" and v.lower().strip() in OCR_FIELD_TYPES.keys() | {
+                "transaction date", "transaction time", "transaction type", "transaction amount",
+                "date", "time", "amount", "status", "reference number", "payment method"
+            } for t, v in ((ta, na), (tb, nb))):
+                continue
 
             if ta != tb and not {ta, tb} <= {"PERSON", "EMAIL", "ACCOUNT_ID"}:
                 continue

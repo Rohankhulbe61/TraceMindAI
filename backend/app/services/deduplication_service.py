@@ -98,6 +98,8 @@ def build_finding_groups(
                     and base_ips
                     and base_ips == cand_ips
                 )
+                if base.review_status != cand.review_status:
+                    continue
                 if same_recs or same_sem_cluster or same_ev_and_high_text or same_ev_shared_ip:
                     cluster_indices.append(j)
                     visited.add(j)
@@ -193,7 +195,7 @@ def build_finding_groups(
                 shared_strong_id = bool(ids_base and ids_cand and (ids_base & ids_cand))
                 sem_sim = float(cf_sim_mat[i][j])
                 title_sim = SequenceMatcher(None, base_cf.title.lower(), cand_cf.title.lower()).ratio()
-                if same_type and not distinct_times and (
+                if same_type and base_cf.review_status == cand_cf.review_status and not distinct_times and (
                     (same_pair and (sem_sim >= 0.72 or title_sim >= 0.72))
                     or (same_evidence_pair and (sem_sim >= 0.86 or (shared_strong_id and sem_sim >= 0.75)))
                 ):
