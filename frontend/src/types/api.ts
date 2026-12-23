@@ -751,3 +751,118 @@ export interface SchemaMapping {
   canonical_type: string;
   sample_count: number;
 }
+export interface CdrSource {
+  id: string;
+  filename: string;
+  quality: {
+    rows_read: number;
+    rows_accepted: number;
+    rows_rejected: number;
+    duplicates: number;
+    rejection_reasons: Record<string, number>;
+  };
+}
+
+export interface CdrSummary {
+  unique_parties: number;
+  hours_utc: number[];
+  activity_utc: number[][];
+  total_duration_seconds: number;
+  duration_count: number;
+  event_types: Record<string, number>;
+  pair_count: number;
+  top_pairs: { party_a: string; party_b: string; count: number }[];
+}
+
+export interface CdrRecord {
+  id: string;
+  source_location: string;
+  timestamp_utc: string;
+  caller: string;
+  callee: string;
+  event_type: string;
+  direction?: string;
+  subscriber_number?: string;
+  duration_seconds: number | null;
+  imei?: string;
+  imsi?: string;
+  cell_id?: string;
+}
+
+export type CdrSubscriberFallback = 'none' | 'caller' | 'callee';
+
+export type CdrAnomalyKind = 'spike' | 'short_calls' | 'new_contact';
+
+export interface CdrAnomalyResult {
+  counts: Record<CdrAnomalyKind, number>;
+  calls: number;
+  excluded: number;
+  total: number;
+  findings: {
+    kind: CdrAnomalyKind;
+    contact?: string;
+    prior_calls?: number;
+    rows: (CdrTowerCitation & {
+      caller: string;
+      callee: string;
+      timestamp_utc: string;
+      seconds: number | null;
+    })[];
+  }[];
+}
+
+export interface CdrTowerCitation {
+  record_id: string;
+  source_location: string;
+}
+
+export interface CdrTower {
+  cell_id: string;
+  operator: string;
+  plmn: string;
+  lac: string;
+  tac: string;
+  coordinate_status: 'mapped' | 'missing' | 'conflicting';
+  latitude?: number;
+  longitude?: number;
+  coordinate_source?: CdrTowerCitation;
+}
+
+export interface CdrTowerAnalysisResult {
+  observation_count: number;
+  total_steps: number;
+  towers: CdrTower[];
+  steps: {
+    timestamp_utc: string;
+    tower_count: number;
+    observations: (CdrTowerCitation & { tower_index: number })[];
+  }[];
+}
+
+export interface CdrIdentifierObservation {
+  number: string | null;
+  imei: string | null;
+  imsi: string | null;
+  timestamp_utc: string;
+  evidence_id: string;
+  filename: string;
+  source_location: string;
+  record_id: string;
+}
+
+export interface CdrDeviceAnalysisResult {
+  source_count: number;
+  identifier_rows: number;
+  unassigned_rows: number;
+  ambiguous_times: number;
+  shared_device_count: number;
+  shared_devices: {
+    imei: string;
+    number_count: number;
+    imsi_count: number;
+    source_count: number;
+    observations: CdrIdentifierObservation[];
+  }[];
+  sim_change_count: number;
+  sim_changes: { number: string; before: CdrIdentifierObservation; after: CdrIdentifierObservation }[];
+}

@@ -1,9 +1,13 @@
 """TraceMind Core Analysis, Queued Job Execution, Graph, and Semantic Search API routes."""
 
-from typing import Optional
+from collections import Counter
+from datetime import timezone
+from heapq import nsmallest
+from typing import Literal, Optional
 
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.auth.local_workspace import WorkspaceUser, get_current_user
@@ -37,6 +41,10 @@ from app.services.analysis_job_service import (
 )
 from app.services.analysis_orchestrator import filter_analyzable_evidence
 from app.services.correlation_service import build_evidence_graph, search_records
+from app.services.cdr_service import normalize_party
+from app.services.cdr_device_analysis import analyze_cdr_devices
+from app.services.cdr_tower_analysis import analyze_cdr_towers
+from app.services.cdr_anomalies import analyze_calls
 from app.services.interactive_guard import (
     acquire_interactive_ml_slot,
     compute_cache_key,
@@ -46,6 +54,156 @@ from app.services.interactive_guard import (
 )
 
 router = APIRouter(prefix="/api/analysis", tags=["Analysis"])
+
+
+@router.get("/{investigation_id}/cdr")
+def list_cdr_sources(investigation_id: str, db: Session = Depends(get_db),
+                     current_user: WorkspaceUser = Depends(get_current_user)):
+    get_owned_investigation(db, investigation_id, current_user.uid)
+    files = db.query(EvidenceFile.id, EvidenceFile.original_filename, EvidenceFile.metadata_json).filter_by(
+        investigation_id=investigation_id, owner_uid=current_user.uid, file_format="CSV",
+    ).order_by(EvidenceFile.uploaded_at.desc(), EvidenceFile.id).all()
+    return [{"id": row.id, "filename": row.original_filename, "quality": row.metadata_json}
+            for row in files if (row.metadata_json or {}).get("is_cdr")]
+
+
+@router.get("/{investigation_id}/cdr/devices")
+def get_cdr_devices(
+    investigation_id: str,
+    fallback_party: Literal["none", "caller", "callee"] = "none",
+    db: Session = Depends(get_db),
+    current_user: WorkspaceUser = Depends(get_current_user),
+):
+    get_owned_investigation(db, investigation_id, current_user.uid)
+    rows = (
+        db.query(EvidenceRecord.timestamp_normalized, EvidenceRecord.structured_json, EvidenceRecord.evidence_id,
+                 EvidenceRecord.source_filename, EvidenceRecord.page_or_row, EvidenceRecord.id)
+        .join(EvidenceFile, EvidenceFile.id == EvidenceRecord.evidence_id)
+        .filter(
+            EvidenceRecord.investigation_id == investigation_id,
+            EvidenceFile.investigation_id == investigation_id,
+            EvidenceFile.owner_uid == current_user.uid,
+            EvidenceFile.metadata_json["is_cdr"].as_boolean().is_(True),
+            EvidenceRecord.timestamp_normalized.isnot(None),
+        )
+        .order_by(EvidenceRecord.timestamp_normalized, EvidenceRecord.evidence_id, EvidenceRecord.record_index)
+        .yield_per(1000)
+    )
+    return analyze_cdr_devices(rows, fallback_party)
+
+
+def _cdr_records(db, investigation_id, evidence_id, owner_uid):
+    get_owned_investigation(db, investigation_id, owner_uid)
+    evidence = db.query(EvidenceFile.metadata_json).filter_by(
+        id=evidence_id, investigation_id=investigation_id, owner_uid=owner_uid,
+    ).first()
+    if not evidence or not (evidence.metadata_json or {}).get("is_cdr"):
+        raise HTTPException(404, "CDR source not found.")
+    return db.query(EvidenceRecord).filter_by(investigation_id=investigation_id, evidence_id=evidence_id)
+
+
+@router.get("/{investigation_id}/cdr/{evidence_id}/towers")
+def get_cdr_towers(
+    investigation_id: str,
+    evidence_id: str,
+    subscriber: str = Query(..., min_length=1, max_length=100),
+    fallback_party: Literal["none", "caller", "callee"] = "none",
+    db: Session = Depends(get_db),
+    current_user: WorkspaceUser = Depends(get_current_user),
+):
+    records = _cdr_records(db, investigation_id, evidence_id, current_user.uid)
+    number = normalize_party(subscriber)
+    if not number:
+        raise HTTPException(422, "Enter a valid subscriber number.")
+    rows = (
+        records.with_entities(EvidenceRecord.timestamp_normalized, EvidenceRecord.structured_json,
+                              EvidenceRecord.page_or_row, EvidenceRecord.id)
+        .filter(EvidenceRecord.timestamp_normalized.isnot(None))
+        .order_by(EvidenceRecord.timestamp_normalized, EvidenceRecord.record_index)
+        .yield_per(1000)
+    )
+    return analyze_cdr_towers(rows, number, fallback_party)
+
+
+@router.get("/{investigation_id}/cdr/{evidence_id}/summary")
+def get_cdr_summary(investigation_id: str, evidence_id: str, db: Session = Depends(get_db),
+                    current_user: WorkspaceUser = Depends(get_current_user)):
+    records = _cdr_records(db, investigation_id, evidence_id, current_user.uid)
+    hours = [0] * 24
+    activity = [[0] * 24 for _ in range(7)]
+    parties = set()
+    pairs = Counter()
+    event_types = Counter()
+    total_duration = duration_count = 0
+    for stamp, row in records.with_entities(
+        EvidenceRecord.timestamp_normalized, EvidenceRecord.structured_json,
+    ).yield_per(1000):
+        utc_stamp = stamp.astimezone(timezone.utc) if stamp.tzinfo else stamp
+        hours[utc_stamp.hour] += 1
+        activity[utc_stamp.weekday()][utc_stamp.hour] += 1
+        parties.update((row["caller"], row["callee"]))
+        pairs[tuple(sorted((row["caller"], row["callee"])))] += 1
+        event_types[row["event_type"]] += 1
+        if row["duration_seconds"] is not None:
+            total_duration += row["duration_seconds"]
+            duration_count += 1
+    return {
+        "unique_parties": len(parties),
+        "hours_utc": hours,
+        "activity_utc": activity,
+        "total_duration_seconds": total_duration,
+        "duration_count": duration_count,
+        "event_types": dict(event_types.most_common(10)),
+        "pair_count": len(pairs),
+        "top_pairs": [{"party_a": a, "party_b": b, "count": count}
+                      for (a, b), count in nsmallest(10, pairs.items(), key=lambda item: (-item[1], item[0]))],
+    }
+
+
+def _party_records(records, party):
+    number = normalize_party(party)
+    if not number:
+        raise HTTPException(422, "Enter a valid phone number.")
+    return records.filter(or_(EvidenceRecord.structured_json["caller"].as_string() == number,
+                              EvidenceRecord.structured_json["callee"].as_string() == number))
+
+
+@router.get("/{investigation_id}/cdr/{evidence_id}/anomalies")
+def get_cdr_anomalies(
+    investigation_id: str, evidence_id: str, party: str = Query(..., min_length=1, max_length=100),
+    kind: Literal["all", "spike", "short_calls", "new_contact"] = "all",
+    page: int = Query(1, ge=1, le=100_000), db: Session = Depends(get_db),
+    current_user: WorkspaceUser = Depends(get_current_user),
+):
+    records = _cdr_records(db, investigation_id, evidence_id, current_user.uid)
+    rows = (
+        _party_records(records, party)
+        .with_entities(EvidenceRecord.timestamp_normalized, EvidenceRecord.structured_json,
+                       EvidenceRecord.page_or_row, EvidenceRecord.id)
+        .order_by(EvidenceRecord.timestamp_normalized, EvidenceRecord.record_index)
+        .yield_per(1000)
+    )
+    return analyze_calls(rows, normalize_party(party), kind, page)
+
+
+@router.get("/{investigation_id}/cdr/{evidence_id}/records")
+def get_cdr_records(investigation_id: str, evidence_id: str, page: int = Query(1, ge=1, le=100_000),
+                    party: str = Query("", max_length=100), db: Session = Depends(get_db),
+                    current_user: WorkspaceUser = Depends(get_current_user)):
+    records = _cdr_records(db, investigation_id, evidence_id, current_user.uid)
+    if party:
+        records = _party_records(records, party)
+    total = records.count()
+    rows = (
+        records.order_by(EvidenceRecord.timestamp_normalized, EvidenceRecord.record_index)
+        .offset((page - 1) * 25).limit(25).all()
+    )
+    return {"total": total, "records": [
+        {**row.structured_json, "id": row.id, "source_location": row.page_or_row,
+         "timestamp_utc": (row.timestamp_normalized.astimezone(timezone.utc) if row.timestamp_normalized.tzinfo
+                           else row.timestamp_normalized.replace(tzinfo=timezone.utc)).isoformat()}
+        for row in rows
+    ]}
 
 
 def _ipdr_analysis(db: Session, investigation_id: str, owner_uid: str):

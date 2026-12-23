@@ -36,6 +36,7 @@ import {
   LogIn,
   Compass,
   AudioLines,
+  Phone,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useTheme } from '../contexts/ThemeContext';
@@ -63,6 +64,7 @@ const TOP_NAV: NavEntry[] = [
 
 const ENGINE_SUB_NAV: NavEntry[] = [
   { to: '/intelligence', label: 'TraceMind Core', icon: Layers },
+  { to: '/cdr-analysis', label: 'CDR Analysis', icon: Phone },
   { to: '/chronotrace', label: 'ChronoTrace', icon: Clock },
   { to: '/evidencex', label: 'EvidenceX', icon: Scale },
   { to: '/verification', label: 'ECVE', icon: ShieldCheck },
@@ -80,6 +82,10 @@ const BOTTOM_NAV: NavEntry[] = [
 ];
 
 const ROUTE_META: Record<string, { title: string; subtitle: string }> = {
+  '/cdr-analysis': {
+    title: 'CDR Analysis',
+    subtitle: 'Import and review call detail records for the active investigation',
+  },
   '/transcriptions': {
     title: 'Audio & Video Transcription',
     subtitle: 'Transcribe recordings, review timestamps and export transcripts',
