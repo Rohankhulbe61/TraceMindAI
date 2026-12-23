@@ -3,6 +3,7 @@ import { Scale, Eye, Check, X, HelpCircle } from 'lucide-react';
 import { api, ApiError } from '../api/client';
 import { IpdrAnalysisViews } from '../components/IpdrAnalysisViews';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { ContradictionReplay } from '../components/ContradictionReplay';
 import { PaginationBar } from '../components/PaginationBar';
 import { StatusBadge } from '../components/StatusBadge';
 import type { ConsistencyResponse, IpdrAnalysis } from '../types/api';
@@ -190,6 +191,10 @@ export const EvidenceXPage: React.FC = () => {
                   </button>
                 </div>}
               </div>
+
+              {cf.record_b_id && cf.record_b_id !== cf.record_a_id && cf.record_b_evidence_id && (
+                <ContradictionReplay key={`${cf.investigation_id}:${cf.id}`} finding={cf} openSource={openEvidenceViewer} />
+              )}
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="p-3.5 rounded-md tm-elevated space-y-2">
