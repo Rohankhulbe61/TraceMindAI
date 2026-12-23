@@ -202,7 +202,7 @@ The authenticated workspace includes background transcription, playback, editing
 
 ## Face Search on the website
 
-Sign in as an approved investigator, open an investigation you own, and select **Face Search**. Select a query JPEG or PNG, then select up to 20 authorized reference photos in the same form. Name the references `SYN-P00001.jpg`, `SYN-P00002.png`, etc. Use `SYN-P00001_2.jpg` for another photo of the first person. Each image must be at most 10 MB and 16 megapixels. The combined limit is 25 MB.
+Sign in as an approved investigator, open an investigation you own, and select **Face Search**. Select a query JPEG or PNG, then select up to 20 authorized reference photos in the same form. Choose JPEG or PNG files with ordinary filenames. The browser assigns temporary IDs and shows the mapping before search. To group photos of the same person, use `SYN-P00001.jpg` and `SYN-P00001_2.jpg`. The audit uses the submitted IDs and filenames. Each image must be at most 10 MB and 16 megapixels. The combined limit is 25 MB.
 
 Select **Search reference photos**. Only the selected references are compared. Unreadable references and those without exactly one face are skipped. Results show up to five possible matches for human review at cosine similarity 0.363 or above. A group query uses the best score across all detected faces. A score is not proof of identity.
 
