@@ -15,10 +15,15 @@ def _reader(path):
 
 def local_enrichment(value):
     result = {"ip": value, "country": None, "city": None, "latitude": None,
-              "longitude": None, "asn": None, "organization": None}
+              "longitude": None, "asn": None, "organization": None, "address_type": "invalid"}
     try:
-        if not ip_address(value).is_global:
+        address = ip_address(value)
+        if not address.is_global:
+            from ipaddress import ip_network
+            documentation = ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32")
+            result["address_type"] = "documentation" if any(address in ip_network(n) for n in documentation) else "non-public"
             return result
+        result["address_type"] = "public"
     except ValueError:
         return result
     for kind, filename in (("city", settings.geoip_city_db), ("asn", settings.geoip_asn_db)):
@@ -94,3 +99,22 @@ def reputation(ip):
         except (httpx.HTTPError, ValueError):
             results[name] = {"error": "Provider lookup failed"}
     return results
+
+
+def reverse_dns(value):
+    """Resolve a public destination's current PTR record on explicit request."""
+    import dns.resolver
+    import dns.reversename
+    import dns.exception
+    address = ip_address(value)
+    if not address.is_global:
+        raise ValueError("Reserved or private addresses cannot be resolved here")
+    if not settings.ipdr_external_lookups_enabled:
+        raise PermissionError("External lookups are disabled")
+    try:
+        answers = dns.resolver.resolve(dns.reversename.from_address(value), "PTR", lifetime=4)
+        return {"hostname": str(answers[0].target).rstrip("."), "source": "Current PTR"}
+    except (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer):
+        return {"hostname": None, "source": "No PTR record"}
+    except dns.exception.DNSException:
+        return {"hostname": None, "source": "DNS lookup unavailable"}
