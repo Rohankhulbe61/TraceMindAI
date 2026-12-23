@@ -89,50 +89,56 @@ def search_face(data: bytes, officer: str) -> dict:
     """
     candidates = []
     try:
-        image = _decode(data)
-        detector, recognizer = _load_models()
-        faces = _detect(detector, image)
-        if not len(faces):
-            raise ValueError("No face detected in the uploaded photo.")
-        queries = np.stack([_feature(recognizer, image, face) for face in faces])
-
         if not _PHOTOS.is_dir():
             raise ValueError(f"Missing reference photo directory: {_PHOTOS}")
-        photos = sorted(
-            (p for p in _PHOTOS.iterdir()
-             if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg", ".png"}),
-            key=lambda p: p.name,
-        )
-        skipped = []
-        best = {}
-        for path in photos:
-            try:
-                reference = _decode(path.read_bytes())
-                detected = _detect(detector, reference)
-                if len(detected) != 1:
-                    skipped.append(path.name)
-                    continue
-                feature = _feature(recognizer, reference, detected[0])
-            except (OSError, ValueError, cv2.error):
-                skipped.append(path.name)
-                continue
-
-            score = float(np.clip((queries @ feature).max(), -1, 1))
-            person = path.stem.split("_", 1)[0]
-            if score >= 0.363 and (person not in best or score > best[person]["similarity"]):
-                best[person] = {
-                    "person_id": person, "similarity": score, "photo": path.name
-                }
-
-        candidates = sorted(
-            best.values(), key=lambda item: (-item["similarity"], item["person_id"])
-        )[:5]
-        return {
-            "faces_in_photo": len(faces),
-            "photos_searched": len(photos),
-            "photos_skipped": skipped,
-            "candidates": candidates,
+        photos = {
+            p.name: p.read_bytes for p in _PHOTOS.iterdir()
+            if p.is_file() and p.suffix.lower() in {".jpg", ".jpeg", ".png"}
         }
+        result = compare_faces(data, photos)
+        candidates = result["candidates"]
+        return result
     finally:
         if isinstance(data, bytes):
             _audit(data, officer, candidates)
+
+
+def compare_faces(data: bytes, photos: dict) -> dict:
+    """Compare against request-specific filename to byte-reader mappings."""
+    image = _decode(data)
+    detector, recognizer = _load_models()
+    faces = _detect(detector, image)
+    if not len(faces):
+        raise ValueError("No face detected in the uploaded photo.")
+    queries = np.stack([_feature(recognizer, image, face) for face in faces])
+
+    skipped = []
+    best = {}
+    for name in sorted(photos):
+        try:
+            reference = _decode(photos[name]())
+            detected = _detect(detector, reference)
+            if len(detected) != 1:
+                skipped.append(name)
+                continue
+            feature = _feature(recognizer, reference, detected[0])
+        except (OSError, ValueError, cv2.error):
+            skipped.append(name)
+            continue
+
+        score = float(np.clip((queries @ feature).max(), -1, 1))
+        person = Path(name).stem.split("_", 1)[0].upper()
+        if score >= 0.363 and (person not in best or score > best[person]["similarity"]):
+            best[person] = {
+                "person_id": person, "similarity": score, "photo": name
+            }
+
+    candidates = sorted(
+        best.values(), key=lambda item: (-item["similarity"], item["person_id"])
+    )[:5]
+    return {
+        "faces_in_photo": len(faces),
+        "photos_searched": len(photos),
+        "photos_skipped": skipped,
+        "candidates": candidates,
+    }

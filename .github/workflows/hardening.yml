@@ -39,7 +39,7 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: pip install -r backend/requirements-full.txt
-      - run: pip install -r backend/requirements-ocr.txt
+      - run: pip install -r backend/requirements-ocr.txt -r backend/requirements-face.txt
       - run: python -m spacy download en_core_web_sm
       - run: python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2')"
       - run: python -m pytest -q -m "not slow"
