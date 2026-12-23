@@ -3,6 +3,8 @@
 from datetime import datetime, timezone
 from sqlalchemy import (
     Boolean,
+    DDL,
+    event,
     Column,
     DateTime,
     Float,
@@ -330,6 +332,26 @@ class ReviewAuditLog(Base):
     created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     investigation = relationship("Investigation", back_populates="audit_logs")
+
+
+class FaceSearchAudit(Base):
+    """Server-only audit metadata. Never store images or embeddings."""
+    __tablename__ = "face_search_audits"
+
+    id = Column(String(64), primary_key=True)
+    investigation_id = Column(String(64), ForeignKey("investigations.id", ondelete="CASCADE"), nullable=False, index=True)
+    owner_uid = Column(String(128), nullable=False, index=True)
+    created_at = Column(DateTime(timezone=True), default=utcnow, nullable=False)
+    photo_sha256 = Column(String(64), nullable=False)
+    candidates = Column(JSON, nullable=False)
+    succeeded = Column(Boolean, nullable=False)
+
+
+# Prevent direct access through the hosted PostgreSQL REST API.
+event.listen(
+    FaceSearchAudit.__table__, "after_create",
+    DDL("ALTER TABLE face_search_audits ENABLE ROW LEVEL SECURITY").execute_if(dialect="postgresql"),
+)
 
 
 class ActivityEvent(Base):

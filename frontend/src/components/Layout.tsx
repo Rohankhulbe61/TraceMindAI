@@ -39,7 +39,7 @@ import {
   AudioLines,
   Phone,
 } from 'lucide-react';
-import { api, localFaceSearch } from '../api/client';
+import { api } from '../api/client';
 import { useTheme } from '../contexts/ThemeContext';
 import { useOptionalAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
@@ -86,7 +86,7 @@ const BOTTOM_NAV: NavEntry[] = [
 const ROUTE_META: Record<string, { title: string; subtitle: string }> = {
   '/face-search': {
     title: 'Face Search',
-    subtitle: 'Review possible matches against local reference photos',
+    subtitle: 'Review possible matches against selected reference photos',
   },
   '/cdr-analysis': {
     title: 'CDR Analysis',
@@ -403,7 +403,7 @@ export const Layout: React.FC = () => {
               className="ml-5 pl-3 mt-0.5 mb-1 space-y-0.5 border-l"
               style={{ borderColor: 'var(--divider-subtle)' }}
             >
-              {ENGINE_SUB_NAV.map((item) => item.to === '/face-search' && (isGuest || !localFaceSearch) ? null : renderNavLink(item, true))}
+              {ENGINE_SUB_NAV.map((item) => item.to === '/face-search' && isGuest ? null : renderNavLink(item, true))}
             </div>
           )}
         </div>
