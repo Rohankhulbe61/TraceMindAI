@@ -580,6 +580,13 @@ export const api = {
     request<GraphResponse>(`/api/analysis/${encodeURIComponent(investigationId)}/graph`),
   getIpdr: (investigationId: string) =>
     request<IpdrAnalysis>(`/api/analysis/${encodeURIComponent(investigationId)}/ipdr`),
+  getIpdrDestinations: (id: string) => request<{
+    destinations: Array<{ ip: string; country: string | null; city: string | null; latitude: number | null;
+      longitude: number | null; organization: string | null; sessions: number; application: string }>;
+    external_enabled: boolean; map_style: string | null
+  }>(`/api/analysis/${encodeURIComponent(id)}/ipdr/destinations`),
+  getIpdrReputation: (id: string, ip: string) => request<Record<string, unknown>>(
+    `/api/analysis/${encodeURIComponent(id)}/ipdr/reputation?ip=${encodeURIComponent(ip)}`, { method: 'POST' }),
   getIpdrSubscriber: (investigationId: string, msisdn: string) =>
     request<{ profile: IpdrProfile; graph: IpdrGraph }>(
       `/api/analysis/${encodeURIComponent(investigationId)}/ipdr/subscriber/${encodeURIComponent(msisdn)}`),

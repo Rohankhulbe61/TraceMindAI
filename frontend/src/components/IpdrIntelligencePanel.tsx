@@ -1,3 +1,4 @@
+import { DestinationIntelligence } from './DestinationIntelligence';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Background, Controls, ReactFlow, type Edge, type Node } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
@@ -79,6 +80,7 @@ export function IpdrIntelligencePanel({ investigationId, analysis }: { investiga
         catch (e) { setError(e instanceof Error ? e.message : 'Download failed'); }
       }}>Download source CSV: {file.filename}</button>)}
     </div>
+    <DestinationIntelligence key={investigationId} investigationId={investigationId} />
     {error && <p role="alert" className="text-sm" style={{ color: 'var(--status-critical)' }}>{error}</p>}
     <section className="tm-surface rounded-lg p-4">
       <h2 className="font-semibold mb-3">Ranked leads ({analysis.leads.length})</h2>

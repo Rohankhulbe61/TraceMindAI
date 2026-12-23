@@ -230,6 +230,33 @@ def get_ipdr_results(investigation_id: str, db: Session = Depends(get_db),
     return {key: value for key, value in analysis.items() if key != "profiles"}
 
 
+@router.get("/{investigation_id}/ipdr/destinations")
+def get_ipdr_destinations(investigation_id: str, db: Session = Depends(get_db),
+                          current_user: WorkspaceUser = Depends(get_current_user)):
+    from app.services.ipdr_intelligence import destinations
+    from app.config import settings
+    _ipdr_analysis(db, investigation_id, current_user.uid)
+    return {"destinations": destinations(_ipdr_records(db, investigation_id)),
+            "external_enabled": settings.ipdr_external_lookups_enabled,
+            "map_style": ("https://api.maptiler.com/maps/streets-v2/style.json?key=" + settings.maptiler_api_key) if settings.maptiler_api_key else None}
+
+
+@router.post("/{investigation_id}/ipdr/reputation")
+def get_ipdr_reputation(investigation_id: str, ip: str,
+                        db: Session = Depends(get_db),
+                        current_user: WorkspaceUser = Depends(get_current_user)):
+    from app.services.ipdr_intelligence import reputation
+    _ipdr_analysis(db, investigation_id, current_user.uid)
+    if not any((r.structured_json or {}).get("dest_ip") == ip for r in _ipdr_records(db, investigation_id)):
+        raise HTTPException(status_code=404, detail="Destination not found in investigation")
+    try:
+        return reputation(ip)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="A public IP is required") from exc
+
+
 @router.get("/{investigation_id}/ipdr/subscriber/{msisdn}")
 def get_ipdr_subscriber(investigation_id: str, msisdn: str,
                         db: Session = Depends(get_db),

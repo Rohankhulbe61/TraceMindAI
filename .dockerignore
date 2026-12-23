@@ -49,3 +49,6 @@ backend/training/
 backend/face_models/
 backend/police_photos/
 backend/face_search_log.csv
+
+# Local GeoLite files are fetched securely during the image build.
+backend/data/geoip/

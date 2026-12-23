@@ -52,6 +52,15 @@ class Settings(BaseSettings):
         populate_by_name=True,
     )
 
+    maxmind_license_key: str = Field(default="", validation_alias="MAXMIND_LICENSE_KEY", repr=False)
+    abuseipdb_api_key: str = Field(default="", validation_alias="ABUSEIPDB_API_KEY", repr=False)
+    virustotal_api_key: str = Field(default="", validation_alias="VIRUSTOTAL_API_KEY", repr=False)
+    ipinfo_token: str = Field(default="", validation_alias="IPINFO_TOKEN", repr=False)
+    maptiler_api_key: str = Field(default="", validation_alias="MAPTILER_API_KEY", repr=False)
+    ipdr_external_lookups_enabled: bool = Field(default=False, validation_alias="IPDR_EXTERNAL_LOOKUPS_ENABLED")
+    geoip_city_db: str = "data/geoip/GeoLite2-City.mmdb"
+    geoip_asn_db: str = "data/geoip/GeoLite2-ASN.mmdb"
+
     app_name: str = "TraceMind AI"
     env: str = "production" if IS_VERCEL else "development"
     db_url: str = _resolve_default_db_url()
