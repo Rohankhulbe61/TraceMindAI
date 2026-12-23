@@ -42,11 +42,24 @@ jobs:
           persist-credentials: false
 
       - name: Build backend from the repository root
+        env:
+          MAXMIND_BUILD_KEY: ${{ secrets.MAXMIND_LICENSE_KEY }}
         run: |
           set -euo pipefail
           test -s backend/Dockerfile.azure
           test -s .dockerignore
-          docker build -f backend/Dockerfile.azure -t "$IMAGE" .
+          test -n "$MAXMIND_BUILD_KEY" || { echo "::error::Missing MAXMIND_LICENSE_KEY GitHub secret"; exit 1; }
+          DOCKER_BUILDKIT=1 docker build --build-arg GEOLITE_REFRESH="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --secret id=maxmind_key,env=MAXMIND_BUILD_KEY -f backend/Dockerfile.azure -t "$IMAGE" .
+
+      - name: Verify IPDR databases in image
+        run: |
+          set -euo pipefail
+          docker run --rm --network none "$IMAGE" python -c '
+          from app.services.ipdr_intelligence import local_enrichment
+          result = local_enrichment("8.8.8.8")
+          assert result["asn"] and result["country"], "GeoLite databases unavailable"
+          import geoip2
+          '
 
       - name: Check ML models offline and run isolated engine tests
         run: |
@@ -139,6 +152,19 @@ jobs:
           az acr login --name "$REGISTRY"
           docker push "$IMAGE"
 
+      - name: Configure IPDR provider secrets
+        env:
+          ABUSEIPDB_API_KEY: ${{ secrets.ABUSEIPDB_API_KEY }}
+          VIRUSTOTAL_API_KEY: ${{ secrets.VIRUSTOTAL_API_KEY }}
+          IPINFO_TOKEN: ${{ secrets.IPINFO_TOKEN }}
+          MAPTILER_API_KEY: ${{ secrets.MAPTILER_API_KEY }}
+        run: |
+          set -euo pipefail
+          for name in ABUSEIPDB_API_KEY VIRUSTOTAL_API_KEY IPINFO_TOKEN MAPTILER_API_KEY; do
+            test -n "${!name}" || { echo "::error::Missing $name GitHub secret"; exit 1; }
+          done
+          az containerapp secret set -g "$GROUP" -n "$APP" --secrets             "abuseipdb-api-key=$ABUSEIPDB_API_KEY"             "virustotal-api-key=$VIRUSTOTAL_API_KEY"             "ipinfo-token=$IPINFO_TOKEN"             "maptiler-api-key=$MAPTILER_API_KEY" --output none
+
       - name: Enable OCR and verify Azure revision readiness
         run: |
           set -euo pipefail
@@ -147,12 +173,17 @@ jobs:
           test -n "$previous"
           echo "Previous ready revision: $previous" >> "$GITHUB_STEP_SUMMARY"
           echo "Image: $IMAGE" >> "$GITHUB_STEP_SUMMARY"
-          az containerapp update "${app[@]}" --image "$IMAGE" --set-env-vars IMAGE_OCR_ENABLED=true --revision-suffix "$SUFFIX" --output none
+          az containerapp update "${app[@]}" --image "$IMAGE" --set-env-vars IMAGE_OCR_ENABLED=true             ABUSEIPDB_API_KEY=secretref:abuseipdb-api-key             VIRUSTOTAL_API_KEY=secretref:virustotal-api-key             IPINFO_TOKEN=secretref:ipinfo-token MAPTILER_API_KEY=secretref:maptiler-api-key             IPDR_EXTERNAL_LOOKUPS_ENABLED=true --revision-suffix "$SUFFIX" --output none
           for i in {1..60}; do
             state=$(az containerapp show "${app[@]}" --query 'properties.{ready:latestReadyRevisionName,latest:latestRevisionName,image:template.containers[0].image,env:template.containers[0].env,state:provisioningState}' -o json)
             if jq -e --arg rev "$APP--$SUFFIX" --arg image "$IMAGE" '
               .ready == $rev and .latest == $rev and .image == $image and .state == "Succeeded"
               and any(.env[]; .name == "IMAGE_OCR_ENABLED" and .value == "true")
+              and any(.env[]; .name == "IPDR_EXTERNAL_LOOKUPS_ENABLED" and .value == "true")
+              and any(.env[]; .name == "ABUSEIPDB_API_KEY" and .secretRef == "abuseipdb-api-key")
+              and any(.env[]; .name == "VIRUSTOTAL_API_KEY" and .secretRef == "virustotal-api-key")
+              and any(.env[]; .name == "IPINFO_TOKEN" and .secretRef == "ipinfo-token")
+              and any(.env[]; .name == "MAPTILER_API_KEY" and .secretRef == "maptiler-api-key")
             ' <<< "$state" >/dev/null; then
               echo "Azure ready: $APP--$SUFFIX" >> "$GITHUB_STEP_SUMMARY"
               exit 0

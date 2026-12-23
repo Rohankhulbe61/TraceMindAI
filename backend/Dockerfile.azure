@@ -58,6 +58,11 @@ RUN set -eu; mkdir face_models; cd face_models; \
     echo "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4  face_detection_yunet_2023mar.onnx" | sha256sum -c -; \
     echo "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79  face_recognition_sface_2021dec.onnx" | sha256sum -c -
 
+# BuildKit secret is available only during this step.
+COPY backend/scripts/fetch_geolite.py ./scripts/fetch_geolite.py
+ARG GEOLITE_REFRESH=manual
+RUN --mount=type=secret,id=maxmind_key,required=true python scripts/fetch_geolite.py
+
 COPY backend/app/ ./app/
 RUN python -c "from app.services.face_search import _load_models; _load_models()"
 RUN HF_HUB_OFFLINE=1 python -m app.model_check
