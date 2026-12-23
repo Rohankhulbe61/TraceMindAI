@@ -459,12 +459,15 @@ def _extract_txt(path: Path) -> Tuple[str, Dict[str, Any], List[Dict[str, Any]]]
 
 
 def _extract_csv(path: Path) -> Tuple[str, Dict[str, Any], List[Dict[str, Any]]]:
+    from app.services.cdr_service import cdr_columns, extract_cdr
     from app.services.ipdr_service import is_ipdr_header, extract_ipdr
 
     with path.open("r", encoding="utf-8-sig", errors="replace", newline="") as source:
         header = next(csv.reader(source), [])
     if is_ipdr_header(header):
         return extract_ipdr(path)
+    if cdr_columns(header):
+        return extract_cdr(path)
     raw_text = path.read_text(encoding="utf-8", errors="replace")
     cleaned = sanitize_text(raw_text, max_length=500000)
     lines = cleaned.splitlines()

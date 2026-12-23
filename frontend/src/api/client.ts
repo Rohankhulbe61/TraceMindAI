@@ -1,5 +1,13 @@
 import type { SchemaMapping } from '../types/api';
 import type {
+  CdrDeviceAnalysisResult,
+  CdrAnomalyKind,
+  CdrAnomalyResult,
+  CdrSubscriberFallback,
+  CdrTowerAnalysisResult,
+  CdrSource,
+  CdrSummary,
+  CdrRecord,
   ActivityEvent,
   AnalysisConfig,
   AnalysisJob,
@@ -398,11 +406,12 @@ export const api = {
   uploadEvidence: (
     investigationId: string,
     files: File[],
-    options?: { storageMode?: 'LOCAL' | 'CLOUD'; cloudPaths?: Record<string, string> }
+    options?: { storageMode?: 'LOCAL' | 'CLOUD'; cloudPaths?: Record<string, string>; requireCdr?: boolean }
   ) => {
     const fd = new FormData();
     fd.append('investigation_id', investigationId);
     fd.append('storage_mode', options?.storageMode || 'LOCAL');
+    if (options?.requireCdr) fd.append('require_cdr', 'true');
     if (options?.cloudPaths) {
       fd.append('cloud_paths_json', JSON.stringify(options.cloudPaths));
     }
@@ -412,6 +421,28 @@ export const api = {
       body: fd,
     });
   },
+  listCdrSources: (id: string) =>
+    request<CdrSource[]>(`/api/analysis/${encodeURIComponent(id)}/cdr`),
+  getCdrAnomalies: (id: string, source: string, party: string, kind: CdrAnomalyKind | 'all', page: number) =>
+    request<CdrAnomalyResult>(
+      `/api/analysis/${encodeURIComponent(id)}/cdr/${encodeURIComponent(source)}/anomalies?${new URLSearchParams({
+        party, kind, page: String(page),
+      })}`
+    ),
+  getCdrDevices: (id: string, fallback: CdrSubscriberFallback) =>
+    request<CdrDeviceAnalysisResult>(`/api/analysis/${encodeURIComponent(id)}/cdr/devices?fallback_party=${fallback}`),
+  getCdrTowers: (id: string, source: string, subscriber: string, fallback: CdrSubscriberFallback) =>
+    request<CdrTowerAnalysisResult>(
+      `/api/analysis/${encodeURIComponent(id)}/cdr/${encodeURIComponent(source)}/towers?${new URLSearchParams({
+        subscriber, fallback_party: fallback,
+      })}`
+    ),
+  getCdrSummary: (id: string, source: string) =>
+    request<CdrSummary>(`/api/analysis/${encodeURIComponent(id)}/cdr/${encodeURIComponent(source)}/summary`),
+  getCdrRecords: (id: string, source: string, page: number, party: string) =>
+    request<{ total: number; records: CdrRecord[] }>(
+      `/api/analysis/${encodeURIComponent(id)}/cdr/${encodeURIComponent(source)}/records?${new URLSearchParams({ page: String(page), party })}`
+    ),
   createArchiveUploadSession: (investigationId: string, file: File) =>
     request<ArchiveUploadSessionResponse>('/api/evidence/archive/upload-session', {
       method: 'POST',

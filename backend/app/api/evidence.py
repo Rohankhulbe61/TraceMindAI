@@ -114,6 +114,7 @@ async def upload_evidence(
     files: List[UploadFile] = File(...),
     db: Session = Depends(get_db),
     current_user: WorkspaceUser = Depends(get_current_user),
+    require_cdr: bool = Form(default=False),
 ):
     inv = get_owned_investigation(db, investigation_id, current_user.uid)
     check_guest_feature_enabled(current_user, "uploads")
@@ -150,6 +151,8 @@ async def upload_evidence(
         try:
             for up_file, raw_bytes in file_payloads:
                 fname = up_file.filename or "evidence.txt"
+                if require_cdr and Path(fname).suffix.lower() != ".csv":
+                    raise HTTPException(422, "Select a CDR CSV file.")
                 ev = ingest_evidence_bytes(
                     db=db,
                     investigation=inv,
@@ -163,6 +166,11 @@ async def upload_evidence(
                     created_disk_paths=created_disk_paths,
                     max_file_size_bytes=max_file_bytes,
                 )
+                if require_cdr and not (ev.metadata_json or {}).get("is_cdr"):
+                    detail = "Expected a UTF-8 CDR CSV with caller, callee, timestamp and duration_sec columns."
+                    if ev.error_message:
+                        detail = "CDR extraction failed. Check CSV formatting and the 100,000-row limit."
+                    raise HTTPException(422, detail)
                 ingested.append(ev)
 
             invalidate_investigation_cache(db, inv.id)
