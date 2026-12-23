@@ -24,6 +24,7 @@ const EvidenceRepositoryPage = lazy(() =>
 const EvidenceIntelligencePage = lazy(() =>
   import('./pages/EvidenceIntelligencePage').then((m) => ({ default: m.EvidenceIntelligencePage }))
 );
+const FaceSearchPage = lazy(() => import('./pages/FaceSearchPage'));
 const CdrAnalysisPage = lazy(() =>
   import('./pages/CdrAnalysisPage').then((m) => ({ default: m.CdrAnalysisPage }))
 );
@@ -141,6 +142,7 @@ export const AppRoutes: React.FC = () => (
         <Route path="/evidence" element={<EvidenceRepositoryPage />} />
         <Route path="/transcriptions" element={<TranscriptionPage />} />
         <Route path="/intelligence" element={<EvidenceIntelligencePage />} />
+        <Route path="/face-search" element={<FaceSearchPage />} />
         <Route path="/cdr-analysis" element={<CdrAnalysisPage />} />
         <Route path="/chronotrace" element={<ChronoTracePage />} />
         <Route path="/evidencex" element={<EvidenceXPage />} />

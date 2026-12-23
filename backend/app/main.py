@@ -13,6 +13,7 @@ from app.api import (
     auth,
     consistency,
     evidence,
+    face_search,
     intelligence,
     investigations,
     reports,
@@ -140,6 +141,8 @@ app.include_router(analysis.router)
 app.include_router(timeline.router)
 app.include_router(consistency.router)
 app.include_router(verification.router)
+if not IS_VERCEL:
+    app.include_router(face_search.router)
 app.include_router(intelligence.router)
 app.include_router(reports.router)
 

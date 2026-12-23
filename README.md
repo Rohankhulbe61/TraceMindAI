@@ -199,3 +199,23 @@ npx.cmd vitest run
 ## Audio and video transcription
 
 The authenticated workspace includes background transcription, playback, editing and export. See [the installation and deployment guide](backend/TRANSCRIPTION.md) for FFmpeg, model and optional speaker identification setup.
+
+## Local face search (optional)
+
+Run these PowerShell commands from the repository root with the backend virtual environment set up.
+
+```powershell
+Set-Location backend
+.\.venv\Scripts\python.exe -m pip install -r requirements-face.txt
+New-Item -ItemType Directory -Force face_models, police_photos
+$zoo = 'https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models'
+curl.exe -fL "$zoo/face_detection_yunet/face_detection_yunet_2023mar.onnx" -o face_models/face_detection_yunet_2023mar.onnx
+curl.exe -fL "$zoo/face_recognition_sface/face_recognition_sface_2021dec.onnx" -o face_models/face_recognition_sface_2021dec.onnx
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Use a single worker on a trusted workstation without an external reverse proxy. All approved investigators on the workstation share one reference directory. Place synthetic single-face JPEGs such as `SYN-P00000.jpg` and `SYN-P00000_2.jpg` in `backend/police_photos`. Restrict access to this directory and `backend/face_search_log.csv` using local file permissions.
+
+Run the frontend locally with its default development proxy or a loopback API origin. Sign in, select an investigation you own, and open **Face Search**. The service scans the directory on every query. It logs UTC time, investigator UID, query SHA-256 and returned candidates. The log does not include the case ID. Review possible matches manually. Cosine similarity is not a probability or an identification.
+
+To exercise real inference in the API test, set `$env:TM_TEST_PHOTO` to the absolute path of a synthetic single-face JPEG and run `.\.venv\Scripts\python.exe -m pytest tests/test_face_search.py -q` from `backend`.

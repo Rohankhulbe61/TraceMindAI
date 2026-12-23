@@ -45,3 +45,7 @@ frontend/
 **/.DS_Store
 
 backend/training/
+
+backend/face_models/
+backend/police_photos/
+backend/face_search_log.csv
