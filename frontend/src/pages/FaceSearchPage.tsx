@@ -12,13 +12,32 @@ type Result = {
   candidates: { person_id: string; similarity: number; photo: string }[];
 };
 
+const namedReference = /^(SYN-P[0-9]{5})(?:_[0-9]{1,6})?\.(?:jpe?g|png)$/i;
+
+// Reserve all explicit IDs first so a camera file never joins an existing person.
+function prepareReferences(photos: File[]) {
+  const reserved = new Set(photos.map(p => namedReference.exec(p.name)?.[1].toUpperCase()));
+  let next = 1;
+  return photos.map(photo => {
+    if (namedReference.test(photo.name)) return { photo, uploadName: photo.name };
+    let id: string;
+    do {
+      id = 'SYN-P' + String(next++).padStart(5, '0');
+    } while (reserved.has(id));
+    const png = photo.type === 'image/png' || (!photo.type && /\.png$/i.test(photo.name));
+    return { photo, uploadName: id + (png ? '.png' : '.jpg') };
+  });
+}
+
 function validateReferences(photos: File[], query?: File) {
-  const names = photos.map(p => p.name.toLowerCase());
+
   if (photos.length > 20 || photos.reduce((sum, p) => sum + p.size, query?.size ?? 0) > 25 * 1024 * 1024)
     return 'Choose up to 20 reference photos and 25 MB total.';
   if (photos.some(p => p.size > 10 * 1024 * 1024)) return 'Each reference must be 10 MB or smaller.';
-  if (new Set(names).size !== names.length || names.some(n => !/^syn-p[0-9]{5}(?:_[0-9]{1,6})?\.(?:jpe?g|png)$/.test(n)))
-    return 'Use unique filenames like SYN-P00001.jpg or SYN-P00001_2.png.';
+  if (photos.some(p => p.type ? !['image/jpeg', 'image/png'].includes(p.type) : !/\.(?:jpe?g|png)$/i.test(p.name)))
+    return 'Choose JPEG or PNG reference photos.';
+  const named = photos.filter(p => namedReference.test(p.name)).map(p => p.name.toLowerCase());
+  if (new Set(named).size !== named.length) return 'Remove the duplicate SYN filename or add a suffix such as _2.';
   return '';
 }
 
@@ -27,6 +46,8 @@ function Search({ id }: { id: string }) {
   const preview = useRef<HTMLCanvasElement>(null);
   const [references, setReferences] = useState<File[]>([]);
   const referenceIssue = validateReferences(references, file);
+  const uploads = prepareReferences(references);
+  const displayName = (name: string) => uploads.find(item => item.uploadName === name)?.photo.name ?? name;
   const missingReferences = !localFaceSearch && !references.length;
   const [ready, setReady] = useState(false);
   const [result, setResult] = useState<Result>();
@@ -71,7 +92,7 @@ function Search({ id }: { id: string }) {
     setResult(undefined);
     const body = new FormData();
     body.append('file', file);
-    references.forEach(photo => body.append('references', photo));
+    uploads.forEach(({ photo, uploadName }) => body.append('references', photo, uploadName));
     try {
       setResult(await request<Result>(`/api/investigations/${encodeURIComponent(id)}/face-search`, {
         method: 'POST', body,
@@ -101,15 +122,33 @@ function Search({ id }: { id: string }) {
         className="w-full max-h-72 object-contain rounded-lg" />}
       <label className="block font-semibold" htmlFor="face-references">Reference photos</label>
       <p id="reference-help">Choose up to 20 single-face images, 25 MB total including the query.
-        Name files SYN-P00001.jpg or SYN-P00001_2.png for another photo of the same person.</p>
+        Any JPEG or PNG filename works. Each photo gets a temporary ID for this search.
+        To group photos of one person, use SYN-P00001.jpg and SYN-P00001_2.png.</p>
       {localFaceSearch && <p>Leave empty to use the local police_photos folder.</p>}
       <input id="face-references" type="file" multiple accept="image/jpeg,image/png"
-        aria-describedby="reference-help" disabled={busy} required={!localFaceSearch}
-        className="tm-input w-full rounded-md p-2" onChange={e => {
-          setReferences(Array.from(e.target.files ?? []));
+        aria-describedby="reference-help" disabled={busy || references.length >= 20}
+        className="tm-input w-full rounded-md p-2 text-[0px] file:text-sm file:cursor-pointer" onChange={e => {
+          const selected = Array.from(e.target.files ?? []);
+          if (!selected.length) return;
+          setReferences(current => [...current, ...selected]);
+          e.target.value = '';
           setResult(undefined);
           if (file) setError('');
         }} />
+      {!!uploads.length && <div>
+        <p role="status">{uploads.length} reference {uploads.length === 1 ? 'photo' : 'photos'} selected</p>
+        <ul className="max-h-48 overflow-auto">
+          {uploads.map(({ photo, uploadName }, index) => <li key={index} className="flex items-center gap-2 py-1">
+            <span className="flex-1 break-all">{photo.name} &middot; {uploadName.split(/[_.]/)[0].toUpperCase()}</span>
+            <button type="button" disabled={busy} className="tm-btn-glass rounded-md px-2 py-1"
+              aria-label={`Remove ${photo.name}`} onClick={() => {
+                setReferences(current => current.filter((_, i) => i !== index));
+                setResult(undefined);
+                if (file) setError('');
+              }}>Remove</button>
+          </li>)}
+        </ul>
+      </div>}
       {referenceIssue && <p role="alert">{referenceIssue}</p>}
       <button className="tm-btn-glass tm-touch rounded-md px-4 py-2 disabled:opacity-50 flex gap-2 items-center"
         onClick={search} disabled={!file || !ready || busy || missingReferences || !!referenceIssue}>
@@ -132,13 +171,13 @@ function Search({ id }: { id: string }) {
           : <div className="overflow-x-auto"><table className="w-full text-left">
             <thead><tr><th>Person ID</th><th>Reference photo</th><th className="text-right">Cosine</th></tr></thead>
             <tbody>{result.candidates.map(c => <tr key={c.person_id} className="border-t border-current/15">
-              <td className="py-3 pr-3">{c.person_id}</td><td className="pr-3">{c.photo}</td>
+              <td className="py-3 pr-3">{c.person_id}</td><td className="pr-3">{displayName(c.photo)}</td>
               <td className="text-right tabular-nums">{c.similarity.toFixed(4)}</td>
             </tr>)}</tbody>
           </table></div>}
         {!!result.photos_skipped.length && <details><summary className="cursor-pointer">Skipped photos</summary>
           <p>Each reference needs one detectable face and a readable image.</p>
-          <ul className="max-h-48 overflow-auto">{result.photos_skipped.map(p => <li key={p}>{p}</li>)}</ul>
+          <ul className="max-h-48 overflow-auto">{result.photos_skipped.map(p => <li key={p}>{displayName(p)}</li>)}</ul>
         </details>}
       </>}
     </section>

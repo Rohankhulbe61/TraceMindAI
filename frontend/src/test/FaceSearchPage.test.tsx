@@ -29,7 +29,7 @@ function selectPhoto() {
 
 function selectReference(name = 'SYN-P00001.jpg') {
   fireEvent.change(screen.getByLabelText('Reference photos'), {
-    target: { files: [new File(['jpeg'], name, { type: 'image/jpeg' })] },
+    target: { files: [new File(['jpeg'], name, { type: name.endsWith('.gif') ? 'image/gif' : 'image/jpeg' })] },
   });
 }
 
@@ -56,10 +56,11 @@ it('requires explicit, valid references online', async () => {
   selectPhoto();
   await screen.findByRole('img');
   expect(searchButton()).toBeDisabled();
-  selectReference('invalid.jpg');
-  expect(screen.getByRole('alert')).toHaveTextContent('unique filenames');
+  selectReference('invalid.gif');
+  expect(screen.getByRole('alert')).toHaveTextContent('JPEG or PNG');
   expect(searchButton()).toBeDisabled();
-  selectReference();
+  fireEvent.click(screen.getByRole('button', { name: 'Remove invalid.gif' }));
+  selectReference('sample.jpg');
   expect(searchButton()).toBeEnabled();
 });
 
@@ -77,7 +78,28 @@ it('shows results only for the current selection', async () => {
     { method: 'POST', body: expect.any(FormData) });
   const body = vi.mocked(request).mock.calls[0][1]?.body as FormData;
   expect((body.get('references') as File).name).toBe('SYN-P00001.jpg');
-  selectReference('invalid.png');
+  fireEvent.click(screen.getByRole('button', { name: 'Remove SYN-P00001.jpg' }));
   expect(screen.queryByRole('table')).toBeNull();
   expect(searchButton()).toBeDisabled();
+});
+
+
+it('accepts ordinary names and reserves existing person IDs across picker visits', async () => {
+  vi.mocked(request).mockResolvedValueOnce({
+    faces_in_photo: 1, photos_searched: 3, photos_skipped: ['SYN-P00003.jpg'],
+    candidates: [{ person_id: 'SYN-P00002', photo: 'SYN-P00002.jpg', similarity: 0.9 }],
+  });
+  selectPhoto();
+  selectReference('IMG 2026.jpg');
+  selectReference('SYN-P00001_2.jpg');
+  selectReference('IMG 2026.jpg');
+  await waitFor(() => expect(searchButton()).toBeEnabled());
+  fireEvent.click(searchButton());
+  const table = await screen.findByRole('table');
+  expect(table).toHaveTextContent('IMG 2026.jpg');
+  const body = vi.mocked(request).mock.calls[0][1]?.body as FormData;
+  expect(body.getAll('references').map(f => (f as File).name)).toEqual([
+    'SYN-P00002.jpg', 'SYN-P00001_2.jpg', 'SYN-P00003.jpg',
+  ]);
+  expect(screen.getByText('IMG 2026.jpg', { selector: 'li' })).toBeInTheDocument();
 });
