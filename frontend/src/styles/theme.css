@@ -161,6 +161,11 @@
   --graph-preview-bg: var(--glass-standard-bg);
 
   --grid-line: rgba(255, 255, 255, 0.08);
+  --map-ocean-bg: #0f2130;
+  --map-land-fill: #274454;
+  --map-land-stroke: #132836;
+  --map-grid-stroke: rgba(164, 200, 224, 0.18);
+  --map-text-muted: #a6c0d1;
   --shadow-sm: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 4px 16px rgba(0, 0, 0, 0.22);
   --shadow-md: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 10px 30px rgba(0, 0, 0, 0.28);
   --shadow-lg: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 18px 46px rgba(0, 0, 0, 0.42);
@@ -321,6 +326,11 @@
   --graph-preview-bg: var(--glass-standard-bg);
 
   --grid-line: rgba(75, 70, 61, 0.14);
+  --map-ocean-bg: #e3ecf2;
+  --map-land-fill: #b9cad6;
+  --map-land-stroke: #6f8799;
+  --map-grid-stroke: rgba(70, 95, 114, 0.24);
+  --map-text-muted: #3d5160;
   --shadow-sm: inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 2px 10px rgba(55, 48, 37, 0.06);
   --shadow-md: inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 8px 26px rgba(55, 48, 37, 0.09);
   --shadow-lg: inset 0 1px 0 rgba(255, 255, 255, 0.84), 0 16px 40px rgba(55, 48, 37, 0.14);

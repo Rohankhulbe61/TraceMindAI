@@ -345,6 +345,7 @@ export interface GraphNodeData {
 }
 
 export interface IpdrLead {
+  dest_ip?: string | null;
   id: string; rank: number; score: number; kind: string; msisdn: string; title: string;
   what_happened: string; compared_with: string; why_it_matters: string;
   innocent_explanation: string; ipdr_limit: string; next_record: string;
