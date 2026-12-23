@@ -236,7 +236,7 @@ def get_ipdr_destinations(investigation_id: str, db: Session = Depends(get_db),
     from app.services.ipdr_intelligence import destinations
     from app.config import settings
     _ipdr_analysis(db, investigation_id, current_user.uid)
-    return {"destinations": destinations(_ipdr_records(db, investigation_id)),
+    return {"destinations": destinations(_ipdr_records(db, investigation_id), limit=1000),
             "external_enabled": settings.ipdr_external_lookups_enabled}
 
 

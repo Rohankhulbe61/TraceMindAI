@@ -204,7 +204,7 @@ def analyze_ipdr(records: list[Any], metadata: dict[str, Any] | None = None) -> 
         if first_ambiguity:
             ambiguity_groups.append({**first_ambiguity, "overlap_events": tuple_overlap_events})
 
-    def lead(kind, subscriber, title, happened, comparison, why, innocent, next_record, rows, score, gap=None):
+    def lead(kind, subscriber, title, happened, comparison, why, innocent, next_record, rows, score, gap=None, dest_ip=None):
         key = f"{kind}|{subscriber}|{','.join(map(str, sorted(rows)[:20]))}"
         leads.append({"id": hashlib.sha256(key.encode()).hexdigest()[:12], "kind": kind,
                       "msisdn": subscriber, "title": title, "what_happened": happened,
@@ -223,7 +223,7 @@ def analyze_ipdr(records: list[Any], metadata: dict[str, Any] | None = None) -> 
                           "rare_destination": "Lower priority: few subscribers used this destination, although legitimate private services can be rare.",
                           "regular_connections": "Lower priority: timing is highly regular, a pattern common in legitimate automation.",
                       }.get(kind, "Review priority based on the stated rule.") + " The score orders review only; it is not a probability of wrongdoing.",
-                      "gap": gap})
+                      "gap": gap, "dest_ip": dest_ip})
 
     for example in ambiguity_groups:
         numbers = ", ".join(example["subscribers"])
@@ -272,7 +272,8 @@ def analyze_ipdr(records: list[Any], metadata: dict[str, Any] | None = None) -> 
                      "A large departure from this number's own session pattern merits verification.",
                      "A backup, software update, or legitimate file transfer may explain it.",
                      "Request the relevant service or destination access logs and subscriber assignment record.",
-                     [s["row"]], min(95, 60 + int(min(ratio, 20))) + (5 if s["start"].hour < 6 else 0))
+                     [s["row"]], min(95, 60 + int(min(ratio, 20))) + (5 if s["start"].hour < 6 else 0),
+                     dest_ip=s["dest_ip"])
         if len(daily) >= 3:
             for date, group in daily.items():
                 volume = sum(s["up"] for s in group)
@@ -339,7 +340,7 @@ def analyze_ipdr(records: list[Any], metadata: dict[str, Any] | None = None) -> 
                      "A low prevalence destination can be worth checking when the traffic volume is material.",
                      "A private business or personal service may naturally have few users.",
                      "Request destination service logs or registration records.",
-                     list(data["rows_by_subscriber"].values()), 50)
+                     list(data["rows_by_subscriber"].values()), 50, dest_ip=dest)
     by_pair = defaultdict(list)
     for s in sessions:
         if s["dest_ip"]:
@@ -359,7 +360,7 @@ def analyze_ipdr(records: list[Any], metadata: dict[str, Any] | None = None) -> 
                      "Regular timing can indicate an automated client worth identifying.",
                      "Health checks, notifications, or app polling often behave this way.",
                      "Request application and destination server logs for these times.",
-                     [s["row"] for s in group], 48)
+                     [s["row"] for s in group], 48, dest_ip=dest)
     leads.sort(key=lambda x: (-x["score"], x["kind"], x["id"]))
     for rank, item in enumerate(leads, 1):
         item["rank"] = rank

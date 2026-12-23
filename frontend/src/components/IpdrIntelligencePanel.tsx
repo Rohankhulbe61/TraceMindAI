@@ -1,5 +1,5 @@
 import { DestinationIntelligence } from './DestinationIntelligence';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Background, Controls, ReactFlow, type Edge, type Node } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { api } from '../api/client';
@@ -8,6 +8,7 @@ import type { IpdrAnalysis, IpdrGraph, IpdrProfile } from '../types/api';
 const mb = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
 
 export function IpdrIntelligencePanel({ investigationId, analysis }: { investigationId: string; analysis: IpdrAnalysis }) {
+  const [prevInvestigationId, setPrevInvestigationId] = useState(investigationId);
   const [number, setNumber] = useState('');
   const [selected, setSelected] = useState<{ profile: IpdrProfile; graph: IpdrGraph } | null>(null);
   const [publicIp, setPublicIp] = useState('');
@@ -17,26 +18,60 @@ export function IpdrIntelligencePanel({ investigationId, analysis }: { investiga
   const [attribution, setAttribution] = useState<Awaited<ReturnType<typeof api.getIpdrAttribution>> | null>(null);
   const [rows, setRows] = useState<Array<{ source_file: string; source_row: number; fields: Record<string, string> }>>([]);
   const [error, setError] = useState('');
+  const activeInvRef = useRef(investigationId);
 
-  useEffect(() => { setSelected(null); setRows([]); setAttribution(null); setError(''); }, [investigationId]);
+  useEffect(() => {
+    activeInvRef.current = investigationId;
+  }, [investigationId]);
+
+  if (prevInvestigationId !== investigationId) {
+    setPrevInvestigationId(investigationId);
+    setSelected(null);
+    setRows([]);
+    setAttribution(null);
+    setError('');
+  }
 
   const loadSubscriber = async (msisdn: string) => {
+    const requestInvId = investigationId;
     setError('');
-    try { setSelected(await api.getIpdrSubscriber(investigationId, msisdn.trim())); }
-    catch (e) { setSelected(null); setError(e instanceof Error ? e.message : 'Subscriber lookup failed'); }
+    try {
+      const result = await api.getIpdrSubscriber(requestInvId, msisdn.trim());
+      if (activeInvRef.current === requestInvId) setSelected(result);
+    } catch (e) {
+      if (activeInvRef.current === requestInvId) {
+        setSelected(null);
+        setError(e instanceof Error ? e.message : 'Subscriber lookup failed');
+      }
+    }
   };
   const loadRows = async (numbers: number[]) => {
+    const requestInvId = investigationId;
     setError('');
-    try { setRows((await api.getIpdrRows(investigationId, numbers.slice(0, 50))).rows); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Source row lookup failed'); }
+    try {
+      const result = await api.getIpdrRows(requestInvId, numbers.slice(0, 50));
+      if (activeInvRef.current === requestInvId) setRows(result.rows);
+    } catch (e) {
+      if (activeInvRef.current === requestInvId) {
+        setError(e instanceof Error ? e.message : 'Source row lookup failed');
+      }
+    }
   };
   const runAttribution = async (event: React.FormEvent) => {
-    event.preventDefault(); setError('');
+    event.preventDefault();
+    const requestInvId = investigationId;
+    setError('');
     try {
-      const result = await api.getIpdrAttribution(investigationId, publicIp.trim(), Number(port), protocol.trim(), atIst.trim());
+      const result = await api.getIpdrAttribution(requestInvId, publicIp.trim(), Number(port), protocol.trim(), atIst.trim());
+      if (activeInvRef.current !== requestInvId) return;
       setAttribution(result);
       if (result.matches.length) await loadRows(result.matches.map(m => m.source_row));
-    } catch (e) { setAttribution(null); setError(e instanceof Error ? e.message : 'Attribution lookup failed'); }
+    } catch (e) {
+      if (activeInvRef.current === requestInvId) {
+        setAttribution(null);
+        setError(e instanceof Error ? e.message : 'Attribution lookup failed');
+      }
+    }
   };
   const graph = useMemo(() => {
     const nodes: Node[] = [];
@@ -80,13 +115,13 @@ export function IpdrIntelligencePanel({ investigationId, analysis }: { investiga
         catch (e) { setError(e instanceof Error ? e.message : 'Download failed'); }
       }}>Download source CSV: {file.filename}</button>)}
     </div>
-    <DestinationIntelligence key={investigationId} investigationId={investigationId} />
+    <DestinationIntelligence key={investigationId} investigationId={investigationId} leads={analysis.leads} onViewRows={loadRows} />
     {error && <p role="alert" className="text-sm" style={{ color: 'var(--status-critical)' }}>{error}</p>}
     <section className="tm-surface rounded-lg p-4">
       <h2 className="font-semibold mb-3">Ranked leads ({analysis.leads.length})</h2>
       {analysis.leads.length === 0 ? <p>Nothing stands out under the configured thresholds.</p> :
         <div className="overflow-x-auto"><table className="w-full text-sm text-left"><thead><tr><th className="p-2">Rank</th><th className="p-2">Lead</th><th className="p-2">What happened</th><th className="p-2">Compared with</th><th className="p-2">Source</th></tr></thead>
-          <tbody>{analysis.leads.map(lead => <tr key={lead.id} className="border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+          <tbody>{analysis.leads.map(lead => <tr key={lead.id} id={`ipdr-lead-${lead.id}`} tabIndex={-1} className="border-t scroll-mt-24" style={{ borderColor: 'var(--border-subtle)' }}>
             <td className="p-2 align-top">#{lead.rank}<br />{lead.score}</td><td className="p-2 align-top font-medium">{lead.title}</td>
             <td className="p-2 align-top">{lead.what_happened}<details><summary className="cursor-pointer">Why review and limits</summary><p>{lead.why_it_matters}</p><p>Innocent explanation: {lead.innocent_explanation}</p><p>{lead.ipdr_limit}</p><p>Next record: {lead.next_record}</p><p>{lead.ranking_reason}</p></details></td>
             <td className="p-2 align-top">{lead.compared_with}</td>

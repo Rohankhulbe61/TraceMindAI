@@ -1,32 +1,83 @@
 """Local destination enrichment and explicitly enabled reputation lookups."""
-from functools import lru_cache
-from ipaddress import ip_address
-from pathlib import Path
 from collections import Counter
+from functools import lru_cache
+from ipaddress import ip_address, ip_network
+import math
+from pathlib import Path
 import httpx
 from app.config import BASE_DIR, settings
 
+_DOCUMENTATION_NETWORKS = tuple(
+    ip_network(cidr) for cidr in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32")
+)
 
-@lru_cache(maxsize=2)
+
+def _unwrap_address(address):
+    return getattr(address, "ipv4_mapped", None) or address
+
+
+def _is_public_routable(address) -> bool:
+    effective = _unwrap_address(address)
+    return bool(
+        effective.is_global
+        and not effective.is_multicast
+        and not effective.is_unspecified
+        and not effective.is_reserved
+        and not effective.is_loopback
+        and not effective.is_link_local
+    )
+
+
+def _valid_coordinates(latitude, longitude) -> tuple[float, float] | None:
+    if isinstance(latitude, bool) or isinstance(longitude, bool):
+        return None
+    try:
+        lat = float(latitude)
+        lon = float(longitude)
+    except (TypeError, ValueError):
+        return None
+    if not (math.isfinite(lat) and math.isfinite(lon)):
+        return None
+    if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
+        return None
+    return lat, lon
+
+
+@lru_cache(maxsize=4)
 def _reader(path):
     from geoip2.database import Reader
     return Reader(str(path))
 
 
 def local_enrichment(value):
-    result = {"ip": value, "country": None, "city": None, "latitude": None,
-              "longitude": None, "asn": None, "organization": None, "address_type": "invalid"}
+    result = {
+        "ip": value,
+        "country": None,
+        "city": None,
+        "latitude": None,
+        "longitude": None,
+        "accuracy_radius_km": None,
+        "asn": None,
+        "organization": None,
+        "address_type": "invalid",
+    }
     try:
-        address = ip_address(value)
-        if not address.is_global:
-            from ipaddress import ip_network
-            documentation = ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32")
-            result["address_type"] = "documentation" if any(address in ip_network(n) for n in documentation) else "non-public"
-            return result
-        result["address_type"] = "public"
+        address = ip_address(str(value or "").strip())
     except ValueError:
         return result
+
+    effective = _unwrap_address(address)
+    if not _is_public_routable(address):
+        result["address_type"] = (
+            "documentation" if any(effective in net for net in _DOCUMENTATION_NETWORKS) else "non-public"
+        )
+        return result
+
+    result["address_type"] = "public"
+    lookup_ip = str(effective)
     for kind, filename in (("city", settings.geoip_city_db), ("asn", settings.geoip_asn_db)):
+        if not filename:
+            continue
         path = Path(filename)
         if not path.is_absolute():
             path = BASE_DIR / path
@@ -35,20 +86,35 @@ def local_enrichment(value):
         try:
             reader = _reader(str(path))
             if kind == "city":
-                item = reader.city(value)
-                result.update(country=item.country.name, city=item.city.name,
-                              latitude=item.location.latitude, longitude=item.location.longitude,
-                              accuracy_radius_km=item.location.accuracy_radius)
+                item = reader.city(lookup_ip)
+                coords = _valid_coordinates(item.location.latitude, item.location.longitude)
+                radius = item.location.accuracy_radius
+                valid_radius = (
+                    int(radius)
+                    if isinstance(radius, (int, float))
+                    and not isinstance(radius, bool)
+                    and math.isfinite(radius)
+                    and radius >= 0
+                    else None
+                )
+                result["country"] = item.country.name
+                result["city"] = item.city.name
+                if coords is not None:
+                    result["latitude"], result["longitude"] = coords
+                    result["accuracy_radius_km"] = valid_radius
             else:
-                item = reader.asn(value)
-                result.update(asn=item.autonomous_system_number,
-                              organization=item.autonomous_system_organization)
+                item = reader.asn(lookup_ip)
+                asn = item.autonomous_system_number
+                result["asn"] = int(asn) if isinstance(asn, int) and not isinstance(asn, bool) else None
+                result["organization"] = item.autonomous_system_organization
         except (ImportError, ValueError, OSError):
             continue
         except Exception as exc:
-            from geoip2.errors import AddressNotFoundError
-            if not isinstance(exc, AddressNotFoundError):
-                raise
+            from geoip2.errors import GeoIP2Error
+            from maxminddb import InvalidDatabaseError
+            if isinstance(exc, (GeoIP2Error, InvalidDatabaseError)):
+                continue
+            raise
     return result
 
 
@@ -98,14 +164,16 @@ def reputation(ip):
     from concurrent.futures import ThreadPoolExecutor
     if not settings.ipdr_external_lookups_enabled:
         raise PermissionError("External lookups are disabled")
-    if not ip_address(ip).is_global:
+    address = ip_address(str(ip or "").strip())
+    if not _is_public_routable(address):
         raise ValueError("A public IP is required")
+    lookup_ip = str(_unwrap_address(address))
     providers = [
         ("abuseipdb", settings.abuseipdb_api_key, "https://api.abuseipdb.com/api/v2/check",
-         {"Key": settings.abuseipdb_api_key, "Accept": "application/json"}, {"ipAddress": ip}),
-        ("virustotal", settings.virustotal_api_key, "https://www.virustotal.com/api/v3/ip_addresses/" + ip,
+         {"Key": settings.abuseipdb_api_key, "Accept": "application/json"}, {"ipAddress": lookup_ip}),
+        ("virustotal", settings.virustotal_api_key, "https://www.virustotal.com/api/v3/ip_addresses/" + lookup_ip,
          {"x-apikey": settings.virustotal_api_key}, {}),
-        ("ipinfo", settings.ipinfo_token, "https://ipinfo.io/" + ip + "/json",
+        ("ipinfo", settings.ipinfo_token, "https://ipinfo.io/" + lookup_ip + "/json",
          {"Authorization": "Bearer " + settings.ipinfo_token}, {}),
     ]
 
@@ -141,13 +209,13 @@ def reverse_dns(value):
     import dns.resolver
     import dns.reversename
     import dns.exception
-    address = ip_address(value)
-    if not address.is_global:
+    address = ip_address(str(value or "").strip())
+    if not _is_public_routable(address):
         raise ValueError("Reserved or private addresses cannot be resolved here")
     if not settings.ipdr_external_lookups_enabled:
         raise PermissionError("External lookups are disabled")
     try:
-        answers = dns.resolver.resolve(dns.reversename.from_address(value), "PTR", lifetime=4)
+        answers = dns.resolver.resolve(dns.reversename.from_address(str(_unwrap_address(address))), "PTR", lifetime=4)
         return {"hostname": str(answers[0].target).rstrip("."), "source": "Current PTR"}
     except (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer):
         return {"hostname": None, "source": "No PTR record"}

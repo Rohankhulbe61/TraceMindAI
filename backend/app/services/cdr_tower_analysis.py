@@ -2,6 +2,7 @@
 
 from datetime import timezone
 from itertools import groupby
+import math
 
 from app.services.cdr_service import cdr_subscriber_number
 
@@ -16,7 +17,7 @@ def _coordinates(fields: dict):
         longitude = float(fields.get("tower_longitude", ""))
     except (TypeError, ValueError):
         return None
-    if -90 <= latitude <= 90 and -180 <= longitude <= 180:
+    if math.isfinite(latitude) and math.isfinite(longitude) and -90 <= latitude <= 90 and -180 <= longitude <= 180:
         return latitude, longitude
     return None
 
