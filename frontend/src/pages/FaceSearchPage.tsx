@@ -15,19 +15,24 @@ type Result = {
 function Search({ id }: { id: string }) {
   const [file, setFile] = useState<File>();
   const [preview, setPreview] = useState('');
+  const [ready, setReady] = useState(false);
   const [result, setResult] = useState<Result>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!file) return;
-    const url = URL.createObjectURL(file);
-    setPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
+    if (preview) return () => URL.revokeObjectURL(preview);
+  }, [preview]);
+
+  function rejectPreview(message: string) {
+    setPreview('');
+    setFile(undefined);
+    setReady(false);
+    setError(message);
+  }
 
   async function search() {
-    if (!file || busy) return;
+    if (!file || !ready || busy) return;
     setBusy(true);
     setError('');
     setResult(undefined);
@@ -52,14 +57,25 @@ function Search({ id }: { id: string }) {
         className="tm-input w-full rounded-md p-2" onChange={e => {
           const next = e.target.files?.[0];
           setResult(undefined);
-          setPreview('');
-          const oversized = next && next.size > 10 * 1024 * 1024;
-          setFile(oversized ? undefined : next);
-          setError(oversized ? 'Choose a file up to 10 MB.' : '');
+          setReady(false);
+          const issue = next && next.size > 10 * 1024 * 1024 ? 'Choose a file up to 10 MB.'
+            : next?.type && !['image/jpeg', 'image/png'].includes(next.type) ? 'Choose a JPEG or PNG image.' : '';
+          setPreview(next && !issue ? URL.createObjectURL(next) : '');
+          setFile(issue ? undefined : next);
+          setError(issue);
         }} />
-      {file && preview && <img src={preview} alt="Selected query" className="w-full max-h-72 object-contain rounded-lg" />}
+      {file && preview && <img key={preview} src={preview} alt="Selected query"
+        className="w-full max-h-72 object-contain rounded-lg"
+        onLoad={({ currentTarget }) => {
+          if (currentTarget.naturalWidth * currentTarget.naturalHeight > 16_000_000) {
+            rejectPreview('Choose an image up to 16 megapixels.');
+          } else {
+            setReady(true);
+          }
+        }}
+        onError={() => rejectPreview('Choose a readable JPEG or PNG image.')} />}
       <button className="tm-btn-glass tm-touch rounded-md px-4 py-2 disabled:opacity-50 flex gap-2 items-center"
-        onClick={search} disabled={!file || busy}>
+        onClick={search} disabled={!file || !ready || busy}>
         <ScanFace size={18} />{busy ? 'Searching…' : 'Search reference photos'}
       </button>
       {error && <p role="alert">{error}</p>}
