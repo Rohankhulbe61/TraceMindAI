@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { ThemeProvider, useTheme } from '../contexts/ThemeContext';
@@ -683,7 +683,7 @@ describe('TraceMind AI Direct Local Workspace Tests', () => {
     });
 
     const nav = screen.getByRole('navigation', { name: 'Primary Navigation' });
-    expect(nav.textContent).not.toContain('Search');
+    expect(within(nav).queryByText(/^Search$/)).not.toBeInTheDocument();
     expect(screen.getByLabelText('Search investigations, evidence, entities')).toBeInTheDocument();
 
     const user = userEvent.setup();

@@ -9,3 +9,7 @@ reports_output/
 *.sqlite
 *.sqlite3
 .env
+
+face_models/
+police_photos/
+face_search_log.csv

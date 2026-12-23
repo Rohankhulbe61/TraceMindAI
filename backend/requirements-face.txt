@@ -1,0 +1,4 @@
+-r requirements.txt
+opencv-python-headless==5.1.0.95
+numpy>=2
+Pillow>=10

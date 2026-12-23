@@ -742,3 +742,6 @@ export const api = {
   toggleFindingGroup: (groupId: string) =>
     request<FindingGroup>(`/api/verification/groups/${encodeURIComponent(groupId)}/toggle`, { method: 'POST' }),
 };
+export const localFaceSearch = ['localhost', '127.0.0.1', '[::1]'].includes(
+  API_BASE ? new URL(API_BASE).hostname : globalThis.location?.hostname ?? "",
+);

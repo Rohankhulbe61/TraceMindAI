@@ -28,6 +28,7 @@ import {
   Monitor,
   ChevronDown,
   ChevronUp,
+  ScanFace,
   Fingerprint,
   RefreshCw,
   HardDrive,
@@ -38,7 +39,7 @@ import {
   AudioLines,
   Phone,
 } from 'lucide-react';
-import { api } from '../api/client';
+import { api, localFaceSearch } from '../api/client';
 import { useTheme } from '../contexts/ThemeContext';
 import { useOptionalAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
@@ -64,6 +65,7 @@ const TOP_NAV: NavEntry[] = [
 
 const ENGINE_SUB_NAV: NavEntry[] = [
   { to: '/intelligence', label: 'TraceMind Core', icon: Layers },
+  { to: '/face-search', label: 'Face Search', icon: ScanFace },
   { to: '/cdr-analysis', label: 'CDR Analysis', icon: Phone },
   { to: '/chronotrace', label: 'ChronoTrace', icon: Clock },
   { to: '/evidencex', label: 'EvidenceX', icon: Scale },
@@ -82,6 +84,10 @@ const BOTTOM_NAV: NavEntry[] = [
 ];
 
 const ROUTE_META: Record<string, { title: string; subtitle: string }> = {
+  '/face-search': {
+    title: 'Face Search',
+    subtitle: 'Review possible matches against local reference photos',
+  },
   '/cdr-analysis': {
     title: 'CDR Analysis',
     subtitle: 'Import and review call detail records for the active investigation',
@@ -397,7 +403,7 @@ export const Layout: React.FC = () => {
               className="ml-5 pl-3 mt-0.5 mb-1 space-y-0.5 border-l"
               style={{ borderColor: 'var(--divider-subtle)' }}
             >
-              {ENGINE_SUB_NAV.map((item) => renderNavLink(item, true))}
+              {ENGINE_SUB_NAV.map((item) => item.to === '/face-search' && (isGuest || !localFaceSearch) ? null : renderNavLink(item, true))}
             </div>
           )}
         </div>
