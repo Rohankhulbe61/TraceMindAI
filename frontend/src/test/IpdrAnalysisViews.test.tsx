@@ -56,3 +56,16 @@ describe('IPDR views', () => {
     expect(screen.getByText('Nothing stands out under the configured thresholds.')).toBeInTheDocument();
   });
 });
+
+it('plays cited IPDR sessions by start time and stops at the last row', async () => {
+  vi.spyOn(api, 'getIpdrRows').mockResolvedValue({ rows: [
+    { source_file: 'sessions.csv', source_row: 19, fields: { start_time_ist: '2026-12-01 09:00:00' } },
+    { source_file: 'sessions.csv', source_row: 20, fields: { start_time_ist: '2026-12-01 08:00:00' } },
+  ] });
+  render(<IpdrAnalysisViews investigationId="case" analysis={analysis} view="consistency" />);
+  fireEvent.click(screen.getByText('Replay cited sessions'));
+  expect(await screen.findByText(/Cited session 1 of 2.*Row 20/)).toBeVisible();
+  fireEvent.click(screen.getByText('Next'));
+  expect(screen.getByText(/Cited session 2 of 2.*Row 19/)).toBeVisible();
+  expect(screen.getByText('Next')).toBeDisabled();
+});
