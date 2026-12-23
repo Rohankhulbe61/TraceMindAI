@@ -15,10 +15,15 @@ def _reader(path):
 
 def local_enrichment(value):
     result = {"ip": value, "country": None, "city": None, "latitude": None,
-              "longitude": None, "asn": None, "organization": None}
+              "longitude": None, "asn": None, "organization": None, "address_type": "invalid"}
     try:
-        if not ip_address(value).is_global:
+        address = ip_address(value)
+        if not address.is_global:
+            from ipaddress import ip_network
+            documentation = ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32")
+            result["address_type"] = "documentation" if any(address in ip_network(n) for n in documentation) else "non-public"
             return result
+        result["address_type"] = "public"
     except ValueError:
         return result
     for kind, filename in (("city", settings.geoip_city_db), ("asn", settings.geoip_asn_db)):
@@ -63,7 +68,34 @@ def destinations(records, limit=100):
             for ip, count in counts.most_common(limit)]
 
 
+def assess_reputation(providers):
+    """Transparent screening thresholds. Missing data remains unassessed."""
+    vt = providers.get("virustotal", {})
+    abuse = providers.get("abuseipdb", {})
+    stats = vt.get("last_analysis_stats") or {}
+    malicious = stats.get("malicious") if isinstance(stats, dict) else None
+    suspicious = stats.get("suspicious") if isinstance(stats, dict) else None
+    confidence = abuse.get("abuseConfidenceScore")
+    reasons = []
+    if isinstance(malicious, int):
+        reasons.append(f"VirusTotal malicious detections: {malicious}")
+    if isinstance(suspicious, int):
+        reasons.append(f"VirusTotal suspicious detections: {suspicious}")
+    if isinstance(confidence, (int, float)):
+        reasons.append(f"AbuseIPDB confidence: {confidence}%")
+    if not reasons:
+        return {"level": "Unassessed", "reasons": ["No usable reputation data"]}
+    if (isinstance(malicious, int) and malicious >= 3) or (isinstance(confidence, (int, float)) and confidence >= 75):
+        level = "High"
+    elif (isinstance(malicious, int) and malicious > 0) or (isinstance(suspicious, int) and suspicious > 0) or (isinstance(confidence, (int, float)) and confidence >= 25):
+        level = "Medium"
+    else:
+        level = "Low"
+    return {"level": level, "reasons": reasons}
+
+
 def reputation(ip):
+    from concurrent.futures import ThreadPoolExecutor
     if not settings.ipdr_external_lookups_enabled:
         raise PermissionError("External lookups are disabled")
     if not ip_address(ip).is_global:
@@ -76,10 +108,11 @@ def reputation(ip):
         ("ipinfo", settings.ipinfo_token, "https://ipinfo.io/" + ip + "/json",
          {"Authorization": "Bearer " + settings.ipinfo_token}, {}),
     ]
-    results = {}
-    for name, key, url, headers, params in providers:
+
+    def lookup(provider):
+        name, key, url, headers, params = provider
         if not key:
-            continue
+            return name, {"error": "Provider not configured"}
         try:
             response = httpx.get(url, headers=headers, params=params, timeout=8)
             response.raise_for_status()
@@ -90,7 +123,33 @@ def reputation(ip):
             elif name == "virustotal":
                 data = {k: data.get("data", {}).get("attributes", {}).get(k) for k in
                         ("last_analysis_stats", "reputation", "as_owner", "country")}
-            results[name] = data
-        except (httpx.HTTPError, ValueError):
-            results[name] = {"error": "Provider lookup failed"}
-    return results
+            else:
+                data = {k: data.get(k) for k in ("ip", "hostname", "city", "region", "country", "org")}
+            return name, data
+        except httpx.HTTPStatusError as exc:
+            return name, {"error": f"Provider returned HTTP {exc.response.status_code}"}
+        except (httpx.HTTPError, ValueError, AttributeError):
+            return name, {"error": "Provider unavailable"}
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        results = dict(pool.map(lookup, providers))
+    return {"providers": results, "risk": assess_reputation(results)}
+
+
+def reverse_dns(value):
+    """Resolve a public destination's current PTR record on explicit request."""
+    import dns.resolver
+    import dns.reversename
+    import dns.exception
+    address = ip_address(value)
+    if not address.is_global:
+        raise ValueError("Reserved or private addresses cannot be resolved here")
+    if not settings.ipdr_external_lookups_enabled:
+        raise PermissionError("External lookups are disabled")
+    try:
+        answers = dns.resolver.resolve(dns.reversename.from_address(value), "PTR", lifetime=4)
+        return {"hostname": str(answers[0].target).rstrip("."), "source": "Current PTR"}
+    except (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer):
+        return {"hostname": None, "source": "No PTR record"}
+    except dns.exception.DNSException:
+        return {"hostname": None, "source": "DNS lookup unavailable"}

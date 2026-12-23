@@ -582,10 +582,15 @@ export const api = {
     request<IpdrAnalysis>(`/api/analysis/${encodeURIComponent(investigationId)}/ipdr`),
   getIpdrDestinations: (id: string) => request<{
     destinations: Array<{ ip: string; country: string | null; city: string | null; latitude: number | null;
-      longitude: number | null; organization: string | null; sessions: number; application: string }>;
-    external_enabled: boolean; map_style: string | null
+      longitude: number | null; organization: string | null; sessions: number; application: string; address_type: string }>;
+    external_enabled: boolean
   }>(`/api/analysis/${encodeURIComponent(id)}/ipdr/destinations`),
-  getIpdrReputation: (id: string, ip: string) => request<Record<string, unknown>>(
+  getIpdrDns: (id: string, ip: string) => request<{ hostname: string | null; source: string }>(
+    `/api/analysis/${encodeURIComponent(id)}/ipdr/dns?ip=${encodeURIComponent(ip)}`, { method: 'POST' }),
+  getIpdrReputation: (id: string, ip: string) => request<{
+    risk: { level: 'High' | 'Medium' | 'Low' | 'Unassessed'; reasons: string[] };
+    providers: Record<string, Record<string, unknown>>
+  }>(
     `/api/analysis/${encodeURIComponent(id)}/ipdr/reputation?ip=${encodeURIComponent(ip)}`, { method: 'POST' }),
   getIpdrSubscriber: (investigationId: string, msisdn: string) =>
     request<{ profile: IpdrProfile; graph: IpdrGraph }>(

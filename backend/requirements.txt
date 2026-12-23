@@ -16,3 +16,5 @@ PyYAML>=6.0.2
 sarvamai>=0.1.52,<0.2
 
 geoip2>=4.8,<6
+
+dnspython>=2.6,<3

@@ -237,8 +237,22 @@ def get_ipdr_destinations(investigation_id: str, db: Session = Depends(get_db),
     from app.config import settings
     _ipdr_analysis(db, investigation_id, current_user.uid)
     return {"destinations": destinations(_ipdr_records(db, investigation_id)),
-            "external_enabled": settings.ipdr_external_lookups_enabled,
-            "map_style": ("https://api.maptiler.com/maps/streets-v2/style.json?key=" + settings.maptiler_api_key) if settings.maptiler_api_key else None}
+            "external_enabled": settings.ipdr_external_lookups_enabled}
+
+
+@router.post("/{investigation_id}/ipdr/dns")
+def get_ipdr_dns(investigation_id: str, ip: str, db: Session = Depends(get_db),
+                 current_user: WorkspaceUser = Depends(get_current_user)):
+    from app.services.ipdr_intelligence import reverse_dns
+    _ipdr_analysis(db, investigation_id, current_user.uid)
+    if not any((r.structured_json or {}).get("dest_ip") == ip for r in _ipdr_records(db, investigation_id)):
+        raise HTTPException(status_code=404, detail="Destination not found in investigation")
+    try:
+        return reverse_dns(ip)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Public IP required") from exc
 
 
 @router.post("/{investigation_id}/ipdr/reputation")
