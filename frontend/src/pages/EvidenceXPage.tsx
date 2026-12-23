@@ -1,3 +1,4 @@
+import { SourceReplay } from '../components/SourceReplay';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Scale, Eye, Check, X, HelpCircle } from 'lucide-react';
 import { api, ApiError } from '../api/client';
@@ -56,10 +57,14 @@ export const EvidenceXPage: React.FC = () => {
     void loadConsistency();
   }, [loadConsistency]);
 
+  const [saving, setSaving] = useState<Set<string>>(new Set());
+
   const handleQuickReview = async (
     findingId: string,
     status: 'ACCEPTED' | 'REJECTED' | 'INCONCLUSIVE'
   ) => {
+    if (saving.has(findingId)) return;
+    setSaving(previous => new Set(previous).add(findingId));
     const reviewerIdentity =
       (userProfile?.display_name && userProfile.display_name !== 'Lead Investigator'
         ? userProfile.display_name
@@ -75,6 +80,12 @@ export const EvidenceXPage: React.FC = () => {
       await loadConsistency();
     } catch (err) {
       notify('error', `Review update failed: ${err instanceof Error ? err.message : 'Error'}`);
+    } finally {
+      setSaving(previous => {
+        const next = new Set(previous);
+        next.delete(findingId);
+        return next;
+      });
     }
   };
 
@@ -162,6 +173,7 @@ export const EvidenceXPage: React.FC = () => {
 
                 {cf.resolution_status !== 'RESOLVED_BY_CORRECTION' && <div className="flex flex-wrap gap-1.5">
                   <button
+                    disabled={saving.has(cf.id)}
                     onClick={() => void handleQuickReview(cf.id, 'ACCEPTED')}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium cursor-pointer"
                     style={{
@@ -173,12 +185,14 @@ export const EvidenceXPage: React.FC = () => {
                     <Check className="w-3.5 h-3.5" /> Confirm Flag
                   </button>
                   <button
+                    disabled={saving.has(cf.id)}
                     onClick={() => void handleQuickReview(cf.id, 'INCONCLUSIVE')}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium tm-elevated cursor-pointer"
                   >
                     <HelpCircle className="w-3.5 h-3.5" /> Inconclusive
                   </button>
                   <button
+                    disabled={saving.has(cf.id)}
                     onClick={() => void handleQuickReview(cf.id, 'REJECTED')}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium cursor-pointer"
                     style={{
@@ -192,8 +206,14 @@ export const EvidenceXPage: React.FC = () => {
                 </div>}
               </div>
 
-              {cf.record_b_id && cf.record_b_id !== cf.record_a_id && cf.record_b_evidence_id && (
-                <ContradictionReplay key={`${cf.investigation_id}:${cf.id}`} finding={cf} openSource={openEvidenceViewer} />
+              {cf.record_a_id && cf.record_a_evidence_id && cf.record_b_id !== cf.record_a_id && (
+                <ContradictionReplay key={`${cf.investigation_id}:${cf.id}`} finding={cf} openSource={openEvidenceViewer}
+                  review={cf.resolution_status === 'RESOLVED_BY_CORRECTION' ? undefined : {
+                    saving: saving.has(cf.id),
+                    notes: notesDraft[cf.id] ?? '',
+                    edit: notes => setNotesDraft(previous => ({ ...previous, [cf.id]: notes })),
+                    submit: status => void handleQuickReview(cf.id, status),
+                  }} />
               )}
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -282,6 +302,8 @@ export const EvidenceXPage: React.FC = () => {
         {!loading && (!data || data.findings.length === 0) && (
           <div className="rounded-lg p-10 text-center text-sm tm-surface" style={{ color: 'var(--text-muted)' }}>
             No consistency discrepancies detected for the current selection.
+            {data && data.investigation_id === activeInvestigationId && !typeFilter && !severityFilter &&
+              <SourceReplay key={data.investigation_id} investigationId={data.investigation_id} openSource={openEvidenceViewer} />}
           </div>
         )}
         <PaginationBar

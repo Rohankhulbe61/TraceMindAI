@@ -5,10 +5,16 @@ import type { ConsistencyFinding, TimelineEvent } from '../types/api';
 
 type Props = {
   finding: ConsistencyFinding;
+  review?: {
+    saving: boolean;
+    notes: string;
+    edit: (notes: string) => void;
+    submit: (status: Exclude<ConsistencyFinding['review_status'], 'PENDING'>) => void;
+  };
   openSource: (evidenceId: string, location?: string, recordId?: string) => void;
 };
 
-function Replay({ finding, openSource }: Props) {
+function Replay({ finding, openSource, review }: Props) {
   const [events, setEvents] = useState<TimelineEvent[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0);
@@ -37,7 +43,7 @@ function Replay({ finding, openSource }: Props) {
       location: finding.record_a_location, summary: finding.record_a_summary },
     { id: finding.record_b_id, evidenceId: finding.record_b_evidence_id, name: finding.record_b_source,
       location: finding.record_b_location, summary: finding.record_b_summary },
-  ].map((source) => {
+  ].filter(source => source.id && source.evidenceId).map((source) => {
     const matches = events.filter((event) => event.record_id === source.id && event.evidence_id === source.evidenceId);
     const event = matches.length === 1 ? matches[0] : undefined;
     const timestamp = event?.normalized_timestamp;
@@ -48,13 +54,13 @@ function Replay({ finding, openSource }: Props) {
   const ordered = dated.length === 2 && dated[0].time !== dated[1].time;
 
   useEffect(() => {
-    if (!playing || !ordered || step !== 0) return;
+    if (!playing || step !== 0) return;
     const timer = window.setTimeout(() => {
       setStep(1);
       setPlaying(false);
     }, 1800 / speed);
     return () => window.clearTimeout(timer);
-  }, [ordered, playing, speed, step]);
+  }, [playing, speed, step]);
 
   function seek(next: number) {
     setPlaying(false);
@@ -74,14 +80,16 @@ function Replay({ finding, openSource }: Props) {
         </p>
       )}
       {status === 'ready' && (
-        ordered ? (
           <>
+            {!ordered && <p role="status">{sources.length === 2
+              ? 'Chronological order is unavailable. Replay follows record A then record B.'
+              : 'Single source. Replay moves from the record to the finding.'}</p>}
             <ol className="flex flex-wrap gap-3">
-              {dated.map((source, index) => (
+              {(ordered ? dated : sources).map((source, index) => (
                 <li key={source.id}>
                   <button type="button" className="tm-input rounded px-2 py-1"
                     aria-current={step === index ? 'step' : undefined} onClick={() => seek(index)}>
-                    {new Date(source.time).toISOString()} · {source.name}
+                    {ordered ? new Date(source.time).toISOString() : 'Record ' + (index === 0 ? 'A' : 'B')} · {source.name}
                   </button>
                 </li>
               ))}
@@ -94,7 +102,7 @@ function Replay({ finding, openSource }: Props) {
                   setStep(0);
                   setPlaying(true);
                 }
-              }}>{playing ? 'Pause' : step === 1 ? 'Restart replay' : 'Play'}</button>
+              }}>{playing ? 'Pause' : step === 1 ? 'Restart replay' : ordered ? 'Play' : 'Play walkthrough'}</button>
               <button type="button" disabled={step === 1} onClick={() => seek(1)}>Next</button>
               <label>Replay position <input type="range" min={0} max={1} value={step}
                 onChange={(event) => seek(Number(event.target.value))} /></label>
@@ -104,11 +112,10 @@ function Replay({ finding, openSource }: Props) {
             </div>
             <p role="status">{step === 0 ? 'First source event' : 'Flagged discrepancy · playback paused'}</p>
           </>
-        ) : <p role="status">Chronological order is unavailable. Compare the sources below.</p>
       )}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {(ordered ? dated : sources).map((source, index) => (
-          <article key={source.id} className={`tm-surface rounded-md p-3 space-y-2 [overflow-wrap:anywhere] ${ordered && index === step ? 'ring-2 ring-current' : ''}`}>
+          <article key={source.id} className={`tm-surface rounded-md p-3 space-y-2 [overflow-wrap:anywhere] ${index === step ? 'ring-2 ring-current' : ''}`}>
             <h4 className="font-semibold">{source.name} · {source.location}</h4>
             {source.event && (
               <p className="text-xs">
@@ -129,14 +136,27 @@ function Replay({ finding, openSource }: Props) {
           </article>
         ))}
       </div>
-      {(!ordered || step === 1) && (
+      {(status === 'error' || step === 1) && (
         <div className="space-y-1 text-sm">
           <p>{finding.explanation}</p>
           <p>{finding.uncertainty_indicator}</p>
           {finding.resolution_status && <p>{finding.resolution_status.replace(/_/g, ' ')}</p>}
         </div>
       )}
-      <p className="text-xs">Review status · {finding.review_status.toLowerCase()}. Use the finding’s review controls above to record a decision.</p>
+      <p className="text-xs">Review status · {finding.review_status.toLowerCase()}</p>
+      {review && (
+        <fieldset disabled={review.saving} className="space-y-2 text-sm">
+          <legend>Review this finding</legend>
+          <input className="tm-input w-full rounded p-2" aria-label="Replay review notes"
+            placeholder="Investigator notes" value={review.notes} onChange={e => review.edit(e.target.value)} />
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="tm-input rounded px-3 py-1" onClick={() => review.submit('ACCEPTED')}>Accept</button>
+            <button type="button" className="tm-input rounded px-3 py-1" onClick={() => review.submit('INCONCLUSIVE')}>Inconclusive</button>
+            <button type="button" className="tm-input rounded px-3 py-1" onClick={() => review.submit('REJECTED')}>Dismiss</button>
+            {review.saving && <span role="status">Saving decision…</span>}
+          </div>
+        </fieldset>
+      )}
     </section>
   );
 }
@@ -147,7 +167,7 @@ export function ContradictionReplay(props: Props) {
     <div className="space-y-3">
       <button type="button" className="tm-input rounded px-3 py-1.5 text-sm"
         aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>
-        {expanded ? 'Close replay' : 'Replay contradiction'}
+        {expanded ? 'Close replay' : props.finding.record_b_id ? 'Replay contradiction' : 'Replay finding'}
       </button>
       {expanded && <Replay {...props} />}
     </div>

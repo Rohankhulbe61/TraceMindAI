@@ -1,11 +1,22 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { ContradictionReplay } from '../components/ContradictionReplay';
+import { EvidenceXPage } from '../pages/EvidenceXPage';
 import type { ConsistencyFinding } from '../types/api';
 
-const { getTimeline } = vi.hoisted(() => ({ getTimeline: vi.fn() }));
-vi.mock('../api/client', () => ({ api: { getTimeline } }));
-
+const { getTimeline, reviewFinding, notify, getConsistency } = vi.hoisted(() => ({
+  getTimeline: vi.fn(), reviewFinding: vi.fn(), notify: vi.fn(), getConsistency: vi.fn(),
+}));
+vi.mock('../context/WorkspaceContext', () => ({
+  useWorkspace: () => ({ activeInvestigationId: 'case', notify, userProfile: { display_name: 'Inspector' } }),
+}));
+vi.mock('../api/client', () => {
+  class ApiError extends Error { status = 404; }
+  return { ApiError, api: {
+    getTimeline, reviewFinding, getConsistency,
+    getIpdr: async () => { throw new ApiError(); },
+  } };
+});
 const finding: ConsistencyFinding = {
   id: 'finding', investigation_id: 'case', inconsistency_type: 'TRANSACTION_MISMATCH',
   title: 'Amount differs', explanation: 'The reported amounts differ.',
@@ -46,4 +57,28 @@ it('keeps both source citations available when timestamps are absent', async () 
   await screen.findByText(/Chronological order is unavailable/);
   expect(screen.getAllByRole('button', { name: 'Open source' })).toHaveLength(2);
   expect(screen.queryByRole('button', { name: 'Play' })).toBeNull();
+});
+
+it('shares EvidenceX notes and retries a rejected decision on the same finding', async () => {
+  getConsistency.mockResolvedValue({ findings: [finding], by_type: {} });
+  getTimeline.mockRejectedValue(new Error('Unavailable'));
+  reviewFinding.mockRejectedValueOnce(new Error('Offline')).mockResolvedValueOnce({ audit_id: 'audit' });
+  render(<EvidenceXPage />);
+  fireEvent.click(await screen.findByText('Replay contradiction'));
+  await screen.findByText('Retry');
+  expect(reviewFinding).not.toHaveBeenCalled();
+  const notes = screen.getByLabelText('Replay review notes');
+  fireEvent.change(notes, { target: { value: 'Compared sources' } });
+  expect(screen.getByLabelText('Verification notes for finding')).toHaveValue('Compared sources');
+  fireEvent.click(screen.getByText('Accept'));
+  expect(screen.getByText('Confirm Flag')).toBeDisabled();
+  await waitFor(() => expect(notify).toHaveBeenCalledWith('error', expect.stringContaining('Offline')));
+  expect(notes).toHaveValue('Compared sources');
+  fireEvent.click(screen.getByText('Accept'));
+  expect(reviewFinding).toHaveBeenCalledTimes(2);
+  expect(reviewFinding).toHaveBeenLastCalledWith('finding', {
+    target_type: 'CONSISTENCY_FINDING', review_status: 'ACCEPTED',
+    reviewer_notes: 'Compared sources', reviewer: 'Inspector',
+  });
+  await waitFor(() => expect(getConsistency).toHaveBeenCalledTimes(2));
 });

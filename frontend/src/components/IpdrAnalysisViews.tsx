@@ -1,3 +1,4 @@
+import { SessionReplay, SessionRange } from './SessionReplay';
 import { useState } from 'react';
 import { api } from '../api/client';
 import type { IpdrAnalysis, IpdrLead } from '../types/api';
@@ -27,6 +28,7 @@ export function IpdrAnalysisViews({ investigationId, analysis, view }: {
     <p><strong>Next record:</strong> {lead.next_record}</p>
     <p>{lead.ranking_reason}</p>
     {sourceButton(lead.source_rows)}{lead.source_row_count > lead.source_rows.length && <span> · {lead.source_row_count} source rows in total</span>}
+    {view === 'consistency' && <SessionReplay investigationId={investigationId} numbers={lead.source_rows} />}
   </article>;
 
   const quality = analysis.quality;
@@ -51,11 +53,14 @@ export function IpdrAnalysisViews({ investigationId, analysis, view }: {
         <p>{String(quality.rows_read ?? 0)} read · {String(quality.rows_accepted ?? 0)} accepted · {String(quality.rows_rejected ?? 0)} rejected · {String(quality.duplicates ?? 0)} duplicates excluded · {analysis.totals.sessions} analyzed sessions</p>
         {Object.entries((quality.rejection_reasons as Record<string, number> | undefined) ?? {}).map(([reason, count]) => <p key={reason}>{count} rejected: {reason}</p>)}
         <p>Complete public tuple: {Math.round(Number(quality.public_tuple_coverage ?? 0) * 100)}% of analyzed sessions.</p></section>
+      {Number(quality.rows_read) >= 2 &&
+        <SessionRange key={investigationId} investigationId={investigationId} count={Number(quality.rows_read)} />}
       <section className="space-y-3"><h2 className="font-semibold">Ambiguous public tuple overlaps</h2>
         <p className="text-sm">{analysis.attribution_summary?.ambiguous_interval_events ?? 0} overlapping session starts. A public IP alone never identifies a number.</p>
         {(analysis.attribution_summary?.examples ?? []).map((example, index) => <article key={`${example.public_ip}-${example.public_port}-${index}`} className="tm-surface rounded-lg p-4 text-sm">
           <p className="font-medium">{example.public_ip}:{example.public_port}/{example.protocol} at {example.at_ist}</p>
-          <p>Matching numbers: {example.subscribers.join(', ')} · attribution is ambiguous.</p>{sourceButton(example.source_rows)}</article>)}
+          <p>Matching numbers: {example.subscribers.join(', ')} · attribution is ambiguous.</p>{sourceButton(example.source_rows)}
+          <SessionReplay investigationId={investigationId} numbers={example.source_rows} /></article>)}
         {!analysis.attribution_summary?.ambiguous_interval_events && <p className="text-sm">No exact public tuple overlap was found.</p>}</section>
       <section className="space-y-3"><h2 className="font-semibold">Traffic patterns for review</h2>
         {analysis.leads.length ? analysis.leads.map(leadCard) : <p className="text-sm">Nothing stands out under the configured thresholds.</p>}</section>
