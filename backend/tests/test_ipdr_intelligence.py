@@ -22,3 +22,12 @@ def test_documentation_addresses_are_labeled():
         result = local_enrichment(ip)
         assert result["address_type"] == "documentation"
         assert result["latitude"] is None
+from app.services.ipdr_intelligence import assess_reputation
+
+
+def test_risk_screening():
+    assert assess_reputation({})["level"] == "Unassessed"
+    assert assess_reputation({"virustotal": {"last_analysis_stats": {"malicious": 3}}})["level"] == "High"
+    assert assess_reputation({"abuseipdb": {"abuseConfidenceScore": 30}})["level"] == "Medium"
+    assert assess_reputation({"virustotal": {"last_analysis_stats": {"malicious": 0, "suspicious": 0}}})["level"] == "Low"
+    assert assess_reputation({"virustotal": {"error": "Provider returned HTTP 429"}})["level"] == "Unassessed"

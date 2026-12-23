@@ -587,7 +587,10 @@ export const api = {
   }>(`/api/analysis/${encodeURIComponent(id)}/ipdr/destinations`),
   getIpdrDns: (id: string, ip: string) => request<{ hostname: string | null; source: string }>(
     `/api/analysis/${encodeURIComponent(id)}/ipdr/dns?ip=${encodeURIComponent(ip)}`, { method: 'POST' }),
-  getIpdrReputation: (id: string, ip: string) => request<Record<string, unknown>>(
+  getIpdrReputation: (id: string, ip: string) => request<{
+    risk: { level: 'High' | 'Medium' | 'Low' | 'Unassessed'; reasons: string[] };
+    providers: Record<string, Record<string, unknown>>
+  }>(
     `/api/analysis/${encodeURIComponent(id)}/ipdr/reputation?ip=${encodeURIComponent(ip)}`, { method: 'POST' }),
   getIpdrSubscriber: (investigationId: string, msisdn: string) =>
     request<{ profile: IpdrProfile; graph: IpdrGraph }>(
