@@ -194,6 +194,12 @@ npx.cmd vitest run
 ## 12. Contributors & Maintainer
 
 - **Lead Developer & System Architect:** [@Rohankhulbe61](https://github.com/Rohankhulbe61)
+- And with lovely team of : 
+-  [@Samaira Jain](https://github.com/hacksamaira)
+-  [@Aditya Bansal](https://github.com/Adityabansal2211)
+-  [@Jatin Singh](https://github.com/JatinSingh-7)
+-  [@MridulGupta](https://github.com/mridulgupta7700-svg)
+
 - Developed for **Surakshit Bharat Innovation Challenge 2026** (BPR&D – CDTI Ghaziabad & Amity University Uttar Pradesh)
 
 ## Audio and video transcription
